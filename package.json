@@ -1,6 +1,6 @@
 {
   "name": "procedural-texture-lab",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "files": [
@@ -15,6 +15,10 @@
     "./runtime": {
       "types": "./dist-runtime/types/runtime/index.d.ts",
       "import": "./dist-runtime/index.js"
+    },
+    "./surface": {
+      "types": "./dist-runtime/types/surface/index.d.ts",
+      "import": "./dist-runtime/surface.js"
     }
   },
   "scripts": {
@@ -25,7 +29,8 @@
     "prebuild": "npm run prepare:textures",
     "build": "tsc --noEmit && vite build && npm run build:runtime",
     "generate:runtime-config": "node scripts/generate-runtime-config.mjs",
-    "check:runtime-config": "node scripts/generate-runtime-config.mjs --check",
+    "generate:surface-config": "node scripts/generate-surface-config.mjs",
+    "check:runtime-config": "node scripts/generate-runtime-config.mjs --check && node scripts/generate-surface-config.mjs --check",
     "check:runtime-boundary": "node scripts/runtime-boundary-check.mjs",
     "check:version": "node scripts/check-version-consistency.mjs",
     "build:runtime": "npm run check:runtime-config && npm run check:runtime-boundary && tsc --noEmit && vite build --config vite.runtime.config.ts && tsc -p tsconfig.runtime.json",
@@ -41,6 +46,8 @@
     "test:browser:smoke": "node scripts/browser-smoke.mjs && node scripts/surface-graph-browser-smoke.mjs && node scripts/renderer-fallback-smoke.mjs",
     "test:surface-graph-browser": "npm run build && node scripts/surface-graph-browser-smoke.mjs",
     "test:renderer-fallback": "node scripts/renderer-fallback-smoke.mjs",
+    "test:surfaces": "node scripts/check-surfaces.mjs",
+    "surfaces:capture": "node scripts/capture-surfaces.mjs",
     "test:bake-parity": "node scripts/webgpu-bake-parity.mjs",
     "test:production-export": "node scripts/production-export-smoke.mjs",
     "test:cross-browser": "node scripts/cross-browser-smoke.mjs",

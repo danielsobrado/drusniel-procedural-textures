@@ -1,0 +1,86 @@
+# Named surfaces. See surface-families.yaml for what each parameter means.
+presets:
+  brick-stretcher:
+    label: Old brick, stretcher bond
+    family: masonry
+    seed: 11
+    tileMetres: 1.35
+    shape: {}
+  brick-english:
+    label: Weathered brick, English bond
+    family: masonry
+    seed: 23
+    tileMetres: 1.35
+    shape: { bond: english, chip: 0.01, proud: 0.0025, accentChance: 0.2, jointDepth: 0.008 }
+    weather: { bloom: 0.5, dirt: 0.6, streak: 0.35 }
+  brick-flemish:
+    label: Town brick, Flemish bond
+    family: masonry
+    seed: 31
+    tileMetres: 1.35
+    shape: { bond: flemish, columns: 4, dark: '#5e2f27', middle: '#8a4433', light: '#a9604a', accentChance: 0.3 }
+  ashlar-limestone:
+    label: Coursed limestone ashlar
+    family: masonry
+    seed: 5
+    tileMetres: 2.4
+    shape:
+      bond: random
+      columns: 5
+      courses: 8
+      reliefMetres: 0.02
+      lengthJitter: 0.55
+      courseJitter: 0.45
+      joint: 0.008
+      corner: 0.008
+      bevel: 0.012
+      chip: 0.012
+      chipScale: 40
+      proud: 0.003
+      tilt: 0.002
+      faceRelief: 0.007
+      faceScale: 14
+      pits: 0.002
+      jointDepth: 0.009
+      dark: '#8f8674'
+      middle: '#b3a993'
+      light: '#cfc7b3'
+      accent: '#8d8a83'
+      accentChance: 0.2
+      jointColour: '#b5ab98'
+      roughness: 0.86
+    weather: { edgeWear: 0.4, lichen: 0.35, streak: 0.35 }
+  rubble-fieldstone:
+    label: Random rubble
+    family: masonry
+    seed: 17
+    tileMetres: 2.4
+    shape:
+      bond: rubble
+      columns: 6
+      courses: 10
+      reliefMetres: 0.05
+      joint: 0.016
+      corner: 0.014
+      wobble: 0.03
+      jitter: 0.8
+      sizeVariation: 0.35
+      bevel: 0.035
+      chip: 0.014
+      chipScale: 20
+      proud: 0.014
+      tilt: 0.008
+      faceRelief: 0.016
+      faceScale: 8
+      pits: 0.002
+      jointDepth: 0.024
+      jointRelief: 0.005
+      erosion: 0.6
+      erosionReach: 0.012
+      dark: '#5d584f'
+      middle: '#837c6f'
+      light: '#a39b8a'
+      accent: '#74604b'
+      accentChance: 0.3
+      jointColour: '#968b77'
+    weather: { fineMetres: 0.012, occlusionMetres: 0.09, lichen: 0.3, dirt: 0.55 }

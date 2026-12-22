@@ -7,6 +7,7 @@ const root = resolve(import.meta.dirname, '..');
 const runtimeBuild = resolve(root, 'dist-runtime');
 const output = resolve(root, 'dist-runtime-package');
 const metadataPath = resolve(root, 'config/runtime-package.yaml');
+const ENTRY_FILES = ['index.js', 'surface.js'];
 const readmePath = resolve(root, 'docs/runtime-package-README.md');
 const rootPackagePath = resolve(root, 'package.json');
 
@@ -53,7 +54,7 @@ if (dirname(output) !== root || basename(output) !== 'dist-runtime-package') {
 }
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
-await cp(resolve(runtimeBuild, 'index.js'), resolve(output, 'index.js'));
+for (const file of ENTRY_FILES) await cp(resolve(runtimeBuild, file), resolve(output, file));
 await cp(resolve(runtimeBuild, 'types'), resolve(output, 'types'), { recursive: true });
 await cp(readmePath, resolve(output, 'README.md'));
 
@@ -92,6 +93,10 @@ const packageJson = {
     '.': {
       types: './types/runtime/index.d.ts',
       import: './index.js'
+    },
+    './surface': {
+      types: './types/surface/index.d.ts',
+      import: './surface.js'
     }
   },
   peerDependencies,
@@ -99,14 +104,14 @@ const packageJson = {
 };
 await writeFile(resolve(output, 'package.json'), `${JSON.stringify(packageJson, null, 2)}\n`, 'utf8');
 
-const javascript = await readFile(resolve(output, 'index.js'));
+const javascript = Buffer.concat(await Promise.all(ENTRY_FILES.map((file) => readFile(resolve(output, file)))));
 const declarationContents = await Promise.all(declarationFiles.map((file) => readFile(file)));
 const declarationBytes = declarationContents.reduce((size, contents) => size + contents.byteLength, 0);
 const gzipBytes = gzipSync(javascript).byteLength;
 const dependencyCount = Object.keys(peerDependencies).length;
 const forbidden = /\b(?:ProjectState|TextureBaker|GlbExporter|TileLab)\b|\?raw|config\/(?:lab|grass-pattern|renderer-safety|structured-pattern)\.yaml|from\s+['"]yaml['"]/u;
 
-for (const file of [resolve(output, 'index.js'), ...declarationFiles]) {
+for (const file of [...ENTRY_FILES.map((name) => resolve(output, name)), ...declarationFiles]) {
   const contents = await readFile(file, 'utf8');
   const match = contents.match(forbidden);
   if (match !== null) {

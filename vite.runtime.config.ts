@@ -8,9 +8,8 @@ export default defineConfig({
     outDir: 'dist-runtime',
     emptyOutDir: true,
     lib: {
-      entry: 'src/runtime/index.ts',
-      formats: ['es'],
-      fileName: 'index'
+      entry: { index: 'src/runtime/index.ts', surface: 'src/surface/index.ts' },
+      formats: ['es']
     },
     rollupOptions: {
       external: (id) => id === 'three' || id.startsWith('three/')

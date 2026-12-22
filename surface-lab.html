@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>PTL surfaces</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #1b1d20; color: #e6e2da; font: 14px/1.4 system-ui, sans-serif; }
+      canvas { display: block; }
+      form[hidden] { display: none; }
+      form { position: fixed; inset: 12px auto auto 12px; display: grid; gap: 8px; padding: 12px; background: #1b1d20e6; border-radius: 8px; }
+      label { display: grid; gap: 4px; }
+      select, input { font: inherit; min-height: 32px; }
+    </style>
+  </head>
+  <body>
+    <form id="controls">
+      <label>Surface <select id="preset"></select></label>
+      <label>Seed <input id="seed" type="number" min="0" max="1000000" step="1" /></label>
+      <label>Light angle <input id="light" type="range" min="0" max="360" step="1" value="135" /></label>
+      <output id="status" aria-live="polite"></output>
+    </form>
+    <script type="module" src="/src/surface-lab.ts"></script>
+  </body>
+</html>

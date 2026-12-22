@@ -1,0 +1,69 @@
+# Every parameter a surface family understands, with its default. Lengths are in metres,
+# colours are sRGB. A preset in surface-presets.yaml overrides what makes it different.
+
+# Ageing shared by all families. Snow, moss and wetness are not here: the baker only
+# reports where they would settle, and the host decides whether they do.
+weather:
+  normalStrength: 1
+  fineMetres: 0.006
+  broadMetres: 0.05
+  occlusionMetres: 0.05
+  occlusionStrength: 1.1
+  painterlyTexels: 2
+  edgeWear: 0.35
+  edgeColour: '#cfc6b4'
+  edgeRoughness: -0.08
+  dirt: 0.45
+  dirtColour: '#3a3128'
+  streak: 0.2
+  streakColour: '#3d3a33'
+  streakMetres: 0.35
+  bloom: 0
+  bloomColour: '#dcd8cf'
+  lichen: 0
+  lichenColour: '#9a9b80'
+  lichenAccent: '#b98f3a'
+  lichenScale: 9
+  fade: 0
+  porosity: 0.5
+
+families:
+  masonry:
+    reliefMetres: 0.012
+    bond: stretcher
+    columns: 6
+    courses: 18
+    joint: 0.01
+    corner: 0.004
+    lengthJitter: 0
+    courseJitter: 0
+    wobble: 0.003
+    jitter: 0.75
+    sizeVariation: 0.5
+    bevel: 0.006
+    chip: 0.006
+    chipScale: 44
+    proud: 0.0015
+    tilt: 0.001
+    faceRelief: 0.0022
+    faceScale: 20
+    pits: 0.0012
+    crown: 0
+    jointDepth: 0.006
+    jointRelief: 0.0012
+    erosion: 0.3
+    erosionReach: 0.006
+    dark: '#6b3022'
+    middle: '#96492f'
+    light: '#bd7350'
+    accent: '#46353a'
+    accentChance: 0.08
+    jointColour: '#a79d8b'
+    unitVariation: 0.75
+    mottle: 0.35
+    mottleScale: 11
+    vein: 0
+    veinColour: '#d8d5cc'
+    roughness: 0.84
+    jointRoughness: 0.93
+    courseVariation: 0.1

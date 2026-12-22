@@ -3,8 +3,8 @@ import { dirname, extname, relative, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const sourceRoot = resolve(root, 'src');
-const entry = resolve(sourceRoot, 'runtime/index.ts');
-const allowedTrees = [resolve(sourceRoot, 'runtime'), resolve(sourceRoot, 'core')];
+const entries = ['runtime/index.ts', 'surface/index.ts'].map((path) => resolve(sourceRoot, path));
+const allowedTrees = [resolve(sourceRoot, 'runtime'), resolve(sourceRoot, 'core'), resolve(sourceRoot, 'surface')];
 const allowedFiles = new Set([
   'engine/MaterialComputeEngine.ts',
   'engine/SimulationAtlas.ts',
@@ -104,5 +104,5 @@ async function visit(file, chain = []) {
   }
 }
 
-await visit(entry);
+for (const entry of entries) await visit(entry);
 console.log(`Runtime seam check passed (${visited.size} source modules).`);

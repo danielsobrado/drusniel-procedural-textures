@@ -1,0 +1,11 @@
+# What scripts/check-surfaces.mjs requires of every baked preset.
+size: 256
+albedo: { min: 0.01, max: 0.93 }
+# Mean step across the tile border over the strongest line inside the tile.
+seamRatio: 1.1
+# Standard deviations below which a map is as good as flat.
+minimumDeviation:
+  color: 0.012
+  normal: 0.03
+  occlusion: 0.008
+  roughness: 0.008
