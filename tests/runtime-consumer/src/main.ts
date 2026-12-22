@@ -10,6 +10,7 @@ import {
   type ResolvedTextureField,
   type TextureResolver
 } from '@drusniel/ptl-runtime';
+import { SURFACE_PRESET_IDS, resolveSurfaceRecipe, surfacePreset } from '@drusniel/ptl-runtime/surface';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -118,3 +119,7 @@ try {
 }
 
 console.log('Packed runtime external consumer passed.');
+
+for (const id of SURFACE_PRESET_IDS) {
+  if (resolveSurfaceRecipe(surfacePreset(id)).tileMetres <= 0) throw new Error(`Surface preset ${id} has no size.`);
+}
