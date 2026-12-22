@@ -1288,7 +1288,7 @@ export const SURFACE_PRESETS = {
       "dark": "#1d1f24",
       "middle": "#31343a",
       "light": "#4b4e55",
-      "accent": "#33293b",
+      "accent": "#27323a",
       "accentChance": 0.25,
       "jointColour": "#15151a",
       "roughness": 0.52
