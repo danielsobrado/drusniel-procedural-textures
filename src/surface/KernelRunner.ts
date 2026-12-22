@@ -1,6 +1,7 @@
 import {
-  ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, NodeMaterial, NoBlending, NoColorSpace, QuadMesh,
-  RGBAFormat, RenderTarget, RepeatWrapping, type Node, type Texture, type TextureNode, type UniformNode,
+  DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NodeMaterial, NoBlending, NoColorSpace, QuadMesh,
+  RGBAFormat, RenderTarget, RepeatWrapping, SRGBColorSpace,
+  UnsignedByteType, type Node, type Texture, type TextureNode, type UniformNode,
   type WebGPURenderer, Vector2, Vector3
 } from 'three/webgpu';
 import { Fn, float, outputStruct, property, texture, uniform, uv } from 'three/tsl';
@@ -214,7 +215,8 @@ export class KernelRunner {
   }
 }
 
-export function createFieldTarget(size: number, outputs: number, wrap: boolean = true): RenderTarget {
+/** A half-float working field, or several written together. */
+export function createFieldTarget(size: number, outputs: number): RenderTarget {
   const target = new RenderTarget(size, size, {
     count: outputs, type: HalfFloatType, format: RGBAFormat, depthBuffer: false, generateMipmaps: false
   });
@@ -222,8 +224,21 @@ export function createFieldTarget(size: number, outputs: number, wrap: boolean =
     value.colorSpace = NoColorSpace;
     value.minFilter = LinearFilter;
     value.magFilter = LinearFilter;
-    value.wrapS = wrap ? RepeatWrapping : ClampToEdgeWrapping;
-    value.wrapT = wrap ? RepeatWrapping : ClampToEdgeWrapping;
+    value.wrapS = RepeatWrapping;
+    value.wrapT = RepeatWrapping;
   }
+  return target;
+}
+
+/** Finished maps: 8 bits a channel with mipmaps, the first stored as sRGB so dark tones keep their steps. */
+export function createSurfaceTarget(size: number, outputs: number, anisotropy: number): RenderTarget {
+  const target = createFieldTarget(size, outputs);
+  target.textures.forEach((value, index) => {
+    value.type = UnsignedByteType;
+    value.colorSpace = index === 0 ? SRGBColorSpace : NoColorSpace;
+    value.minFilter = LinearMipmapLinearFilter;
+    value.generateMipmaps = true;
+    value.anisotropy = anisotropy;
+  });
   return target;
 }

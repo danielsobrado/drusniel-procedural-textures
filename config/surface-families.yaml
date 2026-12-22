@@ -24,7 +24,9 @@ weather:
   lichenColour: '#9a9b80'
   lichenAccent: '#b98f3a'
   lichenScale: 9
+  # Drains hue, then scales brightness: 1 and a gain give a neutral map for the host to tint.
   fade: 0
+  exposure: 1
   porosity: 0.5
   # Light given off where a surface's glow mask is set. Black for none.
   glowColour: '#000000'

@@ -34,7 +34,7 @@ export const finishKernel = defineKernel({
     streak: 'float', streakColour: 'vec3',
     bloom: 'float', bloomColour: 'vec3',
     lichen: 'float', lichenColour: 'vec3', lichenAccent: 'vec3', lichenScale: 'float',
-    fade: 'float', porosity: 'float'
+    fade: 'float', exposure: 'float', porosity: 'float'
   },
   build({ at, texel, input, parameter: p }) {
     const height = input.height(at).x.toVar();
@@ -85,7 +85,7 @@ export const finishKernel = defineKernel({
     roughness.assign(mix(roughness, 0.94, thallus));
 
     const luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-    colour.assign(mixColour(colour, vec3(luminance.mul(1.12)), p.fade));
+    colour.assign(mixColour(colour, vec3(luminance), p.fade).mul(p.exposure));
 
     const relief = height.div(p.reliefMetres.mul(2)).add(0.5).clamp(0, 1).toVar();
     const upward = normal.y.mul(0.5).add(0.5);

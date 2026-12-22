@@ -1,5 +1,5 @@
 import type { RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
-import { KernelRunner, createFieldTarget } from './KernelRunner';
+import { KernelRunner, createSurfaceTarget } from './KernelRunner';
 import { SurfaceStage } from './SurfaceStage';
 import { resolveSurfaceRecipe, type SurfaceRecipe } from './SurfaceRecipe';
 import { SURFACE_FAMILY_BUILDERS } from './families/index';
@@ -14,12 +14,12 @@ export interface SurfaceBakeOptions {
   checkpoint?: () => void;
 }
 
-/** A finished, mipmapped, repeating surface on the GPU. All maps are linear. */
+/** A finished, mipmapped, repeating surface on the GPU, 8 bits a channel. */
 export interface BakedSurface {
   tileMetres: number;
   /** Height range in metres that the packed relief spans. */
   heightRange: number;
-  /** Linear albedo; relief in alpha. */
+  /** Albedo, sRGB encoded; relief in alpha. */
   color: Texture;
   /** Tangent-space normal, packed to [0, 1]. */
   normal: Texture;
@@ -74,11 +74,7 @@ export class SurfaceBaker {
     const bake = this.tail.then(async () => {
       checkpoint();
       const stage = new SurfaceStage(this.runner, size, resolved, checkpoint);
-      const target = createFieldTarget(size, finishKernel.outputs);
-      for (const map of target.textures) {
-        map.generateMipmaps = true;
-        map.anisotropy = options.anisotropy ?? 1;
-      }
+      const target = createSurfaceTarget(size, finishKernel.outputs, options.anisotropy ?? 1);
       try {
         return await this.finish(stage, target);
       } catch (error) {

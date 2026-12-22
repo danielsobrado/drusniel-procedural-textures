@@ -1,0 +1,82 @@
+# Surfaces
+
+Surfaces are repeating PBR materials baked through many small passes, rather than one
+shader evaluated per pixel. A pass can read its neighbours, so bevels, erosion, curvature,
+occlusion and runoff come from the finished relief instead of being painted on.
+
+Import them from the runtime's `surface` entry point:
+
+```ts
+import { SurfaceBaker, surfacePreset } from '@drusniel/ptl-runtime/surface';
+
+const baker = new SurfaceBaker(renderer);
+const recipe = surfacePreset('brick-english');
+recipe.seed = 4242;
+const wall = await baker.bake(recipe, { size: 1024, anisotropy: 8 });
+
+material.map = wall.color;
+material.normalMap = wall.normal;
+material.aoMap = material.roughnessMap = material.metalnessMap = wall.arm;
+wall.color.repeat.setScalar(wallMetres / wall.tileMetres);
+```
+
+`renderer` is a `WebGPURenderer`; its WebGL2 backend works too. Dispose the surface when
+nothing wears it, and the baker when no more bakes are due.
+
+## What a bake returns
+
+| Map | Channels |
+| --- | --- |
+| `color` | Albedo (sRGB), relief |
+| `normal` | Tangent-space normal |
+| `arm` | Occlusion, roughness, metalness, relief |
+| `masks` | Moss affinity, water affinity, sparkle or glow or translucency, drip edge or leaf cutout |
+
+Maps are 8 bits a channel with mipmaps: about 22 MB for all four at 1024, 5.6 MB at 512.
+`heightRange` is the relief in metres. `glowColour` is what the glow mask emits.
+
+Snow, moss and wetness are never baked in. The masks say where they would settle; the host
+decides whether they do.
+
+## Families
+
+| Family | Layout |
+| --- | --- |
+| `masonry` | Stretcher, English, Flemish, header, stack and random bonds; uncoursed rubble |
+| `roof` | Overlapping flat tile, pantile and barrel, with slipped and missing tiles |
+| `thatch` | Bundled reed in courses |
+| `wood` | Boards, end grain or unjointed timber cut from a growth-ring model |
+| `rock` | Beds, joints, crystals and veins |
+| `ground` | Soil, ripples or dried mud under stones, leaves or needles laid size by size |
+| `snow`, `ice` | Drifts, sastrugi, crust, melt; buried cracks and bubbles |
+| `moss` | Cushions of tufts |
+| `leaf` | A sheet of separate leaves with veins and a cutout |
+
+Add a material as a preset in `config/surface-presets.yaml`; every parameter and its default
+is in `config/surface-families.yaml`. Run `npm run generate:surface-config` after editing
+either. A preset needs code only when it needs a new layout.
+
+A surface can be drained of hue for a host that tints it: `weather: { fade: 1, exposure: 1.4 }`.
+
+## Working on them
+
+- `npm run dev`, then open `/surface-lab.html` to browse presets, seeds and light angles.
+- `npm run surfaces:capture -- --only roof-slate` saves lit renders.
+- `npm run test:surfaces` bakes every preset on software WebGPU and checks operators, seams,
+  albedo range, flat channels and determinism. Add `-- --webgl` for the WebGL2 backend.
+
+A kernel is one pass. Everything that differs between recipes is a uniform, so each shader
+compiles once and all recipes of a family share it. Do not branch on recipe values in
+`build`, and do not fold several kernels into one: large shaders are what made a single
+cobble take 45 s to compile.
+
+Every noise and lattice takes its period, and lacunarity is exactly two, so tiles close
+without cross-fading. Hashes are integer arithmetic, so all GPUs agree.
+
+## Limits
+
+- The visual graph editor does not run on this engine. Its neighbourhood nodes (blur, bevel,
+  slope blur, flood fill and others) are still inert.
+- Leaf veins are analytic rather than grown, and mipmaps do not preserve cutout coverage.
+- Relief is 8-bit, which is enough for normals and blending but will terrace in close
+  parallax mapping.

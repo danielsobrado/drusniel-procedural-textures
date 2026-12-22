@@ -712,3 +712,15 @@ Before publishing an npm release:
 - inspect `npm pack ./dist-runtime-package --dry-run`;
 - publish with `npm run publish:runtime`;
 - test installation in a separate Three.js application.
+
+## Surfaces
+
+`@drusniel/ptl-runtime/surface` bakes repeating PBR surfaces for `WebGPURenderer` through small, reusable passes:
+
+```ts
+import { SurfaceBaker, surfacePreset } from '@drusniel/ptl-runtime/surface';
+
+const surface = await new SurfaceBaker(renderer).bake(surfacePreset('roof-slate'), { size: 512 });
+```
+
+See the [surface guide](https://github.com/danielsobrado/drusniel-procedural-textures/blob/main/docs/surfaces.md).

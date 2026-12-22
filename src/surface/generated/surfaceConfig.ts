@@ -22,6 +22,7 @@ export const SURFACE_WEATHER_DEFAULTS = {
   "lichenAccent": "#b98f3a",
   "lichenScale": 9,
   "fade": 0,
+  "exposure": 1,
   "porosity": 0.5,
   "glowColour": "#000000"
 } as const;

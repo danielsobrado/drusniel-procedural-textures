@@ -6,6 +6,12 @@ A realtime Three.js material playground for building layered procedural surfaces
 
 **npm runtime library:** [PTL Runtime documentation](docs/runtime-package-README.md) : installation, Three.js integration, WebGPU/WebGL backends, recipes, self-contained or externally resolved texture fields, resolver ownership, versioning, testing, and manual npm publishing.
 
+## V0.4 surfaces
+
+V0.4 adds a multi-pass surface baker with 44 repeating materials: brick, stone, roofs, thatch, timber, rock, ground, snow, ice, moss, leaves, and the Elenoria and Umbra'kor sets. It is a separate runtime entry point, `@drusniel/ptl-runtime/surface`. See [Surfaces](docs/surfaces.md).
+
+![A selection of V0.4 surfaces](docs/images/v0-4-surfaces.jpg)
+
 ## V0.3.2 showcase
 
 ![Procedural Texture Lab V0.3.2 showcase](docs/images/v0-3-2-showcase.png)

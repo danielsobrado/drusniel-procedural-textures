@@ -122,16 +122,12 @@ async function photograph(edge: number): Promise<string> {
   return canvas.toDataURL('image/png');
 }
 
-function halfToFloat(values: ArrayLike<number>): number[] {
-  return Array.from(values, (value) => THREE.DataUtils.fromHalfFloat(value));
-}
-
 async function read(map: MapName): Promise<{ size: number; values: number[] }> {
   if (shown === null) throw new Error('No surface has been baked.');
   const target = (shown[map] as THREE.Texture & { renderTarget?: THREE.RenderTarget }).renderTarget;
   if (target === undefined) throw new Error('Baked map lost its render target.');
   const raw = await renderer.readRenderTargetPixelsAsync(target, 0, 0, shownSize, shownSize, MAP_NAMES.indexOf(map));
-  return { size: shownSize, values: raw instanceof Uint16Array ? halfToFloat(raw) : Array.from(raw) };
+  return { size: shownSize, values: Array.from(raw, (value) => value / 255) };
 }
 
 const preset = element<HTMLSelectElement>('preset');
