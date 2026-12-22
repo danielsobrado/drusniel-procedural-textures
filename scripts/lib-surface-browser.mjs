@@ -6,6 +6,8 @@ const HOST = '127.0.0.1';
 const PORT = 4327;
 const START_TIMEOUT_MS = 60_000;
 const PASS_TIMEOUT_MS = 600_000;
+/** WebGL remarks on every pixel these tools read back. */
+const READBACK_HINT = /GPU stall due to ReadPixels/u;
 /** Software WebGPU, so results do not depend on the machine's GPU. `--native` uses the real one. */
 const SOFTWARE_ARGS = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist'];
 const NATIVE_ARGS = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];
@@ -39,7 +41,8 @@ export async function withSurfaceLab(work, { webgl = false } = {}) {
     page.setDefaultTimeout(PASS_TIMEOUT_MS);
     const problems = [];
     page.on('console', (message) => {
-      if (message.type() === 'error' || message.type() === 'warning') problems.push(message.text());
+      const reported = message.type() === 'error' || message.type() === 'warning';
+      if (reported && !READBACK_HINT.test(message.text())) problems.push(message.text());
     });
     page.on('pageerror', (error) => problems.push(error.message));
     await page.goto(url, { waitUntil: 'load' });

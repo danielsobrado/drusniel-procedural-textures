@@ -24,7 +24,7 @@ const periodKernel = defineKernel({
   name: 'check-period', inputs: [], parameters: {},
   build({ at }) {
     const fractal = (offset: number) => fractalNoise(at.add(offset).mul(3), vec2(3), 5, 5, 0.5, 0.3).x;
-    const cells = (offset: number) => powerCells(at.add(offset).mul(vec2(4, 6)), vec2(4, 6), 5, 0.8, 0.4, 0.5, 0.05, 1.5);
+    const cells = (offset: number) => powerCells(at.add(offset).mul(vec2(4, 7)), vec2(4, 7), 5, 0.8, 0.4, 0.5, 0.05, 1.5);
     return vec4(fractal(0).sub(fractal(1)), cells(0).z.sub(cells(1).z), cells(0).w.sub(cells(1).w), 1);
   }
 });

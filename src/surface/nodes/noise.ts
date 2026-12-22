@@ -142,7 +142,7 @@ export const powerCells = shaderFunction<[Vec2, Vec2, Float, Float, Float, Float
     const nearestCell = vec2(0).toVar();
     const site = (cell: Vec2): { offset: Vec2; weight: Float; random: Vec3 } => {
       const random = cellHash(cell, period, seed).toVar();
-      const shift = mod(cell.y, 2).mul(stagger);
+      const shift = mod(mod(cell.y, period.y), 2).mul(stagger);
       const position = cell.add(0.5).add(random.xy.sub(0.5).mul(jitter)).add(vec2(shift, 0));
       return { offset: position.sub(p).mul(vec2(aspect, 1)).toVar(), weight: random.z.sub(0.5).mul(sizeVariation).toVar(), random };
     };

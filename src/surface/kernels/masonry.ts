@@ -18,7 +18,7 @@ function wobbled(at: Vec2, seed: Float, amount: Float): Vec2 {
 /**
  * Coursed units. Every layout yields the same cell record, so later passes need not know
  * the bond: [local position in -1..1, distance to the unit's edge in metres, identifier]
- * and [half width, half height in metres, is a header, course value].
+ * and [half width, half height in metres, drip-edge mask, course value].
  */
 export const coursedCellsKernel = defineKernel({
   name: 'coursed-cells',
@@ -40,7 +40,7 @@ export const coursedCellsKernel = defineKernel({
     const bottom = courseEdge(row).toVar();
     const top = courseEdge(row.add(1)).toVar();
     const rowRandom = cellHash(vec2(row, 9), vec2(p.courses, 64), p.seed.add(19)).toVar();
-    const odd = mod(row, 2).toVar();
+    const odd = mod(mod(row, p.courses), 2).toVar();
 
     const isBond = (index: number): Float => step(abs(p.bond.sub(index)), 0.5);
     const headerRow = max(isBond(3), isBond(1).mul(odd)).toVar();
@@ -70,7 +70,7 @@ export const coursedCellsKernel = defineKernel({
     const id = cellHash(vec2(column.mul(2).add(second), row), vec2(count.mul(2), p.courses), p.seed.add(29)).x;
     return [
       vec4(local.div(halfSize), edge, id),
-      vec4(halfSize, max(headerRow, second), rowRandom.y)
+      vec4(halfSize, 0, rowRandom.y)
     ];
   }
 });
@@ -144,16 +144,18 @@ export const unitColourKernel = defineKernel({
   parameters: {
     seed: 'float', dark: 'vec3', middle: 'vec3', light: 'vec3',
     accent: 'vec3', accentChance: 'float', jointColour: 'vec3',
-    unitVariation: 'float', mottle: 'float', mottleScale: 'float', vein: 'float', veinColour: 'vec3',
+    unitVariation: 'float', mottle: 'float', mottleScale: 'float', mottleStretch: 'float', vein: 'float', veinColour: 'vec3',
     roughness: 'float', jointRoughness: 'float', courseVariation: 'float'
   },
   build({ at, input, parameter: p }) {
     const relief = input.relief(at).toVar();
     const random = idHash(relief.w, p.seed.add(67)).toVar();
     const shifted = at.add(random.yz).toVar();
-    const cloud = fractalNoise(shifted.mul(p.mottleScale), vec2(p.mottleScale), p.seed.add(71), 5, 0.55, 0).x.toVar();
+    const mottlePeriod = vec2(p.mottleScale.mul(p.mottleStretch), p.mottleScale).toVar();
+    const cloud = fractalNoise(shifted.mul(mottlePeriod), mottlePeriod, p.seed.add(71), 5, 0.55, 0).x.toVar();
     const speck = fractalNoise(at.mul(90), vec2(90), p.seed.add(73), 3, 0.6, 0).x.toVar();
-    const course = input.units(at).w.sub(0.5).mul(p.courseVariation);
+    const unit = input.units(at).toVar();
+    const course = unit.w.sub(0.5).mul(p.courseVariation);
     const value = random.x.sub(0.5).mul(p.unitVariation).add(0.5).add(cloud.mul(p.mottle)).add(speck.mul(0.1)).add(course).toVar();
     const colour = ramp(p.dark, p.middle, p.light, value).toVar();
     const overfired = step(random.y, p.accentChance).mul(smoothstep(-0.7, 0.3, cloud.add(random.z.mul(0.6)))).toVar();
@@ -164,6 +166,6 @@ export const unitColourKernel = defineKernel({
     const joint = p.jointColour.mul(sand.mul(0.28).add(cloud.mul(0.12)).add(1)).toVar();
     const albedo = mix(joint, colour, relief.y);
     const roughness = mix(p.jointRoughness, p.roughness.add(speck.mul(0.06)).sub(overfired.mul(0.18)).add(cloud.mul(0.05)), relief.y);
-    return [vec4(max(albedo, vec3(0.01)), roughness), vec4(0, relief.y.oneMinus(), 0, 0)];
+    return [vec4(max(albedo, vec3(0.01)), roughness), vec4(0, relief.y.oneMinus(), 0, unit.z)];
   }
 });

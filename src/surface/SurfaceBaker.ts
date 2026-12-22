@@ -25,8 +25,12 @@ export interface BakedSurface {
   normal: Texture;
   /** Occlusion, roughness, metalness, relief. */
   arm: Texture;
-  /** Moss affinity, water affinity, sparkle or glow, drip edge. */
+  /** Moss affinity, water affinity, sparkle, glow or translucency, drip edge or leaf cutout. */
   masks: Texture;
+  /** Whether the masks' fourth channel is a cutout rather than a drip edge. */
+  cutout: boolean;
+  /** Linear colour of the light given off where the masks' third channel is set; black for none. */
+  glowColour: readonly [number, number, number];
   dispose(): void;
 }
 
@@ -124,6 +128,8 @@ export class SurfaceBaker {
       tileMetres: recipe.tileMetres,
       heightRange: reliefMetres * 2,
       color, normal, arm, masks,
+      cutout: recipe.family === 'leaf',
+      glowColour: recipe.weather.glowColour as readonly [number, number, number],
       dispose: () => { target.dispose(); }
     };
   }

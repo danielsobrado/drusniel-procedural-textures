@@ -26,6 +26,8 @@ weather:
   lichenScale: 9
   fade: 0
   porosity: 0.5
+  # Light given off where a surface's glow mask is set. Black for none.
+  glowColour: '#000000'
 
 families:
   masonry:
@@ -62,8 +64,253 @@ families:
     unitVariation: 0.75
     mottle: 0.35
     mottleScale: 11
+    mottleStretch: 1
     vein: 0
     veinColour: '#d8d5cc'
     roughness: 0.84
     jointRoughness: 0.93
     courseVariation: 0.1
+  roof:
+    reliefMetres: 0.03
+    profile: flat
+    columns: 7
+    courses: 8
+    stagger: 0.5
+    gap: 0.003
+    widthJitter: 0.15
+    slip: 0.05
+    slipChance: 0.04
+    missingChance: 0
+    tailRound: 0
+    tailRagged: 0.03
+    thickness: 0.009
+    profileHeight: 0
+    bevel: 0.003
+    chip: 0.004
+    chipScale: 30
+    tilt: 0.0015
+    faceRelief: 0.0012
+    faceScale: 8
+    faceStretch: 1
+    pits: 0.0003
+    cup: 0
+    flake: 0.0015
+    dark: '#3a4047'
+    middle: '#545b62'
+    light: '#747a7e'
+    accent: '#5b4d55'
+    accentChance: 0.15
+    jointColour: '#24211e'
+    unitVariation: 0.7
+    mottle: 0.25
+    mottleScale: 9
+    mottleStretch: 1
+    vein: 0
+    veinColour: '#8a8f92'
+    roughness: 0.66
+    jointRoughness: 0.95
+    courseVariation: 0.05
+  thatch:
+    reliefMetres: 0.045
+    strands: 90
+    courses: 3
+    courseDepth: 0.02
+    strandDepth: 0.014
+    bundles: 14
+    bundleDepth: 0.01
+    splay: 0.6
+    ragged: 0.4
+    dark: '#5d4a30'
+    middle: '#957b50'
+    light: '#c2a873'
+    deep: '#3a2e1f'
+    patchColour: '#6e675a'
+    patches: 0.5
+    roughness: 0.9
+  wood:
+    reliefMetres: 0.008
+    cut: face
+    bond: random
+    columns: 1
+    courses: 8
+    joint: 0.004
+    lengthJitter: 0.4
+    courseJitter: 0.2
+    wobble: 0
+    ringWidth: 0.0055
+    ringWarp: 0.9
+    grainScale: 3
+    knots: 0.45
+    knotSize: 0.013
+    weatherRelief: 0.0009
+    fibreRelief: 0.0004
+    crackDepth: 0.003
+    cracks: 0.05
+    sawMarks: 60
+    sawDepth: 0.0002
+    bevel: 0.003
+    chip: 0.0015
+    jointDepth: 0.006
+    tilt: 0.0008
+    nails: 1
+    early: '#b98d5c'
+    middle: '#94683c'
+    late: '#6a4425'
+    knotColour: '#3d2716'
+    silver: '#8f8a80'
+    silvering: 0.15
+    contrast: 0.75
+    roughness: 0.72
+    polish: 0
+    tint: '#ffffff'
+    tinting: 0
+    glow: 0
+  rock:
+    reliefMetres: 0.06
+    massScale: 3
+    massRelief: 0.03
+    massDamping: 1.2
+    ridgeRelief: 0.012
+    layers: 9
+    layerRelief: 0
+    layerBend: 0.5
+    laminae: 0
+    fractureScale: 4
+    fractureDepth: 0.02
+    fractureWidth: 0.03
+    fractureShift: 0.02
+    fractureStretch: 1
+    grainRelief: 0.002
+    grainScale: 60
+    erosion: 0.5
+    erosionReach: 0.03
+    dark: '#5b5750'
+    middle: '#837d73'
+    light: '#aca596'
+    layerTint: '#8f7a5e'
+    layerTinting: 0
+    stain: '#6b5a44'
+    staining: 0.2
+    crystals: 0
+    crystalScale: 70
+    crystalPale: '#d3cdc4'
+    crystalWarm: '#b58f7c'
+    crystalDark: '#2c2b2d'
+    veins: 0
+    veinScale: 4
+    veinColour: '#d9d6cf'
+    veinGlow: 0
+    roughness: 0.86
+  ground:
+    reliefMetres: 0.03
+    soilRelief: 0.012
+    soilScale: 5
+    clods: 0.004
+    clodScale: 22
+    ripples: 0
+    rippleCount: 14
+    rippleBend: 0.8
+    cracks: 0
+    crackScale: 7
+    crackWidth: 0.05
+    grain: 0.0008
+    shape: stone
+    coarseCount: 8
+    coarseCover: 0.5
+    mediumCount: 17
+    mediumCover: 0.6
+    fineCount: 38
+    fineCover: 0.7
+    pieceSize: 0.46
+    pieceVariation: 0.5
+    pieceAspect: 1.35
+    pieceSquareness: 0.25
+    pieceHeight: 0.42
+    pieceBurial: 0.35
+    soilDark: '#3b2f23'
+    soilMiddle: '#5f4d39'
+    soilLight: '#83705a'
+    pieceDark: '#5f5a52'
+    pieceMiddle: '#8b8478'
+    pieceLight: '#b3aa9a'
+    pieceAccent: '#7c5f49'
+    accentShare: 0.3
+    soilRoughness: 0.95
+    pieceRoughness: 0.8
+  snow:
+    reliefMetres: 0.03
+    drift: 0.02
+    driftScale: 2
+    ridges: 0
+    ridgeCount: 5
+    ridgeStretch: 4
+    grain: 0.0009
+    grainScale: 90
+    crust: 0
+    crustScale: 7
+    crustCrack: 0.004
+    pits: 0
+    shade: '#c3d2e4'
+    body: '#e6edf4'
+    crest: '#f6f8fa'
+    glint: 0.02
+    glintScale: 150
+    roughness: 0.78
+    crustRoughness: 0.42
+  ice:
+    reliefMetres: 0.01
+    swell: 0.004
+    swellScale: 3
+    cracks: 1
+    crackScale: 4
+    crackDepth: 0.0015
+    bubbles: 0.35
+    bubbleScale: 46
+    frost: 0.35
+    deep: '#1f4a5e'
+    body: '#5f9db3'
+    pale: '#c4e0e6'
+    frostColour: '#e8f0f3'
+    roughness: 0.16
+    frostRoughness: 0.62
+  moss:
+    reliefMetres: 0.03
+    cushionCount: 9
+    cushionHeight: 0.022
+    cushionVariation: 0.6
+    tuftCount: 60
+    tuftHeight: 0.004
+    fibre: 0.0012
+    bare: 0.12
+    dark: '#26330f'
+    middle: '#4d6420'
+    light: '#8a9c3f'
+    dry: '#8b7a3d'
+    dryness: 0.18
+    soil: '#3a2f21'
+    roughness: 0.95
+  leaf:
+    reliefMetres: 0.004
+    sheet: 2
+    length: 0.86
+    width: 0.44
+    belly: 0.42
+    tip: 1.5
+    lobes: 0
+    lobeDepth: 0
+    teeth: 26
+    toothDepth: 0.018
+    veins: 8
+    veinSweep: 0.55
+    veinRelief: 0.0009
+    bulge: 0.0012
+    netScale: 34
+    curlRelief: 0.002
+    dark: '#2c4a1a'
+    middle: '#4a6f28'
+    light: '#7f9b45'
+    veinColour: '#a8b56c'
+    age: 0.1
+    ageColour: '#a5752c'
+    ageEdge: '#5a3518'
+    roughness: 0.58

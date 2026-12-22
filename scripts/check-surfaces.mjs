@@ -39,10 +39,15 @@ function seamRatio(values, size) {
       }
       return sum;
     });
-    worst = Math.max(worst, lines.pop() / Math.max(...lines));
+    // An edge may fall on one line or straddle two, so bands of three are what compare fairly.
+    const bands = lines.map((sum, along) => lines.at(along - 1) + sum + lines[(along + 1) % size]);
+    worst = Math.max(worst, bands[size - 1] / Math.max(...bands.slice(1, size - 2)));
   }
   return worst;
 }
+
+const { presets } = parse(await readFile(resolve(root, 'config/surface-presets.yaml'), 'utf8'));
+const minimumFor = (family) => ({ ...limits.minimumDeviation, ...limits.families?.[family] });
 
 const failures = await withSurfaceLab(async (page, problems) => {
   const failed = [];
@@ -73,8 +78,9 @@ const failures = await withSurfaceLab(async (page, problems) => {
       occlusion: deviation(arm, [0]),
       roughness: deviation(arm, [1])
     };
+    const minimum = minimumFor(presets[id].family);
     for (const [name, value] of Object.entries(measured)) {
-      if (value < limits.minimumDeviation[name]) fail(`${id}: ${name} is flat (${value.toFixed(4)})`);
+      if (value < minimum[name]) fail(`${id}: ${name} is flat (${value.toFixed(4)})`);
     }
     const ratio = Math.max(seamRatio(color, limits.size), seamRatio(arm, limits.size));
     if (ratio > limits.seamRatio) fail(`${id}: seam is ${ratio.toFixed(2)} times its strongest interior line`);

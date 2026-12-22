@@ -6,6 +6,7 @@ import { SURFACE_PRESET_IDS, SurfaceBaker, surfacePreset, type BakedSurface } fr
 
 const REPEATS = 2;
 const SEGMENTS = 384;
+const GLOW_INTENSITY = 2.5;
 const MAP_NAMES = ['color', 'normal', 'arm', 'masks'] as const;
 type MapName = (typeof MAP_NAMES)[number];
 
@@ -74,6 +75,11 @@ function wear(surface: BakedSurface): void {
   material.aoNode = arm.r;
   material.roughnessNode = arm.g;
   material.metalnessNode = arm.b;
+  const masks = texture(surface.masks, at);
+  material.emissiveNode = vec3(...surface.glowColour).mul(masks.b).mul(GLOW_INTENSITY);
+  const isCutout = surface.cutout;
+  material.opacityNode = isCutout ? masks.a : null;
+  material.alphaTest = isCutout ? 0.5 : 0;
   const height = texture(surface.arm, at).level(float(0)).a.sub(0.5).mul(surface.heightRange * metresToWorld);
   material.positionNode = vec3(positionLocal.xy, height);
   material.needsUpdate = true;
