@@ -313,8 +313,29 @@ presets:
     family: ground
     seed: 127
     tileMetres: 2
-    shape: { fineCover: 0.03, mediumCover: 0, coarseCover: 0, clods: 0, soilRelief: 0.012, soilScale: 3, ripples: 0.016, rippleCount: 15, rippleBend: 1.6, grain: 0.0006, soilDark: '#a98a5f', soilMiddle: '#cbae80', soilLight: '#e3cda3' }
+    shape: { fineCover: 0.02, mediumCover: 0, coarseCover: 0, pieceDark: '#8f7350', pieceMiddle: '#b09369', pieceLight: '#cdb58c', pieceAccent: '#94694a', clods: 0, soilRelief: 0.012, soilScale: 3, ripples: 0.016, rippleCount: 15, rippleBend: 1.6, grain: 0.0006, soilDark: '#a98a5f', soilMiddle: '#cbae80', soilLight: '#e3cda3' }
     weather: { dirt: 0.12, dirtColour: '#8a6d48', edgeWear: 0.1, edgeColour: '#efdcb8', streak: 0 }
+  ground-dune:
+    label: Smooth dune sand
+    family: ground
+    seed: 193
+    tileMetres: 3
+    shape: { fineCover: 0, mediumCover: 0, coarseCover: 0, clods: 0, soilRelief: 0.022, soilScale: 2, ripples: 0.007, rippleCount: 34, rippleBend: 2.4, grain: 0.0007, soilDark: '#9c7445', soilMiddle: '#cba672', soilLight: '#efd8ae' }
+    weather: { dirt: 0.2, dirtColour: '#8a6d48', edgeWear: 0.08, edgeColour: '#efdcb8', streak: 0 }
+  ground-desert-pavement:
+    label: Stony desert
+    family: ground
+    seed: 197
+    tileMetres: 1.6
+    shape: { fineCover: 0.9, mediumCover: 0.6, coarseCover: 0.16, coarseCount: 9, mediumCount: 19, fineCount: 46, pieceSize: 0.5, pieceSquareness: 0.45, pieceHeight: 0.26, pieceBurial: 0.4, clods: 0.001, soilRelief: 0.01, soilScale: 3, pieceDark: '#6e5341', pieceMiddle: '#967558', pieceLight: '#bd9f80', pieceAccent: '#5a463b', pieceRoughness: 0.7, soilDark: '#9c764c', soilMiddle: '#bd9666', soilLight: '#d8b98a' }
+    weather: { dirt: 0.3, dirtColour: '#8a6540', edgeWear: 0.12, edgeColour: '#d8bf98', streak: 0, occlusionMetres: 0.03 }
+  ground-salt-flat:
+    label: Salt flat
+    family: ground
+    seed: 199
+    tileMetres: 3
+    shape: { fineCover: 0, mediumCover: 0, coarseCover: 0, clods: 0, soilRelief: 0.007, soilScale: 4, crackScale: 5, crackWidth: 0.06, crackRim: 0.016, crackBend: 0.045, grain: 0.0012, soilDark: '#b5aa9a', soilMiddle: '#e2dcd2', soilLight: '#f4f1ea', soilRoughness: 0.82 }
+    weather: { dirt: 0.2, dirtColour: '#ab987c', edgeWear: 0.5, edgeColour: '#f6f3ed', streak: 0 }
   ground-leaf-litter:
     label: Leaf litter
     family: ground
@@ -341,21 +362,21 @@ presets:
     family: snow
     seed: 149
     tileMetres: 2.5
-    shape: { ridges: 0.011, ridgeCount: 3, ridgeStretch: 3, drift: 0.014, grain: 0.0005, crust: 0.3, roughness: 0.68 }
+    shape: { ridges: 0.02, ridgeCount: 3, ridgeStretch: 3, drift: 0.014, driftScale: 2, grain: 0.0005, crust: 0.3, roughness: 0.68 }
     weather: *clean
   snow-crust:
     label: Broken snow crust
     family: snow
     seed: 151
     tileMetres: 1.8
-    shape: { crust: 1, crustCrack: 0.012, crustScale: 6, drift: 0.018, ridges: 0, grain: 0.0005, glint: 0.03 }
+    shape: { crust: 1, crustCrack: 0.012, crustScale: 6, drift: 0.018, driftScale: 2, ridges: 0, grain: 0.0005, glint: 0.03 }
     weather: *clean
   snow-melting:
     label: Melting snow
     family: snow
     seed: 157
     tileMetres: 1.8
-    shape: { pits: 0.008, crust: 0.6, crustCrack: 0, grain: 0.0006, shade: '#a9bccd', body: '#d3dde5', crest: '#e9eef2', glint: 0.008, roughness: 0.5, crustRoughness: 0.24 }
+    shape: { pits: 0.024, drift: 0.014, driftScale: 2, crust: 0.6, crustCrack: 0, grain: 0.0006, shade: '#a9bccd', body: '#d3dde5', crest: '#e9eef2', glint: 0.008, roughness: 0.5, crustRoughness: 0.24 }
     weather: { dirt: 0.12, streak: 0, edgeWear: 0, occlusionStrength: 0.7 }
   ice-lake:
     label: Lake ice

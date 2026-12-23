@@ -1,7 +1,8 @@
-import { abs, float, max, mix, smoothstep, sqrt, step, vec2, vec4 } from 'three/tsl';
+import { abs, dot, float, fract, max, mix, smoothstep, sqrt, step, vec2, vec4 } from 'three/tsl';
 import { defineKernel } from '../KernelRunner';
 import { mixColour, ramp } from '../nodes/colour';
 import { fractalNoise, gradientNoise, idHash, powerCells } from '../nodes/noise';
+import type { Float } from '../nodes/types';
 
 /** Lying snow. [height in metres, crust mask, grain, crack mask]. */
 export const snowReliefKernel = defineKernel({
@@ -9,28 +10,43 @@ export const snowReliefKernel = defineKernel({
   inputs: [],
   parameters: {
     seed: 'float', drift: 'float', driftScale: 'float', ridges: 'float', ridgeCount: 'float', ridgeStretch: 'float',
-    grain: 'float', grainScale: 'float', crust: 'float', crustScale: 'float', crustCrack: 'float', pits: 'float'
+    grain: 'float', grainScale: 'float', crust: 'float', crustScale: 'float', crustCrack: 'float', pits: 'float', cupScale: 'float'
   },
   build({ at, parameter: p }) {
     const drift = fractalNoise(at.mul(p.driftScale), vec2(p.driftScale), p.seed.add(449), 5, 0.42, 0.6).toVar();
-    const windPeriod = vec2(p.ridgeCount, p.ridgeCount.mul(p.ridgeStretch)).toVar();
-    const wind = gradientNoise(at.mul(windPeriod).add(vec2(drift.x.mul(1.4), 0)), windPeriod, p.seed.add(457)).x
-      .add(gradientNoise(at.mul(windPeriod.mul(2)).add(drift.x), windPeriod.mul(2), p.seed.add(461)).x.mul(0.45)).toVar();
-    // Sastrugi are undercut on the windward side: steepen one flank of each ridge.
-    const crest = smoothstep(-0.1, 0.18, wind).mul(float(1).sub(wind.clamp(0, 1).mul(0.6))).toVar();
-    const plates = powerCells(at.add(drift.yz.mul(0.004)).mul(p.crustScale), vec2(p.crustScale), p.seed.add(463), 0.9, 0.5, 0.5, 0.03, 1).toVar();
-    const plate = idHash(plates.w, p.seed.add(467)).toVar();
-    const crustMask = p.crust.mul(smoothstep(-0.25, 0.25, drift.x.add(plate.x.sub(0.5).mul(0.5)))).toVar();
-    const crack = smoothstep(0.035, 0.008, plates.z).mul(crustMask).toVar();
+    const warp = vec2(
+      fractalNoise(at.mul(8), vec2(8), p.seed.add(457), 5, 0.55, 0).x,
+      fractalNoise(at.mul(8), vec2(8), p.seed.add(461), 5, 0.55, 0).x
+    ).toVar();
+    // Sastrugi: a long windward slope and a short lee, broken into lenses rather than running on.
+    const sastrugi = (scale: number, seed: number): Float => {
+      const rows = p.ridgeCount.mul(p.ridgeStretch).mul(scale);
+      const spread = vec2(p.ridgeCount, p.ridgeCount.mul(2)).mul(scale);
+      const wave = fract(at.y.mul(rows).add(drift.x.mul(1.6)).add(warp.x.mul(0.7))).toVar();
+      const lens = smoothstep(-0.15, 0.5, gradientNoise(at.mul(spread), spread, p.seed.add(seed)).x.add(warp.y.mul(0.35)));
+      return smoothstep(0, 0.78, wave).mul(smoothstep(1, 0.78, wave)).mul(lens);
+    };
+    const crest = sastrugi(1, 463).add(sastrugi(2, 467).mul(0.4)).toVar();
+    // A crust breaks in places, not along every plate edge: whole outlines read as paving.
+    const plates = powerCells(at.add(warp.mul(0.03)).mul(p.crustScale), vec2(p.crustScale), p.seed.add(471), 1, 0.7, 0.5, 0.03, 1).toVar();
+    const plate = idHash(plates.w, p.seed.add(473)).toVar();
+    const crustMask = p.crust.mul(smoothstep(-0.3, 0.2, drift.x.add(warp.x.mul(0.4)))).toVar();
+    const broken = smoothstep(-0.3, 0.12, gradientNoise(at.mul(5), vec2(5), p.seed.add(477)).x.add(warp.y.mul(0.3))).mul(crustMask).toVar();
+    const crack = smoothstep(broken.mul(0.035).add(0.004), 0.002, plates.z).mul(broken).toVar();
+    const tilt = dot(plates.xy, plate.xz.sub(0.5)).add(plate.y.sub(0.5).mul(0.7))
+      .mul(mix(smoothstep(0, 0.4, plates.z), 1, broken)).mul(broken);
     const flakes = powerCells(at.mul(p.grainScale), vec2(p.grainScale), p.seed.add(479), 1, 0.6, 0.5, 0.1, 1).toVar();
     const grain = smoothstep(0, 0.4, flakes.z).mul(idHash(flakes.w, p.seed.add(487)).x).toVar();
-    const melt = smoothstep(0.1, 0.55, fractalNoise(at.mul(16), vec2(16), p.seed.add(491), 3, 0.5, 0).x).toVar();
+    // Sun cups: bowls that meet in soft crests, deeper in some places than others.
+    const cup = powerCells(at.add(warp.mul(0.02)).mul(p.cupScale), vec2(p.cupScale), p.seed.add(491), 0.9, 0.35, 0.5, 0.16, 1).toVar();
+    const melt = smoothstep(0, 0.55, cup.z).mul(idHash(cup.w, p.seed.add(493)).x.mul(0.5).add(0.5))
+      .mul(warp.x.mul(0.5).add(0.85)).clamp(0, 1).toVar();
     const height = drift.x.mul(p.drift)
-      .add(crest.sub(0.5).mul(p.ridges))
+      .add(crest.sub(0.3).mul(p.ridges))
       .add(grain.mul(p.grain).mul(crustMask.mul(-0.7).add(1)))
-      .add(plate.y.sub(0.5).mul(crustMask).mul(p.crustCrack))
+      .add(tilt.mul(p.crustCrack))
       .sub(crack.mul(p.crustCrack))
-      .sub(melt.mul(p.pits));
+      .sub(melt.sub(0.4).mul(p.pits));
     return vec4(height, crustMask, grain, crack.add(melt.mul(step(0.0001, p.pits)).mul(0.5)).min(1));
   }
 });
@@ -75,8 +91,10 @@ export const iceKernel = defineKernel({
       const bend = fractalNoise(at.mul(9), vec2(9), p.seed.add(523 + index), 4, 0.5, 0).x;
       const cell = powerCells(at.mul(period).add(vec2(cloud.mul(0.35), bend.mul(0.2))), vec2(period), p.seed.add(541 + index), 0.95, 0.5, 0.5, 0.01, 1);
       const depth = 1 / scale;
-      lines.assign(max(lines, smoothstep(0.022 * scale, 0.003, abs(cell.z)).mul(depth)));
-      haze.assign(max(haze, smoothstep(0.24, 0, cell.z).mul(depth).mul(0.55)));
+      // Fractures start and stop. Closed outlines at every edge read as light through pool water.
+      const runs = smoothstep(-0.12, 0.22, gradientNoise(at.mul(4 + index), vec2(4 + index), p.seed.add(547 + index)).x.add(bend.mul(0.25))).toVar();
+      lines.assign(max(lines, smoothstep(0.022 * scale, 0.003, abs(cell.z)).mul(depth).mul(runs)));
+      haze.assign(max(haze, smoothstep(0.14, 0, cell.z).mul(depth).mul(runs).mul(0.4)));
     }
     lines.mulAssign(p.cracks.mul(cloud.mul(0.5).add(0.8)));
     haze.mulAssign(p.cracks);
@@ -87,7 +105,7 @@ export const iceKernel = defineKernel({
     const shell = smoothstep(1.05, 0.9, distance).mul(sqrt(distance.clamp(0, 1)).mul(0.7).add(0.3))
       .mul(step(bubbleRandom.x, p.bubbles.mul(smoothstep(-0.1, 0.4, cloud)))).toVar();
     const frost = p.frost.mul(smoothstep(-0.05, 0.45, cloud.add(fractalNoise(at.mul(40), vec2(40), p.seed.add(569), 4, 0.65, 0).x.mul(0.5)))).toVar();
-    const colour = ramp(p.deep, p.body, p.pale, cloud.mul(0.4).add(swell.x.mul(0.2)).add(0.35).add(haze.mul(0.5))).toVar();
+    const colour = ramp(p.deep, p.body, p.pale, cloud.mul(0.3).add(swell.x.mul(0.2)).add(0.35).add(haze.mul(0.5))).toVar();
     colour.assign(mixColour(colour, p.pale, max(lines, shell.mul(0.65))));
     colour.assign(mixColour(colour, p.frostColour, frost));
     return [

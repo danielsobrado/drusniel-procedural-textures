@@ -215,6 +215,8 @@ families:
     cracks: 0
     crackScale: 7
     crackWidth: 0.05
+    crackRim: 0
+    crackBend: 0
     grain: 0.0008
     shape: stone
     coarseCount: 8
@@ -241,8 +243,8 @@ families:
     pieceRoughness: 0.8
   snow:
     reliefMetres: 0.03
-    drift: 0.02
-    driftScale: 2
+    drift: 0.032
+    driftScale: 3
     ridges: 0
     ridgeCount: 5
     ridgeStretch: 4
@@ -252,6 +254,7 @@ families:
     crustScale: 7
     crustCrack: 0.004
     pits: 0
+    cupScale: 9
     shade: '#c3d2e4'
     body: '#e6edf4'
     crest: '#f6f8fa'
@@ -261,11 +264,11 @@ families:
     crustRoughness: 0.42
   ice:
     reliefMetres: 0.01
-    swell: 0.004
+    swell: 0.005
     swellScale: 3
     cracks: 1
     crackScale: 4
-    crackDepth: 0.0015
+    crackDepth: 0.002
     bubbles: 0.35
     bubbleScale: 46
     frost: 0.35

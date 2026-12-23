@@ -47,7 +47,7 @@ decides whether they do.
 | `thatch` | Bundled reed in courses |
 | `wood` | Boards, end grain or unjointed timber cut from a growth-ring model |
 | `rock` | Beds, joints, crystals and veins |
-| `ground` | Soil, ripples or dried mud under stones, leaves or needles laid size by size |
+| `ground` | Soil, sand ripples, dried mud or ridged salt under stones, leaves or needles laid size by size |
 | `snow`, `ice` | Drifts, sastrugi, crust, melt; buried cracks and bubbles |
 | `moss` | Hummocks that melt together, covered in leafy shoots |
 | `leaf` | A sheet of separate leaves with veins and a cutout |

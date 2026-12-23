@@ -13,7 +13,7 @@ export const soilKernel = defineKernel({
   parameters: {
     seed: 'float', soilRelief: 'float', soilScale: 'float', clods: 'float', clodScale: 'float',
     ripples: 'float', rippleCount: 'float', rippleBend: 'float',
-    cracks: 'float', crackScale: 'float', crackWidth: 'float', grain: 'float'
+    cracks: 'float', crackScale: 'float', crackWidth: 'float', crackRim: 'float', crackBend: 'float', grain: 'float'
   },
   build({ at, parameter: p }) {
     const broad = fractalNoise(at.mul(p.soilScale), vec2(p.soilScale), p.seed.add(359), 6, 0.5, 0.5).x.toVar();
@@ -26,17 +26,24 @@ export const soilKernel = defineKernel({
     // Wind builds a ripple slowly and drops it quickly: a long stoss slope, a short lee.
     const ripple = smoothstep(0, 0.72, wave).mul(smoothstep(1, 0.72, wave)).toVar();
     const strength = gradientNoise(at.mul(4), vec2(4), p.seed.add(383)).x.mul(0.35).add(0.75);
-    const plate = powerCells(at.add(broad.mul(0.02)).mul(p.crackScale), vec2(p.crackScale), p.seed.add(389), 0.85, 0.4, 0.5, 0.03, 1).toVar();
+    const wander = vec2(
+      fractalNoise(at.mul(7), vec2(7), p.seed.add(387), 5, 0.6, 0).x,
+      fractalNoise(at.mul(7), vec2(7), p.seed.add(393), 5, 0.6, 0).x
+    ).toVar();
+    const plate = powerCells(at.add(broad.mul(0.02)).add(wander.mul(p.crackBend)).mul(p.crackScale), vec2(p.crackScale), p.seed.add(389), 0.85, 0.4, 0.5, 0.03, 1).toVar();
     const ragged = fractalNoise(at.mul(40), vec2(40), p.seed.add(397), 3, 0.6, 0).x.toVar();
     const gap = smoothstep(p.crackWidth, p.crackWidth.mul(0.45), plate.z.add(ragged.mul(p.crackWidth).mul(0.5))).mul(step(0.0001, p.cracks)).toVar();
     const curl = smoothstep(0.3, p.crackWidth, plate.z).mul(p.cracks).mul(0.35);
+    // Salt creeps up along plate edges and stands there as a crumbling ridge.
+    const rim = smoothstep(p.crackWidth.mul(wander.x.mul(1.6).add(1.8)), 0, plate.z.add(ragged.mul(p.crackWidth)))
+      .mul(ragged.mul(0.6).add(wander.x.mul(0.9)).add(0.7).clamp(0, 1.4));
     const grain = fractalNoise(at.mul(120), vec2(120), p.seed.add(401), 3, 0.7, 0).x.toVar();
     const height = broad.mul(p.soilRelief)
       .add(lump.mul(p.clods))
       .add(ripple.sub(0.5).mul(p.ripples).mul(strength))
-      .add(curl).sub(gap.mul(p.cracks))
+      .add(curl).sub(gap.mul(p.cracks)).add(rim.mul(p.crackRim))
       .add(grain.mul(p.grain));
-    return vec4(height, 0, gap, crumbRandom.y.mul(lump).add(grain.mul(0.3)));
+    return vec4(height, 0, gap, crumbRandom.y.mul(lump).mul(step(0.00001, p.clods)).add(grain.mul(0.3)));
   }
 });
 
@@ -131,7 +138,7 @@ export const groundColourKernel = defineKernel({
     piece.assign(mixColour(piece, p.pieceAccent, step(random.y, p.accentShare).mul(random.z.mul(0.5).add(0.5))));
     piece.mulAssign(surface.z.mul(0.6).add(0.5));
     const colour = mix(soil, piece, surface.y);
-    const roughness = mix(p.soilRoughness, p.pieceRoughness.add(random.z.sub(0.5).mul(0.14)), surface.y).add(speck.mul(0.04));
+    const roughness = mix(p.soilRoughness.add(rise.mul(0.04)), p.pieceRoughness.add(random.z.sub(0.5).mul(0.14)), surface.y).add(speck.mul(0.04));
     return [vec4(max(colour, vec3(0.01)), roughness), vec4(0, surface.y.oneMinus(), 0, 0)];
   }
 });
