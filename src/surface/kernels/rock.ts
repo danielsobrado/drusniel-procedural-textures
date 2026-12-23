@@ -6,7 +6,7 @@ import type { Float } from '../nodes/types';
 
 /**
  * Natural rock: a mass, split into beds and jointed blocks. Outputs [height in metres, bed
- * value, fracture mask, block identifier].
+ * value, fracture mask, block tone].
  */
 export const rockReliefKernel = defineKernel({
   name: 'rock-relief',
@@ -14,8 +14,8 @@ export const rockReliefKernel = defineKernel({
   parameters: {
     seed: 'float', massScale: 'float', massRelief: 'float', massDamping: 'float', ridgeRelief: 'float',
     layers: 'float', layerRelief: 'float', layerBend: 'float', laminae: 'float',
-    fractureScale: 'float', fractureDepth: 'float', fractureWidth: 'float', fractureShift: 'float', fractureStretch: 'float',
-    grainRelief: 'float', grainScale: 'float'
+    fractureScale: 'float', fractureWidth: 'float', fractureShift: 'float', fractureStretch: 'float',
+    grainRelief: 'float', grainScale: 'float', pits: 'float', pitScale: 'float'
   },
   build({ at, parameter: p }) {
     const period = vec2(p.massScale);
@@ -36,25 +36,46 @@ export const rockReliefKernel = defineKernel({
     const tilt = cellHash(vec2(bed, 2), vec2(p.layers, 4), p.seed.add(277)).y.sub(0.5).mul(10).floor();
     const lamina = sin(within.mul(18).add(at.x.mul(tilt).mul(Math.PI * 2)).add(warp.y.mul(3))).toVar();
 
+    const crackNoise = fractalNoise(at.mul(26), vec2(26), p.seed.add(283), 4, 0.6, 0).x.toVar();
     const blocks = vec2(p.fractureScale, p.fractureScale.mul(p.fractureStretch)).toVar();
     const block = powerCells(
-      at.add(warp.mul(0.035)).mul(blocks), blocks, p.seed.add(281), 1, 0.6, 0.5, 0.02, p.fractureStretch
+      at.add(warp.mul(0.035)).add(vec2(crackNoise, crackNoise.negate()).mul(0.003)).mul(blocks), blocks, p.seed.add(281), 1, 0.6, 0.5, 0.02, p.fractureStretch
     ).toVar();
-    const crackNoise = fractalNoise(at.mul(26), vec2(26), p.seed.add(283), 4, 0.6, 0).x.toVar();
     // Most joints stay closed; only some run open, and those pinch out along their length.
-    const open = smoothstep(-0.05, 0.4, warp.x.sub(warp.y).add(crackNoise.mul(0.25))).toVar();
-    const crack = smoothstep(p.fractureWidth, 0, block.z.add(crackNoise.mul(p.fractureWidth).mul(0.7))).mul(open).toVar();
+    const open = smoothstep(-0.05, 0.4, warp.x.sub(warp.y).add(crackNoise.mul(0.08))).toVar();
+    const crack = smoothstep(p.fractureWidth.mul(open.mul(0.7).add(0.3)), 0, block.z.add(crackNoise.mul(p.fractureWidth).mul(0.2))).mul(open).toVar();
     const blockRandom = idHash(block.w, p.seed.add(293)).toVar();
+
+    // A closed joint must not show: blocks differ in height and tone only across open ones,
+    // or every rock face reads as paving.
+    const parted = mix(smoothstep(0, 0.4, block.z), 1, open).toVar();
+    const shift = blockRandom.x.sub(0.5).add(block.x.mul(blockRandom.y.sub(0.5))).add(block.y.mul(blockRandom.z.sub(0.5)));
+
+    const hollow = powerCells(at.add(warp.mul(0.02)).mul(p.pitScale), vec2(p.pitScale), p.seed.add(311), 1, 0, 0.5, 0.05, 1).toVar();
+    const hollowRandom = idHash(hollow.w, p.seed.add(313)).toVar();
+    const pit = smoothstep(hollowRandom.y.mul(0.3).add(0.15), 0.05, hollow.xy.length().add(crackNoise.mul(0.12)))
+      .mul(hollowRandom.x.mul(hollowRandom.x)).mul(smoothstep(-0.3, 0.3, warp.y));
 
     const grain = fractalNoise(at.mul(p.grainScale), vec2(p.grainScale), p.seed.add(307), 4, 0.65, 0).x.toVar();
     const height = mass.mul(p.massRelief)
       .add(ridge.sub(0.5).mul(p.ridgeRelief))
       .add(ledge.sub(0.6).mul(p.layerRelief))
       .add(lamina.mul(p.laminae))
-      .add(blockRandom.x.sub(0.5).add(block.x.mul(blockRandom.y.sub(0.5))).add(block.y.mul(blockRandom.z.sub(0.5))).mul(p.fractureShift))
-      .sub(crack.mul(p.fractureDepth))
+      .add(shift.mul(parted).mul(p.fractureShift))
+      .sub(pit.mul(p.pits))
       .add(grain.mul(p.grainRelief));
-    return vec4(height, here.add(lamina.mul(0.09)), crack, block.w);
+    return vec4(height, here.add(lamina.mul(0.09)), crack, blockRandom.x.sub(0.5).mul(parted).add(0.5));
+  }
+});
+
+/** Opens the fractures. Runs after erosion, which would drag copies of each narrow crack downhill. */
+export const rockCarveKernel = defineKernel({
+  name: 'rock-carve',
+  inputs: ['relief'],
+  parameters: { fractureDepth: 'float' },
+  build({ at, input, parameter: p }) {
+    const relief = input.relief(at).toVar();
+    return vec4(relief.x.sub(relief.z.mul(p.fractureDepth)), relief.yzw);
   }
 });
 
@@ -70,16 +91,15 @@ export const rockColourKernel = defineKernel({
   },
   build({ at, input, parameter: p }) {
     const relief = input.relief(at).toVar();
-    const block = idHash(relief.w, p.seed.add(313)).toVar();
     const cloud = fractalNoise(at.mul(5), vec2(5), p.seed.add(317), 6, 0.58, 0).x.toVar();
     const speck = fractalNoise(at.mul(80), vec2(80), p.seed.add(331), 3, 0.65, 0).x.toVar();
     const standing = relief.x.sub(input.broad(at).x).div(p.reliefMetres).toVar();
-    const value = cloud.mul(0.42).add(speck.mul(0.14)).add(block.x.sub(0.5).mul(0.3)).add(standing.mul(0.6))
+    const value = cloud.mul(0.42).add(speck.mul(0.14)).add(relief.w.sub(0.5).mul(0.3)).add(standing.mul(0.6))
       .add(relief.y.sub(0.5).mul(p.layerTinting).mul(0.6)).add(0.5);
     const colour = ramp(p.dark, p.middle, p.light, value).toVar();
     const roughness = p.roughness.add(speck.mul(0.07)).toVar();
     colour.assign(mixColour(colour, p.layerTint, smoothstep(0.35, 0.8, relief.y).mul(p.layerTinting)));
-    colour.assign(mixColour(colour, p.stain, smoothstep(-0.05, 0.6, cloud.negate().add(block.y.mul(0.3))).mul(p.staining)));
+    colour.assign(mixColour(colour, p.stain, smoothstep(-0.05, 0.6, cloud.negate().add(relief.w.oneMinus().mul(0.3))).mul(p.staining)));
 
     const crystal = powerCells(at.mul(p.crystalScale), vec2(p.crystalScale), p.seed.add(337), 1, 0.5, 0.5, 0.02, 1).toVar();
     const phase = idHash(crystal.w, p.seed.add(347)).toVar();

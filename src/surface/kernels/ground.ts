@@ -13,13 +13,16 @@ export const soilKernel = defineKernel({
   parameters: {
     seed: 'float', soilRelief: 'float', soilScale: 'float', clods: 'float', clodScale: 'float',
     ripples: 'float', rippleCount: 'float', rippleBend: 'float',
-    cracks: 'float', crackScale: 'float', crackWidth: 'float', crackRim: 'float', crackBend: 'float', grain: 'float'
+    cracks: 'float', crackScale: 'float', crackWidth: 'float', crackRim: 'float', crackBend: 'float', crackSplit: 'float', grain: 'float'
   },
   build({ at, parameter: p }) {
     const broad = fractalNoise(at.mul(p.soilScale), vec2(p.soilScale), p.seed.add(359), 6, 0.5, 0.5).x.toVar();
     const crumb = powerCells(at.mul(p.clodScale).add(broad.mul(0.5)), vec2(p.clodScale), p.seed.add(367), 1, 0.7, 0.5, 0.12, 1).toVar();
     const crumbRandom = idHash(crumb.w, p.seed.add(373)).toVar();
-    const lump = smoothstep(0, 0.35, crumb.z).mul(crumbRandom.x).mul(crumbRandom.x).toVar();
+    const crumble = powerCells(at.mul(p.clodScale.mul(3)).add(broad), vec2(p.clodScale.mul(3)), p.seed.add(369), 1, 0.7, 0.5, 0.12, 1).toVar();
+    const crumbleRandom = idHash(crumble.w, p.seed.add(371)).x.toVar();
+    const lump = smoothstep(0, 0.35, crumb.z).mul(crumbRandom.x).mul(crumbRandom.x)
+      .add(smoothstep(0, 0.35, crumble.z).mul(crumbleRandom).mul(crumbleRandom).mul(0.5)).toVar();
     const bend = fractalNoise(at.mul(3), vec2(3), p.seed.add(379), 3, 0.5, 0).x.mul(p.rippleBend).toVar();
     const phase = at.y.mul(p.rippleCount).add(bend).toVar();
     const wave = phase.fract().toVar();
@@ -32,7 +35,12 @@ export const soilKernel = defineKernel({
     ).toVar();
     const plate = powerCells(at.add(broad.mul(0.02)).add(wander.mul(p.crackBend)).mul(p.crackScale), vec2(p.crackScale), p.seed.add(389), 0.85, 0.4, 0.5, 0.03, 1).toVar();
     const ragged = fractalNoise(at.mul(40), vec2(40), p.seed.add(397), 3, 0.6, 0).x.toVar();
-    const gap = smoothstep(p.crackWidth, p.crackWidth.mul(0.45), plate.z.add(ragged.mul(p.crackWidth).mul(0.5))).mul(step(0.0001, p.cracks)).toVar();
+    const gape = p.crackWidth.mul(wander.y.mul(1.2).add(1).max(0.35)).toVar();
+    const parting = smoothstep(gape, gape.mul(0.3), plate.z.add(ragged.mul(p.crackWidth).mul(0.25)));
+    // Shrinkage splits plates again, but only partway across.
+    const shard = powerCells(at.add(wander.mul(p.crackBend)).mul(p.crackScale.mul(2)), vec2(p.crackScale.mul(2)), p.seed.add(391), 1, 0.5, 0.5, 0.03, 1);
+    const split = smoothstep(gape.mul(0.9), 0, shard.z).mul(smoothstep(0, 0.35, wander.x)).mul(p.crackSplit);
+    const gap = max(parting, split).mul(step(0.0001, p.cracks)).toVar();
     const curl = smoothstep(0.3, p.crackWidth, plate.z).mul(p.cracks).mul(0.35);
     // Salt creeps up along plate edges and stands there as a crumbling ridge.
     const rim = smoothstep(p.crackWidth.mul(wander.x.mul(1.6).add(1.8)), 0, plate.z.add(ragged.mul(p.crackWidth)))

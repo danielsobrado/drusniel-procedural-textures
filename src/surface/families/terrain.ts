@@ -1,6 +1,6 @@
 import { slopeErodeKernel } from '../kernels/filters';
 import { PIECE_SHAPES, groundColourKernel, scatterKernel, soilKernel } from '../kernels/ground';
-import { rockColourKernel, rockReliefKernel } from '../kernels/rock';
+import { rockCarveKernel, rockColourKernel, rockReliefKernel } from '../kernels/rock';
 import { iceKernel, snowColourKernel, snowReliefKernel } from '../kernels/snow';
 import type { SurfaceFamily } from '../SurfaceStage';
 
@@ -9,10 +9,11 @@ const STANDING_REACH = 0.05;
 
 export const rock: SurfaceFamily = async (stage) => {
   const raw = await stage.one(rockReliefKernel, {});
-  const relief = await stage.one(slopeErodeKernel, { source: raw, guide: raw }, {
+  const eroded = await stage.one(slopeErodeKernel, { source: raw, guide: raw }, {
     reach: stage.number('erosionReach') / stage.recipe.tileMetres * stage.size,
     amount: stage.number('erosion')
   });
+  const relief = await stage.one(rockCarveKernel, { relief: eroded });
   const broad = await stage.blur(relief, stage.recipe.tileMetres * STANDING_REACH);
   const [material, traits] = await stage.pass(rockColourKernel, { relief, broad });
   return { height: relief, material: material!, traits: traits! };

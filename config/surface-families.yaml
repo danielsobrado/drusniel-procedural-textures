@@ -184,6 +184,8 @@ families:
     fractureStretch: 1
     grainRelief: 0.002
     grainScale: 60
+    pits: 0
+    pitScale: 26
     erosion: 0.5
     erosionReach: 0.03
     dark: '#5b5750'
@@ -217,6 +219,7 @@ families:
     crackWidth: 0.05
     crackRim: 0
     crackBend: 0
+    crackSplit: 0
     grain: 0.0008
     shape: stone
     coarseCount: 8

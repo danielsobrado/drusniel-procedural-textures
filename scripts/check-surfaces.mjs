@@ -25,7 +25,8 @@ function deviation(values, channels) {
 
 /**
  * The mean step across the tile border over the largest mean step across any interior line.
- * Joints make some lines strong, so only a border stronger than all of them is a seam.
+ * Joints make some lines strong, so only a border stronger than all of them is a seam. It must
+ * also stand out from the lines beside it: a feature that runs along the border does not.
  */
 function seamRatio(values, size) {
   const step = (x0, y0, x1, y1) => Math.abs(values[(y0 * size + x0) * 4] - values[(y1 * size + x1) * 4]);
@@ -41,7 +42,9 @@ function seamRatio(values, size) {
     });
     // An edge may fall on one line or straddle two, so bands of three are what compare fairly.
     const bands = lines.map((sum, along) => lines.at(along - 1) + sum + lines[(along + 1) % size]);
-    worst = Math.max(worst, bands[size - 1] / Math.max(...bands.slice(1, size - 2)));
+    const strongest = bands[size - 1] / Math.max(...bands.slice(1, size - 2));
+    const abrupt = lines[size - 1] / Math.max(lines[size - 2], lines[0], Number.EPSILON);
+    worst = Math.max(worst, Math.min(strongest, abrupt));
   }
   return worst;
 }
@@ -83,7 +86,7 @@ const failures = await withSurfaceLab(async (page, problems) => {
       if (value < minimum[name]) fail(`${id}: ${name} is flat (${value.toFixed(4)})`);
     }
     const ratio = Math.max(seamRatio(color, limits.size), seamRatio(arm, limits.size));
-    if (ratio > limits.seamRatio) fail(`${id}: seam is ${ratio.toFixed(2)} times its strongest interior line`);
+    if (!(ratio <= limits.seamRatio)) fail(`${id}: seam is ${ratio.toFixed(2)} times its strongest interior line`);
     if (failed.length === before) {
       console.log(`ok   ${id} ${Object.entries(measured).map(([name, value]) => `${name} ${value.toFixed(3)}`).join(', ')}, seam ${ratio.toFixed(2)}`);
     }

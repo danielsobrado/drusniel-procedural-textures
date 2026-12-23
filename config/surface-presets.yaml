@@ -243,8 +243,8 @@ presets:
     family: rock
     seed: 83
     tileMetres: 2.5
-    shape: { layers: 6, layerRelief: 0.025, dark: '#7d7566', middle: '#a59c89', light: '#cbc3b0' }
-    weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, lichen: 0.35, streak: 0.4 }
+    shape: { layers: 6, layerRelief: 0.025, massRelief: 0.045, ridgeRelief: 0.02, pits: 0.014, dark: '#7d7566', middle: '#a59c89', light: '#cbc3b0' }
+    weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, lichen: 0.18, lichenAccent: '#a39050', streak: 0.4 }
   rock-sandstone:
     label: Cross-bedded sandstone
     family: rock
@@ -271,15 +271,15 @@ presets:
     family: rock
     seed: 97
     tileMetres: 1.6
-    shape: { massRelief: 0.016, fractureScale: 2, fractureDepth: 0.012, fractureShift: 0.012, crystals: 0.75, crystalScale: 110, grainRelief: 0.001, reliefMetres: 0.035, dark: '#6d6864', middle: '#97908a', light: '#b8b0a8', roughness: 0.72 }
-    weather: { lichen: 0.45, dirt: 0.35, painterlyTexels: 1 }
+    shape: { massRelief: 0.036, ridgeRelief: 0.016, fractureScale: 2, fractureDepth: 0.016, fractureShift: 0.016, pits: 0.004, pitScale: 40, crystals: 0.42, crystalScale: 170, grainRelief: 0.002, reliefMetres: 0.045, staining: 0.35, dark: '#6d6864', middle: '#97908a', light: '#b8b0a8', roughness: 0.72 }
+    weather: { lichen: 0.2, lichenAccent: '#a39050', dirt: 0.45, painterlyTexels: 1 }
   rock-slate-cliff:
     label: Slaty cliff
     family: rock
     seed: 101
     tileMetres: 2.5
     shape: { layers: 26, layerRelief: 0.045, layerBend: 1.4, massRelief: 0.03, ridgeRelief: 0.02, fractureScale: 5, fractureStretch: 2, fractureShift: 0.03, dark: '#3d4247', middle: '#5e646a', light: '#878c8f', stain: '#6e5a45', staining: 0.3, roughness: 0.74 }
-    weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, lichen: 0.35, edgeColour: '#a3a7a8' }
+    weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, lichen: 0.2, lichenAccent: '#a39050', edgeColour: '#a3a7a8' }
   ground-gravel:
     label: Mixed gravel
     family: ground
@@ -299,14 +299,14 @@ presets:
     family: ground
     seed: 109
     tileMetres: 2
-    shape: { fineCover: 0.22, mediumCover: 0.12, coarseCover: 0.05, clods: 0.007, soilRelief: 0.016, pieceBurial: 0.5 }
+    shape: { fineCover: 0.16, mediumCover: 0.05, coarseCover: 0, clods: 0.008, clodScale: 30, soilRelief: 0.022, grain: 0.0014, pieceBurial: 0.6, pieceDark: '#54493c', pieceMiddle: '#776853', pieceLight: '#988770' }
     weather: { dirt: 0.35, edgeWear: 0.1, streak: 0 }
   ground-mud:
     label: Dried mud
     family: ground
     seed: 113
     tileMetres: 1.6
-    shape: { fineCover: 0.1, mediumCover: 0, coarseCover: 0.03, clods: 0.0008, soilRelief: 0.006, cracks: 0.018, crackScale: 8, crackWidth: 0.045, reliefMetres: 0.02, soilDark: '#5d4c3a', soilMiddle: '#83705a', soilLight: '#a6937a', soilRoughness: 0.88 }
+    shape: { fineCover: 0.03, mediumCover: 0, coarseCover: 0, clods: 0.0008, clodScale: 40, soilRelief: 0.009, cracks: 0.018, crackScale: 7, crackWidth: 0.055, crackBend: 0.025, crackSplit: 0.7, pieceDark: '#5f5140', pieceMiddle: '#7e6d57', pieceLight: '#9a8a72', reliefMetres: 0.02, soilDark: '#5d4c3a', soilMiddle: '#83705a', soilLight: '#a6937a', soilRoughness: 0.88 }
     weather: { dirt: 0.3, edgeWear: 0.3, edgeColour: '#b7a58c', streak: 0 }
   ground-sand:
     label: Wind-rippled sand
