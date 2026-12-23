@@ -282,12 +282,12 @@ export const SURFACE_FAMILIES = {
   "moss": {
     "reliefMetres": 0.03,
     "cushionCount": 9,
-    "cushionHeight": 0.022,
+    "cushionHeight": 0.036,
     "cushionVariation": 0.6,
     "tuftCount": 60,
-    "tuftHeight": 0.004,
-    "fibre": 0.0012,
-    "bare": 0.12,
+    "tuftHeight": 0.0019,
+    "fibre": 0.0006,
+    "bare": 0.17,
     "dark": "#26330f",
     "middle": "#4d6420",
     "light": "#8a9c3f",
@@ -1098,9 +1098,9 @@ export const SURFACE_PRESETS = {
     "tileMetres": 1.2,
     "shape": {
       "cushionCount": 5,
-      "cushionHeight": 0.014,
+      "cushionHeight": 0.02,
       "tuftCount": 74,
-      "tuftHeight": 0.007,
+      "tuftHeight": 0.0023,
       "bare": 0,
       "dryness": 0.3
     },

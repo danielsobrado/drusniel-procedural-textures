@@ -49,7 +49,7 @@ decides whether they do.
 | `rock` | Beds, joints, crystals and veins |
 | `ground` | Soil, ripples or dried mud under stones, leaves or needles laid size by size |
 | `snow`, `ice` | Drifts, sastrugi, crust, melt; buried cracks and bubbles |
-| `moss` | Cushions of tufts |
+| `moss` | Hummocks that melt together, covered in leafy shoots |
 | `leaf` | A sheet of separate leaves with veins and a cutout |
 
 Add a material as a preset in `config/surface-presets.yaml`; every parameter and its default
