@@ -29,7 +29,8 @@ const pcg3d = shaderFunction<[Node<'uvec3'>], Node<'uvec3'>>('pcg3d', 'uvec3', [
 export const cellHash = shaderFunction<[Vec2, Vec2, Float], Vec3>(
   'cell_hash', 'vec3', [['cell', 'vec2'], ['period', 'vec2'], ['seed', 'float']],
   (cell, period, seed) => {
-    const wrapped = mod(cell, period);
+    // Cells and periods are whole, so the half keeps an inexact division from missing the wrap.
+    const wrapped = cell.sub(period.mul(floor(cell.add(0.5).div(period))));
     return vec3(pcg3d(uvec3(uint(wrapped.x), uint(wrapped.y), uint(seed)))).mul(UINT_TO_UNIT);
   }
 );
