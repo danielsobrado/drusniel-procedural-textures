@@ -8,11 +8,12 @@ export default defineConfig({
     outDir: 'dist-runtime',
     emptyOutDir: true,
     lib: {
-      entry: { index: 'src/runtime/index.ts', surface: 'src/surface/index.ts' },
+      entry: { index: 'src/runtime/index.ts', surface: 'src/surface/index.ts', layers: 'src/layers/index.ts' },
       formats: ['es']
     },
     rollupOptions: {
-      external: (id) => id === 'three' || id.startsWith('three/')
+      external: (id) => id === 'three' || id.startsWith('three/'),
+      output: { chunkFileNames: 'chunks/[name].js' }
     }
   }
 });

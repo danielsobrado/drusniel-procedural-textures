@@ -3,8 +3,8 @@ import { dirname, extname, relative, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const sourceRoot = resolve(root, 'src');
-const entries = ['runtime/index.ts', 'surface/index.ts'].map((path) => resolve(sourceRoot, path));
-const allowedTrees = [resolve(sourceRoot, 'runtime'), resolve(sourceRoot, 'core'), resolve(sourceRoot, 'surface')];
+const entries = ['runtime/index.ts', 'surface/index.ts', 'layers/index.ts'].map((path) => resolve(sourceRoot, path));
+const allowedTrees = ['runtime', 'core', 'surface', 'layers'].map((path) => resolve(sourceRoot, path));
 const allowedFiles = new Set([
   'engine/MaterialComputeEngine.ts',
   'engine/SimulationAtlas.ts',

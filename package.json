@@ -19,6 +19,10 @@
     "./surface": {
       "types": "./dist-runtime/types/surface/index.d.ts",
       "import": "./dist-runtime/surface.js"
+    },
+    "./layers": {
+      "types": "./dist-runtime/types/layers/index.d.ts",
+      "import": "./dist-runtime/layers.js"
     }
   },
   "scripts": {
@@ -48,6 +52,8 @@
     "test:renderer-fallback": "node scripts/renderer-fallback-smoke.mjs",
     "test:surfaces": "node scripts/check-surfaces.mjs",
     "surfaces:capture": "node scripts/capture-surfaces.mjs",
+    "test:layers": "node scripts/check-layers.mjs",
+    "layers:capture": "node scripts/capture-layers.mjs",
     "test:bake-parity": "node scripts/webgpu-bake-parity.mjs",
     "test:production-export": "node scripts/production-export-smoke.mjs",
     "test:cross-browser": "node scripts/cross-browser-smoke.mjs",

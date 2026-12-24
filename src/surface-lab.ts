@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { float, positionLocal, texture, uv, vec3 } from 'three/tsl';
 import { runNumericChecks, type NumericCheck } from './surface-lab-checks';
+import { LayerStage, type LayerView } from './surface-lab-layers';
 import { SURFACE_PRESET_IDS, SurfaceBaker, surfacePreset, type BakedSurface } from './surface';
 
 const REPEATS = 2;
@@ -15,6 +16,13 @@ interface SurfaceLab {
   show(id: string, size?: number, seed?: number): Promise<{ milliseconds: number; kernels: number }>;
   /** The lit surface drawn off screen, as a PNG data URL. Software WebGPU cannot present to a canvas. */
   photograph(edge: number): Promise<string>;
+  /** Puts the shown surface on walls, a slope and floors under layers; null goes back to the flat plane. */
+  layer(view: LayerView | null): Promise<void>;
+  /** Milliseconds of GPU time a full-screen view takes, or null where the browser cannot tell. */
+  time(width: number, height: number): Promise<number | null>;
+  /** Shaders compiled and still in use. */
+  programs(): number;
+  layers: LayerStage;
   read(map: MapName): Promise<{ size: number; values: number[] }>;
   check(): Promise<NumericCheck[]>;
 }
@@ -30,7 +38,7 @@ function element<Type extends HTMLElement>(id: string): Type {
 }
 
 const query = new URLSearchParams(location.search);
-const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: query.has('webgl') });
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: query.has('webgl'), trackTimestamp: query.has('time') });
 await renderer.init();
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -51,6 +59,8 @@ Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.
 scene.add(sun, new THREE.HemisphereLight('#c9d8ea', '#6b6255', 1.3));
 
 const material = new THREE.MeshStandardNodeMaterial();
+const layers = await LayerStage.create(renderer);
+let layerView: LayerView | null = null;
 const plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, SEGMENTS, SEGMENTS), material);
 plane.castShadow = true;
 plane.receiveShadow = true;
@@ -93,9 +103,38 @@ async function show(id: string, size = 512, seed?: number): Promise<{ millisecon
   wear(surface);
   const previous = shown;
   shown = surface;
+  if (layerView !== null) layers.show(surface, layerView);
   shownSize = size;
   previous?.dispose();
   return { milliseconds: performance.now() - started, kernels: baker.kernelCount };
+}
+
+async function layer(view: LayerView | null): Promise<void> {
+  if (view !== null && shown === null) throw new Error('No surface has been baked.');
+  layerView = view;
+  if (view !== null) layers.show(shown!, view);
+}
+
+function draw(): void {
+  if (layerView === null) renderer.render(scene, camera);
+  else renderer.render(layers.scene, layers.camera);
+}
+
+async function time(width: number, height: number): Promise<number | null> {
+  const target = new THREE.RenderTarget(width, height, { type: THREE.HalfFloatType });
+  layers.camera.aspect = width / height;
+  layers.camera.updateProjectionMatrix();
+  const samples: number[] = [];
+  renderer.setRenderTarget(target);
+  for (let frame = 0; frame < 60; frame += 1) {
+    draw();
+    const spent = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+    if (frame >= 20 && typeof spent === 'number' && spent > 0) samples.push(spent);
+  }
+  renderer.setRenderTarget(null);
+  target.dispose();
+  samples.sort((a, b) => a - b);
+  return samples[Math.floor(samples.length / 2)] ?? null;
 }
 
 async function photograph(edge: number): Promise<string> {
@@ -103,8 +142,10 @@ async function photograph(edge: number): Promise<string> {
   camera.aspect = 1;
   camera.updateProjectionMatrix();
   camera.lookAt(0, 0, 0);
+  layers.camera.aspect = 1;
+  layers.camera.updateProjectionMatrix();
   renderer.setRenderTarget(target);
-  renderer.render(scene, camera);
+  draw();
   renderer.setRenderTarget(null);
   const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, edge, edge);
   target.dispose();
@@ -114,8 +155,12 @@ async function photograph(edge: number): Promise<string> {
   const context = canvas.getContext('2d');
   if (context === null) throw new Error('The browser has no 2D canvas.');
   const image = context.createImageData(edge, edge);
+  // WebGL reads a target back from its bottom row up.
+  const isFlipped = (renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend === true;
   for (let index = 0; index < image.data.length; index += 4) {
-    for (let channel = 0; channel < 3; channel += 1) image.data[index + channel] = pixels[index + channel]!;
+    const row = Math.floor(index / 4 / edge);
+    const source = isFlipped ? index + (edge - 1 - 2 * row) * edge * 4 : index;
+    for (let channel = 0; channel < 3; channel += 1) image.data[index + channel] = pixels[source + channel]!;
     image.data[index + 3] = 255;
   }
   context.putImageData(image, 0, 0);
@@ -151,17 +196,24 @@ preset.addEventListener('change', () => { void refresh(true); });
 seed.addEventListener('change', () => { void refresh(false); });
 light.addEventListener('input', () => { placeSun(light.valueAsNumber); });
 addEventListener('resize', () => {
+  layers.camera.aspect = innerWidth / innerHeight;
+  layers.camera.updateProjectionMatrix();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
 placeSun(light.valueAsNumber);
-window.ptlSurfaceLab = { presets: SURFACE_PRESET_IDS, show, photograph, read, check: () => runNumericChecks(renderer) };
+window.ptlSurfaceLab = { presets: SURFACE_PRESET_IDS, layers, show, layer, time, programs: () => renderer.info.memory.programs, photograph, read, check: () => runNumericChecks(renderer) };
 if (!query.has('capture')) {
+  layers.connect(element('layers'), renderer.domElement, (view) => {
+    controls.enabled = view === null;
+    void layer(view);
+  });
   await refresh(true);
   await renderer.setAnimationLoop(() => {
     controls.update();
-    renderer.render(scene, camera);
+    layers.update();
+    draw();
   });
 }

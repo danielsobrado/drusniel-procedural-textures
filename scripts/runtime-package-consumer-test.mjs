@@ -29,7 +29,7 @@ try {
   });
   const packed = JSON.parse(packResult)[0];
   for (const file of packed.files) {
-    if (!/^(?:index\.js|surface\.js|package\.json|README\.md|LICENSE|types\/)/u.test(file.path)) {
+    if (!/^(?:index\.js|surface\.js|layers\.js|chunks\/|package\.json|README\.md|LICENSE|types\/)/u.test(file.path)) {
       throw new Error(`Packed runtime contains unexpected file ${file.path}.`);
     }
   }
