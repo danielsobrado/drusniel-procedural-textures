@@ -12,6 +12,8 @@
       form { position: fixed; inset: 12px auto auto 12px; display: grid; gap: 8px; padding: 12px; background: #1b1d20e6; border-radius: 8px; }
       label { display: grid; gap: 4px; }
       select, input { font: inherit; min-height: 32px; }
+      form { max-height: calc(100vh - 48px); overflow: auto; }
+      fieldset { display: grid; gap: 8px; margin: 0; border: 1px solid #ffffff33; border-radius: 6px; }
     </style>
   </head>
   <body>
@@ -19,6 +21,7 @@
       <label>Surface <select id="preset"></select></label>
       <label>Seed <input id="seed" type="number" min="0" max="1000000" step="1" /></label>
       <label>Light angle <input id="light" type="range" min="0" max="360" step="1" value="135" /></label>
+      <fieldset id="layers"><legend>Layers</legend></fieldset>
       <output id="status" aria-live="polite"></output>
     </form>
     <script type="module" src="/src/surface-lab.ts"></script>

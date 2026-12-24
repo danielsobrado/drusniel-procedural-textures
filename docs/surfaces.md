@@ -36,7 +36,51 @@ Maps are 8 bits a channel with mipmaps: about 22 MB for all four at 1024, 5.6 MB
 `heightRange` is the relief in metres. `glowColour` is what the glow mask emits.
 
 Snow, moss and wetness are never baked in. The masks say where they would settle; the host
-decides whether they do.
+decides whether they do, with its own shaders or the layers below.
+
+## Layers
+
+`@drusniel/ptl-runtime/layers` lays coverings over a surface in the material's own shader.
+
+```ts
+import { bakeLayerTextures, bakedInputs, dressSurface } from '@drusniel/ptl-runtime/layers';
+
+const textures = await bakeLayerTextures(renderer); // once for each renderer
+const material = new MeshStandardNodeMaterial();
+const dressed = dressSurface(bakedInputs(surface, uv().div(surface.tileMetres)), {
+  textures,
+  layers: [{ layer: 'dirt', amount: 0.4 }, { layer: 'moss', amount: 0.6, body: '#59702c' }]
+});
+dressed.applyTo(material);
+dressed.uniforms.moss!.amount!.value = 0.8; // never recompiles
+```
+
+| Layer | Settles |
+| --- | --- |
+| `moss`, `lichen` | Joints and upward faces; open stone and wood |
+| `dirt`, `soot` | Hollows and ledges; hollows and broad clouds |
+| `streaks`, `damp` | Down walls from edges; up walls from the ground |
+| `wear`, `bleach` | Raised edges; faces open to the sky |
+| `snow`, `sand` | Upward faces, burying relief from the joints up. Grey `sand` is ash |
+| `frost`, `wet` | Raised faces; everywhere, with puddles in level hollows |
+| `litter` | Whole leaves on level ground |
+| `rust` | Metal, spreading from joints and running down |
+
+- Layers lie in the order given, each at most once. One that is not listed adds nothing to the
+  shader; one at amount 0 changes nothing but still costs its reads.
+- Every setting takes a value, which becomes a uniform, or a node: a painted mask, a
+  per-instance attribute, a season. Defaults and named sets are in `config/surface-layers.yaml`.
+- `position` (metres), `normal` and `up` are in the object's own frame, so a world that moves
+  its origin does not make coverings swim. They default to the mesh's local position and normal
+  and +Y. Pass `position` for scaled or instanced meshes, and `height` where the object's own Y
+  is not its height above the ground.
+- Any surface works: `dressSurface({ color }, …)` is enough. Relief, occlusion, roughness and a
+  `normal` or `slope` let coverings settle into it.
+- The result also holds plain nodes (`color`, `roughness`, `normal`, …) and each layer's
+  `coverage`. `layerSet(id)` returns a named set to use or change.
+
+Add a layer as a builder in `src/layers/catalogue` with its defaults in the YAML. Read noise
+through `Site`, which shares every texture read between layers.
 
 ## Families
 
@@ -62,6 +106,10 @@ A surface can be drained of hue for a host that tints it: `weather: { fade: 1, e
 
 - `npm run dev`, then open `/surface-lab.html` to browse presets, seeds and light angles.
 - `npm run surfaces:capture -- --only roof-slate` saves lit renders.
+- `npm run layers:capture -- --layers moss --amounts 0.5,1` saves layers over six materials on
+  walls, a slope and floors. `--sets all` does the named sets.
+- `npm run test:layers` checks in a browser that layers at 0 change nothing, that amounts never
+  recompile, and that a host's own nodes can be dressed.
 - `npm run test:surfaces` bakes every preset on software WebGPU and checks operators, seams,
   albedo range, flat channels and determinism. Add `-- --webgl` for the WebGL2 backend.
 

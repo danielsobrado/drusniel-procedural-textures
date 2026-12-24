@@ -11,6 +11,7 @@ import {
   type TextureResolver
 } from '@drusniel/ptl-runtime';
 import { SURFACE_PRESET_IDS, resolveSurfaceRecipe, surfacePreset } from '@drusniel/ptl-runtime/surface';
+import { LAYER_SET_IDS, layerSet } from '@drusniel/ptl-runtime/layers';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -117,6 +118,8 @@ try {
   externalRuntime.dispose();
   packedTexture.dispose();
 }
+
+for (const id of LAYER_SET_IDS) assert(layerSet(id).length > 0, `Layer set ${id} is empty.`);
 
 console.log('Packed runtime external consumer passed.');
 

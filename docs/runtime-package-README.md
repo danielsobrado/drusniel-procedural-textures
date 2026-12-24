@@ -723,4 +723,15 @@ import { SurfaceBaker, surfacePreset } from '@drusniel/ptl-runtime/surface';
 const surface = await new SurfaceBaker(renderer).bake(surfacePreset('roof-slate'), { size: 512 });
 ```
 
+`@drusniel/ptl-runtime/layers` grows moss, lichen, dirt, wear, snow and more over them, or over
+a host's own material, while the game runs:
+
+```ts
+import { bakeLayerTextures, bakedInputs, dressSurface, layerSet } from '@drusniel/ptl-runtime/layers';
+
+const textures = await bakeLayerTextures(renderer); // once
+const dressed = dressSurface(bakedInputs(surface), { layers: layerSet('mossy-ruin'), textures });
+dressed.applyTo(new MeshStandardNodeMaterial());
+```
+
 See the [surface guide](https://github.com/danielsobrado/drusniel-procedural-textures/blob/main/docs/surfaces.md).

@@ -3,14 +3,14 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const HOST = '127.0.0.1';
-const PORT = 4327;
+const DEFAULT_PORT = 4327;
 const START_TIMEOUT_MS = 60_000;
 const PASS_TIMEOUT_MS = 600_000;
 /** WebGL remarks on every pixel these tools read back. */
-const READBACK_HINT = /GPU stall due to ReadPixels/u;
+const READBACK_HINT = /GPU stall due to ReadPixels|powerPreference option/u;
 /** Software WebGPU, so results do not depend on the machine's GPU. `--native` uses the real one. */
 const SOFTWARE_ARGS = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist'];
-const NATIVE_ARGS = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];
+const NATIVE_ARGS = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--force_high_performance_gpu'];
 
 async function waitForServer(url) {
   const deadline = Date.now() + START_TIMEOUT_MS;
@@ -22,16 +22,16 @@ async function waitForServer(url) {
 }
 
 /** Opens the surface lab in a headless browser and hands its page to `work`. */
-export async function withSurfaceLab(work, { webgl = false } = {}) {
+export async function withSurfaceLab(work, { webgl = false, port = DEFAULT_PORT, query = '' } = {}) {
   const root = resolve(import.meta.dirname, '..');
   const server = spawn(
     process.execPath,
-    [resolve(root, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(PORT), '--strictPort'],
+    [resolve(root, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(port), '--strictPort'],
     { cwd: root, stdio: 'ignore' }
   );
   let browser = null;
   try {
-    const url = `http://${HOST}:${PORT}/surface-lab.html?capture${webgl ? '&webgl' : ''}`;
+    const url = `http://${HOST}:${port}/surface-lab.html?capture${webgl ? '&webgl' : ''}${query}`;
     await waitForServer(url);
     browser = await chromium.launch({
       executablePath: process.env.CHROME_BIN,

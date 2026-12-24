@@ -1,0 +1,199 @@
+# Run-time coverings laid over a baked surface, or over a host's own maps.
+# Lengths are in metres, colours are sRGB, everything else is a share from 0 to 1 unless noted.
+
+# How the shared noise is made and laid.
+textures:
+  size: 512
+  anisotropy: 4
+  seed: 907
+  # Ground that one repeat of each scale covers. They share no common multiple, so repeats do not line up.
+  regionMetres: 13.7
+  broadMetres: 3.83
+  detailMetres: 0.79
+  grainMetres: 0.23
+  # Turns, in radians a metre, of the swells that drifts are shaped by.
+  swellPerMetre: 4.3
+  mossMetres: 0.62
+  litterMetres: 1.13
+  litterShadeMetres: 0.007
+  # Runoff noise across a wall, and how many times longer than wide it is drawn.
+  runMetres: 1.37
+  runStretch: 17
+
+blend:
+  # How sharply the projection changes over from one axis to the next.
+  projectionSharpness: 5
+  # Relief at this scale counts as standing proud or sunk.
+  standingMetres: 0.05
+  # Steepest tilt a covering may add.
+  maxSlope: 1.3
+  # Steepest slope a covering's rim may show; it is read from neighbouring pixels, which are coarse.
+  rimSlope: 0.5
+  # Metres of surface under a pixel at which a rim is too fine to draw.
+  rimPixel: 0.007
+  # Metres from the eye at which fine relief starts to fade and is gone.
+  detailNear: 14
+  detailFar: 48
+
+# Defaults of every layer. `amount` is how much of it there is; 0 is none at all.
+layers:
+  moss:
+    amount: 0.5
+    # How much of the amount an upright wall, and the wall just above the ground, may carry.
+    wall: 0.4
+    foot: 0.75
+    footMetres: 0.7
+    joints: 0.5
+    thickness: 0.012
+    relief: 1.0
+    deep: '#1f2610'
+    body: '#4a5423'
+    tip: '#8b8f47'
+    dry: '#7d6c39'
+    dryness: 0.3
+    roughness: 0.96
+  lichen:
+    amount: 0.5
+    pale: '#b3b49c'
+    grey: '#8a8d78'
+    ochre: '#97804a'
+    ochreShare: 0.2
+    roughness: 0.95
+  dirt:
+    amount: 0.5
+    settle: 0.45
+    joints: 0.8
+    thickness: 0.003
+    dark: '#31271c'
+    light: '#6b5a44'
+    roughness: 0.96
+  streaks:
+    amount: 0.5
+    stain: '#2b2721'
+    pale: '#c9c2b2'
+    paleShare: 0.25
+    strength: 0.75
+    roughness: 0.05
+  damp:
+    amount: 0.5
+    riseMetres: 0.9
+    darkening: 0.55
+    algae: '#3c4a26'
+    algaeShare: 0.5
+    salt: '#cfcabd'
+    saltShare: 0.5
+    roughness: 0.55
+  wear:
+    amount: 0.5
+    lift: 0.5
+    bare: '#cbbfa8'
+    bareShare: 0.35
+    smoothing: 0.18
+  soot:
+    amount: 0.5
+    # Metres above the ground at which smoke lies thickest.
+    fullMetres: 2.2
+    colour: '#14110f'
+    brown: '#3a2c20'
+    strength: 0.9
+    roughness: 0.94
+  bleach:
+    amount: 0.5
+    silver: '#b9b6ab'
+    lift: 0.35
+    drain: 0.8
+    roughness: 0.08
+  snow:
+    amount: 0.5
+    wall: 0.2
+    thickness: 0.035
+    shade: '#a9bace'
+    crest: '#d8dee5'
+    roughness: 0.82
+    glint: 0.5
+  frost:
+    amount: 0.5
+    colour: '#d3dfe8'
+    strength: 0.95
+    roughness: 0.7
+  wet:
+    amount: 0.5
+    puddles: 0.6
+    darkening: 0.5
+    film: 0.22
+    water: '#1d211f'
+    clarity: 0.7
+  sand:
+    amount: 0.5
+    wall: 0.1
+    thickness: 0.018
+    ripple: 0.0035
+    rippleMetres: 0.085
+    dark: '#8c7350'
+    light: '#cdb288'
+    roughness: 0.93
+  litter:
+    amount: 0.5
+    thickness: 0.004
+    dark: '#432716'
+    middle: '#8a5423'
+    light: '#c08d3c'
+    fresh: '#6a6130'
+    freshShare: 0.1
+    roughness: 0.74
+  rust:
+    amount: 0.5
+    thickness: 0.0015
+    dark: '#3b1c10'
+    middle: '#7a3816'
+    light: '#b8652a'
+    roughness: 0.92
+
+# Named stacks, laid in the order given.
+sets:
+  mossy-ruin:
+    label: Mossy ruin
+    layers:
+      - { layer: dirt, amount: 0.5 }
+      - { layer: streaks, amount: 0.5 }
+      - { layer: damp, amount: 0.5 }
+      - { layer: lichen, amount: 0.45 }
+      - { layer: moss, amount: 0.62 }
+  sooty-hall:
+    label: Sooty hall
+    layers:
+      - { layer: wear, amount: 0.45 }
+      - { layer: dirt, amount: 0.55 }
+      - { layer: soot, amount: 0.7 }
+  winter:
+    label: Winter
+    layers:
+      - { layer: dirt, amount: 0.3 }
+      - { layer: frost, amount: 0.45 }
+      - { layer: snow, amount: 0.62 }
+  rain-washed:
+    label: Rain-washed street
+    layers:
+      - { layer: wear, amount: 0.35 }
+      - { layer: dirt, amount: 0.3 }
+      - { layer: streaks, amount: 0.45 }
+      - { layer: wet, amount: 0.75 }
+  abandoned:
+    label: Abandoned
+    layers:
+      - { layer: bleach, amount: 0.45 }
+      - { layer: dirt, amount: 0.65 }
+      - { layer: streaks, amount: 0.6 }
+      - { layer: moss, amount: 0.35 }
+      - { layer: litter, amount: 0.5 }
+  dune-buried:
+    label: Dune-buried
+    layers:
+      - { layer: bleach, amount: 0.55 }
+      - { layer: wear, amount: 0.5 }
+      - { layer: sand, amount: 0.6 }
+  ashfall:
+    label: Ashfall
+    layers:
+      - { layer: soot, amount: 0.5 }
+      - { layer: sand, amount: 0.5, dark: '#3b3937', light: '#8b8883', ripple: 0.0005 }
