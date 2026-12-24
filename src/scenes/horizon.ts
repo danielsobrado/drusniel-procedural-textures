@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3, type ColorRepresentation
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3, type ColorRepresentation
 } from 'three/webgpu';
 import { float, instanceIndex, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
@@ -73,9 +73,13 @@ function conifer(seed: number, tiers: number, spikes: number): BufferGeometry {
   return geometry;
 }
 
-/** A spruce 1 metre tall for close views: whorls of drooping boughs, each a flat comb of needled twigs. */
-function spruce(seed: number): BufferGeometry {
+/**
+ * A spruce 1 metre tall for close views: tiers of drooping boughs, each a flat comb of needled twigs.
+ * `laden` bends them down and lays a pad of snow along each.
+ */
+function spruce(seed: number, laden = false): { tree: BufferGeometry; pads: BufferGeometry | null } {
   const random = new Random(seed);
+  const [heaps, faces]: [number[], number[]] = [[], []];
   const [points, normals, indices]: [number[], number[], number[]] = [[], [], []];
   const [heading, side, centre, ahead, at] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   const point = (x: number, y: number, z: number, lift: number): number => {
@@ -85,16 +89,20 @@ function spruce(seed: number): BufferGeometry {
     normals.push(x / out * 0.75 / length, lift / length, z / out * 0.75 / length);
     return points.length / 3 - 1;
   };
-  // Boughs climb the trunk in a loose spiral, longest at the skirt, each hung at its own height so no shelves form.
-  const boughs = 300;
+  // Boughs stand in loose tiers with dark gaps between them; tiers differ in reach, and some boughs are missing.
+  const each = laden ? 11 : 13;
+  const boughs = each * (laden ? 27 : 25);
+  const tiers = Array.from({ length: Math.ceil(boughs / each) }, () => [random.around(0.35), random.between(0.88, 1.1)] as const);
   for (let bough = 0; bough < boughs; bough += 1) {
-    const t = (Math.max(bough + random.around(0.5), 0) / boughs) ** 1.12;
+    const tier = Math.floor(bough / each);
+    const t = Math.min(Math.max((tier + 0.5 + tiers[tier]![0] + random.around(0.42)) / tiers.length, 0), 1) ** 1.12;
+    if (random.next() < 0.025) continue;
     const high = 0.09 + 0.89 * t;
-    const reach = (0.22 * (1 - t) ** 0.95 + 0.004) * random.between(0.72, 1.14) * (0.9 + 0.1 * Math.sin(bough * 0.21));
+    const reach = (0.22 * (1 - t) ** 0.95 + 0.004) * random.between(0.7, 1.12) * tiers[tier]![1];
     const angle = bough * 2.399 + random.around(0.4);
     heading.set(Math.cos(angle), 0, Math.sin(angle));
     side.set(-heading.z, 0, heading.x);
-    const sag = random.between(0.3, 0.55) * (1 - t * 0.8);
+    const sag = random.between(0.3, 0.55) * (1 - t * 0.8) * (laden ? 1.5 : 1);
     // Boughs sink under their weight and lift again at the tip.
     const spine = (u: number, into: Vector3): Vector3 => into.copy(heading).multiplyScalar(reach * u).setY(high + reach * (0.12 * u - sag * u * u * 1.5 + sag * u ** 4 * 0.8));
     // The bare stem that carries the twigs.
@@ -105,15 +113,37 @@ function spruce(seed: number): BufferGeometry {
       if (stem !== null) indices.push(stem[0], stem[1], next[0], next[0], stem[1], next[1]);
       stem = next;
     }
-    const pairs = Math.max(4, Math.round(reach * 58));
-    const thick = 0.0085 * (1 - t * 0.55);
+    if (laden && random.next() < 0.88) {
+      // Snow lies thickest past the middle of the bough and hangs over its edges in lobes.
+      const [long, across] = [12, 10];
+      const first = heaps.length / 3;
+      const [from, to] = [random.between(0.12, 0.3), random.between(0.88, 1.03)];
+      const deep = (0.005 + reach * 0.05) * random.between(0.7, 1.3);
+      for (let row = 0; row <= long; row += 1) {
+        const s = row / long;
+        spine(from + (to - from) * s, centre);
+        const round = Math.sin(Math.min(s * 0.93 + 0.035, 1) * Math.PI) ** 0.5;
+        for (let column = 0; column <= across; column += 1) {
+          const v = column / across * 2 - 1;
+          const lobe = 1 + 0.6 * fractal(s * 4.3, bough * 1.7, v * 1.9, seed + 9, 3);
+          const wide = (reach * 0.33 + 0.004) * round * lobe;
+          const edge = Math.sqrt(Math.max(1 - v * v, 0));
+          heaps.push(centre.x + side.x * v * wide, centre.y + 0.002 + deep * edge * round * lobe - Math.abs(v) ** 3 * wide * 0.3, centre.z + side.z * v * wide);
+          if (row === long || column === across) continue;
+          const a = first + row * (across + 1) + column;
+          faces.push(a, a + 1, a + across + 2, a, a + across + 2, a + across + 1);
+        }
+      }
+    }
+    const pairs = Math.max(4, Math.round(reach * (laden ? 160 : 58)));
+    const thick = (laden ? 0.0042 : 0.0085) * (1 - t * 0.55);
     for (let pair = 0; pair <= pairs; pair += 1) {
       const u = 0.2 + 0.8 * pair / pairs;
       spine(u, centre);
       spine(u + 0.05, ahead).sub(centre).normalize();
       const wide = reach * 0.42 * Math.sin(Math.min(u * 0.95 + 0.12, 1) * Math.PI) ** 0.7 + 0.008 * (1 - t * 0.75);
       for (const hand of pair === pairs ? [0] : [-1, 1]) {
-        const twig = hand === 0 ? 0.026 * (1 - t * 0.7) : wide * random.between(0.75, 1.25);
+        const twig = hand === 0 ? 0.026 * (1 - t * 0.7) : wide * random.between(0.75, 1.25) * (laden ? 0.8 : 1);
         const droop = random.between(0.2, 0.75);
         at.copy(ahead).multiplyScalar(hand === 0 ? 1 : 0.75).addScaledVector(side, hand).normalize();
         const [cx, cy, cz] = [ahead.x * thick, ahead.y * thick, ahead.z * thick];
@@ -123,7 +153,7 @@ function spruce(seed: number): BufferGeometry {
         const right = point(mx - cx, my - cy - 0.004, mz - cz, 0.3);
         const tip = point(centre.x + at.x * twig, centre.y + at.y * twig - droop * twig * 0.55, centre.z + at.z * twig, 0.6);
         // Needles hanging under the twig give the bough its thickness.
-        const hem = point(mx, my - Math.min(0.024 * (1 - t * 0.6), twig * 0.55) * random.between(0.6, 1.2), mz, -0.25);
+        const hem = point(mx, my - Math.min((laden ? 0.013 : 0.024) * (1 - t * 0.6), twig * 0.55) * random.between(0.6, 1.2), mz, -0.25);
         indices.push(root, left, tip, root, tip, right, root, hem, tip);
       }
     }
@@ -134,7 +164,7 @@ function spruce(seed: number): BufferGeometry {
     const t = ring / 9;
     for (let turn = 0; turn < 14; turn += 1) {
       const angle = turn / 14 * Math.PI * 2;
-      const out = 0.22 * (1 - t) ** 0.95 * (ring % 2 === 0 ? 0.5 : 0.36) + 0.002;
+      const out = 0.22 * (1 - t) ** 0.95 * (ring % 2 === 0 ? 0.5 : 0.36) * 0.6 + 0.002;
       point(Math.cos(angle) * out, 0.085 + 0.88 * t, Math.sin(angle) * out, 0);
       if (ring === 9) continue;
       const [a, b] = [heart + ring * 14 + turn, heart + ring * 14 + (turn + 1) % 14];
@@ -151,7 +181,12 @@ function spruce(seed: number): BufferGeometry {
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
   geometry.setIndex(indices);
-  return geometry;
+  if (!laden) return { tree: geometry, pads: null };
+  const pads = new BufferGeometry();
+  pads.setAttribute('position', new BufferAttribute(new Float32Array(heaps), 3));
+  pads.setIndex(faces);
+  pads.computeVertexNormals();
+  return { tree: geometry, pads };
 }
 
 /** Plants conifers at `places`: [x, y, z, height]. `isNear` ones have separate boughs and twigs; `through` is what sun behind them shows. */
@@ -169,16 +204,29 @@ export function plantConifers(
     const tone = float(instanceIndex).mul(0.618).fract() as unknown as Float;
     const middle = positionGeometry.xz.length() as unknown as Float;
     let colour = linear(leaf).mul(tone.mul(0.6).add(0.65)).mul(smoothstep(float(0), float(0.15), middle).mul(0.75).add(0.35)).mul(height.mul(0.5).add(0.7)) as unknown as Vec3;
-    if (snow > 0) colour = mix(colour, vec3(0.78, 0.82, 0.88), smoothstep(float(-0.15), float(0.35), drift(2.3).add(drift(9, 4).mul(0.5)).add(middle.mul(1.4))).mul(snow)) as unknown as Vec3;
+    if (snow > 0) colour = mix(colour, vec3(0.78, 0.82, 0.88), smoothstep(float(0.05), float(0.6), drift(2.3).add(drift(9, 4).mul(0.5)).add(middle.mul(1.4))).mul(snow).mul(isNear ? 0.45 : 1)) as unknown as Vec3;
     material.colorNode = colour;
     material.roughness = 0.95;
     material.side = DoubleSide;
     if (isNear) material.normalNode = normalize(normalViewGeometry) as never;
-    const mesh = new InstancedMesh(isNear ? spruce(seed + kind) : conifer(seed + kind, 14, 26), material, sites.length);
+    const { tree, pads } = isNear ? spruce(seed + kind, snow > 0) : { tree: conifer(seed + kind, 14, 26), pads: null };
+    const mesh = new InstancedMesh(tree, material, sites.length);
+    const white = new MeshStandardNodeMaterial({ side: DoubleSide, roughness: 0.85 });
+    white.colorNode = vec3(0.86, 0.89, 0.94).mul(drift(3, 8).mul(0.05).add(1));
+    const load = pads === null ? null : new InstancedMesh(pads, white, sites.length);
     for (const [index, [x, y, z, tall]] of sites.entries()) {
       const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random.between(0, 6.28));
-      const girth = tall * random.between(0.85, 1.35);
-      mesh.setMatrixAt(index, new Matrix4().compose(new Vector3(x, y, z), turn, new Vector3(girth, tall, girth)));
+      const girth = tall * random.between(0.8, 1.4);
+      const lean = new Quaternion().setFromEuler(new Euler(random.around(0.03), 0, random.around(0.03)));
+      const matrix = new Matrix4().compose(new Vector3(x, y, z), lean.multiply(turn), new Vector3(girth, tall, girth));
+      mesh.setMatrixAt(index, matrix);
+      load?.setMatrixAt(index, matrix);
+    }
+    if (load !== null) {
+      load.castShadow = casts;
+      load.receiveShadow = true;
+      load.frustumCulled = false;
+      stage.scene.add(load);
     }
     mesh.castShadow = casts;
     mesh.receiveShadow = true;

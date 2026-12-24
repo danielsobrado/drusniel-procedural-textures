@@ -1,5 +1,5 @@
-import { Matrix4, MeshBasicNodeMaterial, Mesh, PlaneGeometry, Quaternion, Vector3, Vector2 } from 'three/webgpu';
-import { abs, dot, float, mix, normalize, reflector, smoothstep, vec2, vec3 } from 'three/tsl';
+import { Matrix4, MeshBasicNodeMaterial, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three/webgpu';
+import { abs, dot, float, mix, normalize, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { flakes } from './air';
 import { hang, type Glow, type Shaft } from './atmosphere';
@@ -12,6 +12,7 @@ import { addIron, addWax, candle } from './props';
 import { Sculpture, addBlock, addStone, terrain, type BlockCut, type BlockStyle } from './shapes';
 import type { SceneStage, Triple } from './stage';
 import { plantUndergrowth, type Plant } from './undergrowth';
+import { SUBMERGED, mirrored } from './water';
 
 /** The crypt: half its width, its ceiling, where its far wall stands, and the pillars that carry its arches. */
 const HALF = 4.9;
@@ -24,8 +25,6 @@ const ARCHES = [-1.5, -5, -8.5] as const;
 const TOMB = [0.55, 0.51, -6.7] as const;
 const HOLE = [-0.95, CEILING, -7.05] as const;
 const HOLE_RADIUS = 0.95;
-/** Drawn for the eye, but not again for the water's mirror. */
-const SUBMERGED = 1;
 const AIM = [0.35, 0.9, -6.55] as const;
 const MOONBEAM: Shaft = { from: [HOLE[0], HOLE[1] + 0.2, HOLE[2]], to: [AIM[0] + 0.25, 0, AIM[2] + 0.08], radius: 0.85, colour: '#a9d4ff', strength: 0.15 };
 
@@ -118,7 +117,7 @@ function cryptStone(face: Layer): Layer {
   const [own, other] = [piece.x, piece.y];
   const third = own.mul(7.3).add(other.mul(3.1)).fract().toVar() as unknown as Float;
   let body = calmed(face, other.mul(0.9).add(0.25) as unknown as Float);
-  body = tinted(body, own.mul(own).mul(0.75).add(0.42) as unknown as Float);
+  body = tinted(body, own.mul(own).mul(0.95).add(0.36) as unknown as Float);
   body = tinted(body, mix(vec3(0.9, 0.99, 1.08), vec3(1.12, 1, 0.86), third) as unknown as Vec3);
   // Damp and soot lie in broad soft clouds that cross from stone to stone.
   const damp = smoothstep(float(-0.3), float(0.45), cloud(0.85, 4).add(cloud(3.2, 9).mul(0.35))).toVar() as unknown as Float;
@@ -127,27 +126,24 @@ function cryptStone(face: Layer): Layer {
   const runny = smoothstep(float(0.1), float(0.5), runs).mul(smoothstep(float(-0.1), float(0.35), cloud(1.1, 16)));
   body = tinted(body, runny.mul(-0.5).add(1) as unknown as Float);
   body = { ...body, roughness: body.roughness.sub(damp.oneMinus().mul(0.06)).sub(runny.mul(0.12)) as unknown as Float };
-  // Strokes of the mason's punch, on some faces only.
-  const strokes = drift(1, 31, vec3(
-    worldPosition.x.add(worldPosition.z).mul(34).add(worldPosition.y.mul(26)), worldPosition.y.mul(7).sub(worldPosition.x.add(worldPosition.z).mul(5)), third.mul(40)
-  ) as unknown as Vec3);
-  body = raise(body, strokes.mul(smoothstep(float(0.5), float(0.85), third)).mul(0.0011) as unknown as Float);
   // Ragged spalls struck off a few faces.
-  const spall = scatterField(worldPosition.mul(3.6).add(vec3(drift(7, 7), drift(7, 17), drift(7, 27)).mul(0.4)) as unknown as Vec3).add(drift(31, 7).mul(0.09));
+  const [warp, grit] = [drift(7, 7).toVar(), drift(25, 9).toVar()];
+  const spall = scatterField(worldPosition.mul(3.6).add(vec3(warp, warp.mul(-0.7), warp.mul(0.8)).mul(0.5)) as unknown as Vec3).add(grit.mul(0.09));
   const flake = smoothstep(float(0.03), float(-0.04), spall).mul(smoothstep(float(0.55), float(0.3), third)).toVar();
-  body = raise(tinted(body, flake.mul(0.3).mul(drift(24, 9).add(1)).add(1) as unknown as Float), flake.mul(-0.006).add(flake.mul(drift(26, 11)).mul(0.004)) as unknown as Float);
+  body = raise(tinted(body, flake.mul(0.3).mul(grit.add(1)).add(1) as unknown as Float), flake.mul(-0.006).add(flake.mul(grit).mul(0.004)) as unknown as Float);
   // Only some arrises are rubbed: mostly upper ones, thinly on uprights, never all the way along.
-  const ragged = cloud(11).mul(0.013).add(drift(38, 3).mul(0.006)).add(face.height.sub(0.5).mul(0.015)).toVar();
+  const ragged = cloud(11).mul(0.013).add(grit.mul(0.006)).add(face.height.sub(0.5).mul(0.015)).toVar();
   const above = local.w.sub(local.y);
   const aside = local.z.sub(abs(local.x));
-  const along = (offset: number, share: Float): Float => smoothstep(float(0.02), float(0.32), cloud(2.6, offset).add(share)) as unknown as Float;
-  const lip = smoothstep(float(0.022), float(0.005), above.add(ragged)).mul(along(21, own.mul(0.9).sub(0.3) as unknown as Float));
-  const upright = smoothstep(float(0.011), float(0.002), aside.add(ragged)).mul(along(25, other.mul(0.8).sub(0.55) as unknown as Float)).mul(0.7);
-  const under = smoothstep(float(0.009), float(0.002), local.w.add(local.y).add(ragged)).mul(along(29, third.mul(0.6).sub(0.55) as unknown as Float)).mul(0.5);
+  const patchy = cloud(2.6, 21).toVar();
+  const along = (share: Float): Float => smoothstep(float(0.02), float(0.32), patchy.add(share)) as unknown as Float;
+  const lip = smoothstep(float(0.022), float(0.005), above.add(ragged)).mul(along(own.mul(0.9).sub(0.3) as unknown as Float));
+  const upright = smoothstep(float(0.011), float(0.002), aside.add(ragged)).mul(along(other.mul(0.8).sub(0.55) as unknown as Float)).mul(0.7);
+  const under = smoothstep(float(0.009), float(0.002), local.w.add(local.y).add(ragged)).mul(along(third.mul(0.6).sub(0.55) as unknown as Float)).mul(0.5);
   const rubbed = lip.max(upright).max(under).mul(smoothstep(float(0.05), float(0.02), piece.z)).toVar();
   body = mixLayers(body, { ...body, colour: body.colour.mul(0.8).add(vec3(0.27, 0.3, 0.32)) as unknown as Vec3, roughness: float(0.42) as unknown as Float }, rubbed as unknown as Float);
   // The arris falls into the joint, where dust and shadow collect.
-  const deep = smoothstep(float(-0.004), float(0.012), piece.z.add(drift(22, 5).mul(0.005)));
+  const deep = smoothstep(float(-0.004), float(0.012), piece.z.add(grit.mul(0.005)));
   body = tinted(body, deep.mul(0.45).add(0.55) as unknown as Float);
   return tinted(body, smoothstep(float(-2.3), float(-0.6), piece.w).mul(0.85).add(0.15) as unknown as Float);
 }
@@ -259,22 +255,7 @@ function lying(x: number, y: number, z: number, seed: number, wild: number): Mat
 
 /** Flat dark water that mirrors the crypt where one looks along it, and shows its bed where one looks down. */
 function pools(stage: SceneStage, shaft: Shaft): void {
-  const mirror = reflector({ resolutionScale: 0.3, bounces: false });
-  // What lies under the water is never in its picture.
-  mirror.reflector.getVirtualCamera(stage.camera).layers.disable(SUBMERGED);
-  mirror.target.rotateX(-Math.PI / 2);
-  stage.scene.add(mirror.target);
-  // Nothing here moves but the eye: while that rests, the last picture in the mirror still holds.
-  const redraw = mirror.reflector.updateBefore.bind(mirror.reflector);
-  const size = new Vector2();
-  let [seen, repeats] = ['', 0];
-  mirror.reflector.updateBefore = (frame) => {
-    const { matrixWorld, projectionMatrix } = stage.camera;
-    const now = [...matrixWorld.elements, ...projectionMatrix.elements, ...stage.renderer.getDrawingBufferSize(size).toArray()].join();
-    repeats = now === seen ? repeats + 1 : 0;
-    seen = now;
-    return repeats > 4 ? undefined : redraw(frame);
-  };
+  const mirror = mirrored(stage, 0, 0.3);
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   // Slow rings and a skin of dust bend the image a little; it smears downwards, as in any still pool.
   const ripple = vec2(drift(2.3, 5).add(drift(6.1, 9).mul(0.4)), drift(2.3, 15).add(drift(6.1, 19).mul(0.4))) as unknown as Vec2;
@@ -306,11 +287,11 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   const [room, masonry, fine, iron, wax] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
 
   // Side walls, a blind arch in every bay.
-  wall(masonry, turned(-HALF, -0.1, 3, Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 14, { trim: true, spacing: 0.036 });
-  wall(masonry, turned(HALF, -0.1, BACK, -Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 53, { trim: true, spacing: 0.036 });
+  wall(masonry, turned(-HALF, -0.1, 3, Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 14, { trim: true, spacing: 0.042 });
+  wall(masonry, turned(HALF, -0.1, BACK, -Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 53, { trim: true, spacing: 0.042 });
   const door = { x: 0.1, half: 1.32, spring: 2.35 };
   const inDoor = (x: number, y: number): boolean => Math.hypot(x - HALF - door.x, Math.max(y - 0.1 - door.spring, 0)) < door.half + 0.36;
-  wall(masonry, moved(-HALF, -0.1, BACK), HALF * 2, CEILING + 0.2, 0.42, 0.75, 41, { trim: true, spacing: 0.036, without: inDoor });
+  wall(masonry, moved(-HALF, -0.1, BACK), HALF * 2, CEILING + 0.2, 0.42, 0.75, 41, { trim: true, spacing: 0.042, without: inDoor });
 
   // Ceiling slabs, fallen in over the tomb.
   const fallen = (x: number, z: number): boolean => Math.hypot((x - HOLE[0]) * 0.9, z - HOLE[2]) < HOLE_RADIUS + 0.3 * fractal(x * 2, 1, z * 2, 77, 2);
@@ -456,7 +437,6 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   let flag = tinted(cryptStone(carved(stone, 1.2)), vec3(1.15, 1.08, 0.98) as unknown as Vec3);
   const soaked = smoothstep(float(0.05), float(0.006), worldPosition.y.add(cloud(4, 61).mul(0.014))).toVar() as unknown as Float;
   flag = { ...tinted(flag, soaked.mul(-0.5).add(1) as unknown as Float), roughness: mix(flag.roughness, float(0.16), soaked.mul(0.85)) as unknown as Float };
-  stage.camera.layers.enable(SUBMERGED);
   const flags = stage.add(paving.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }, { ...moss, amount: lit.mul(0.42).add(smoothstep(float(2.4), float(4.6), abs(worldPosition.x)).mul(0.36)).add(0.06) as never }]));
   const silt = tinted(wrapped(loam, 1.3), vec3(0.5, 0.55, 0.55) as unknown as Vec3);
   flags.layers.set(SUBMERGED);
@@ -592,27 +572,27 @@ async function light(stage: SceneStage, iron: Sculpture, wax: Sculpture): Promis
   cluster([1.85, 0.1, -10.0], [0.22, 0.28, 0.14], 11, false, 17, [0.1, 0.8, -9.3]);
 
   // A fire basket on three legs, against the left wall.
-  const brazier = [-3.75, 1.02, -3.3] as const;
+  const brazier = [-4.12, 1.02, -2.45] as const;
   cresset(stage, brazier, 0.27);
   for (let leg = 0; leg < 3; leg += 1) {
     const angle = leg / 3 * Math.PI * 2 + 0.5;
     addTube(iron, curve([[brazier[0] + Math.cos(angle) * 0.25, 1.05, brazier[2] + Math.sin(angle) * 0.25], [brazier[0] + Math.cos(angle) * 0.13, 0.55, brazier[2] + Math.sin(angle) * 0.13], [brazier[0] + Math.cos(angle) * 0.36, 0.02, brazier[2] + Math.sin(angle) * 0.36]], 6), () => 0.017, { around: 8 }, 5500);
   }
-  for (const [dx, dz, tall, seed] of [[-0.06, 0, 0.62, 3], [0.09, 0.03, 0.48, 9], [0.02, -0.06, 0.74, 15]] as const) flame(stage, [brazier[0] + dx, brazier[1] - 0.05, brazier[2] + dz], tall, FIRE, seed);
-  stage.lamp('#ff9850', 15, [brazier[0] + 0.1, brazier[1] + 0.4, brazier[2] + 0.05]);
+  for (const [dx, dz, tall, seed] of [[-0.06, 0, 0.46, 3], [0.06, -0.03, 0.66, 15]] as const) flame(stage, [brazier[0] + dx, brazier[1] - 0.05, brazier[2] + dz], tall, FIRE, seed);
+  stage.lamp('#ff9850', 12, [brazier[0] + 0.1, brazier[1] + 0.4, brazier[2] + 0.05]);
   glows.push({ at: [brazier[0], brazier[1] + 0.25, brazier[2]], colour: '#ff8c40', strength: 0.06, core: 0.3, reach: 1.7 });
 
   // Moonlight through the break.
   const towards = [HOLE[0] - AIM[0], HOLE[1] - AIM[1], HOLE[2] - AIM[2]] as const;
   stage.sky('#5b92b8', '#335a74', '#1a2c36', 0.72);
-  stage.sun('#b7dcff', 9.5, towards, [AIM[0], 2, AIM[2]], 12, 2);
+  stage.sun('#b7dcff', 6, towards, [AIM[0], 2, AIM[2]], 12, 2);
   stage.lamp('#8ec4e6', 7, [HOLE[0] + 0.4, 3.4, HOLE[2] + 0.4], false);
   stage.lamp('#86c2ea', 11, [0.2, 2.3, 2.2], false);
   stage.lamp('#7fbce6', 8, [3.4, 2.7, -0.4], false);
   stage.haze('#16303c', 0.022, 0.02, 3);
   flakes(stage, 90, 3, 10, 0.006, [0.6, 0.8, 1], 7);
   stage.compose({
-    exposure: 1.24, occlusionSamples: 8, shadows: [0.9, 1, 1.05], highlights: [1, 1, 1], lift: [0.004, 0.011, 0.018], contrast: 1.08, saturation: 1.05,
+    exposure: 1.24, occlusionSamples: 8, occlusionScale: 0.6, shadows: [0.9, 1, 1.05], highlights: [1, 1, 1], lift: [0.004, 0.011, 0.018], contrast: 1.08, saturation: 1.05,
     bloom: 0.1, bloomThreshold: 1.2, occlusionMetres: 0.35, occlusion: 0.9, vignette: 0.32
   }, {
     glows, mist: { colour: '#5d8191', density: 0.09, height: 0.34, banks: 0.55 },

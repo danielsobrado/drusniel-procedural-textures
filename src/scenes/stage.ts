@@ -27,6 +27,8 @@ export interface View {
 export interface Grade {
   /** Rays the ambient occlusion spends on a pixel. */
   occlusionSamples: number;
+  /** Size of the occlusion pass, as a share of the picture. */
+  occlusionScale: number;
   exposure: number;
   /** Multiplies the finished picture's shadows and highlights. */
   shadows: Triple;
@@ -43,7 +45,7 @@ export interface Grade {
 }
 
 const DEFAULT_GRADE: Grade = {
-  exposure: 1, occlusionSamples: 16, shadows: [1, 1, 1], highlights: [1, 1, 1], lift: [0, 0, 0], contrast: 1.08, saturation: 1.05,
+  exposure: 1, occlusionSamples: 16, occlusionScale: 1, shadows: [1, 1, 1], highlights: [1, 1, 1], lift: [0, 0, 0], contrast: 1.08, saturation: 1.05,
   bloom: 0.12, bloomThreshold: 0.9, occlusion: 0.85, occlusionMetres: 0.3, vignette: 0.25
 };
 
@@ -220,12 +222,13 @@ export class SceneStage {
     shade.radius.value = grade.occlusionMetres;
     shade.thickness.value = grade.occlusionMetres * 1.5;
     shade.samples.value = grade.occlusionSamples;
+    shade.resolutionScale = grade.occlusionScale;
     const shaded = shade.getTextureNode();
     let open = float(0) as unknown as Float;
     // The occlusion pass is dithered over a small square; averaging one square removes the pattern.
     for (let y = -2; y <= 2; y += 1) {
       for (let x = -2; x <= 2; x += 1) {
-        open = open.add(shaded.sample(screenUV.add(vec2(x, y).div(screenSize))).r as unknown as Float);
+        open = open.add(shaded.sample(screenUV.add(vec2(x, y).div(screenSize.mul(grade.occlusionScale)))).r as unknown as Float);
       }
     }
     const occluded = mix(float(1), open.div(25), grade.occlusion);

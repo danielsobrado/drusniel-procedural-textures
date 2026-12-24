@@ -462,3 +462,17 @@ export function layAshlar(
 }
 
 export { noise };
+
+/** The same ground twice: coarse over `spans`, and fine over `close`, beneath which the coarse one sinks out of sight. */
+export function groundAndPatch(
+  spans: { x: readonly [number, number]; z: readonly [number, number] }, grid: readonly [number, number], crowd: number,
+  close: { x: readonly [number, number]; z: readonly [number, number] }, fine: readonly [number, number],
+  height: (x: number, z: number) => number, masks?: (x: number, z: number) => readonly [number, number, number, number]
+): readonly [BufferGeometry, BufferGeometry] {
+  const margin = 0.35;
+  const within = (x: number, z: number): number => Math.min(x - close.x[0], close.x[1] - x, z - close.z[0], close.z[1] - z);
+  return [
+    terrain(spans, ...grid, (x, z) => height(x, z) - (within(x, z) > margin ? 0.5 : 0), crowd, masks),
+    terrain(close, ...fine, height, 1, masks)
+  ];
+}

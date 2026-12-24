@@ -17,12 +17,14 @@ export interface TubeStyle {
   flat?: number;
   /** Closes the far end to a point. */
   pointed?: boolean;
+  /** Closes both ends with a sawn face. */
+  sawn?: boolean;
   tone?: number;
 }
 
 /** A round thing that follows a path: a root, a rope, a strand of carving, a limb. */
 export function addTube(into: Sculpture, path: readonly Vector3[], radius: (share: number) => number, style: TubeStyle, seed: number): void {
-  const { around, lumps = 0, lumpMetres = 0.2, flutes = 0, fluteCount = 5, twist = 0, flat = 1, pointed = false } = style;
+  const { around, lumps = 0, lumpMetres = 0.2, flutes = 0, fluteCount = 5, twist = 0, flat = 1, pointed = false, sawn = false } = style;
   const random = new Random(seed);
   const tones = [style.tone ?? random.next(), random.next()] as const;
   const [shift, slide] = [random.between(0, 9), random.between(0, 9)];
@@ -68,6 +70,27 @@ export function addTube(into: Sculpture, path: readonly Vector3[], radius: (shar
     }
   }
   into.smooth(firstVertex, firstIndex, weld);
+  if (!sawn) return;
+  // Grain runs along u, so a face whose v is the way out from its heart shows rings.
+  for (const end of [0, path.length - 1]) {
+    const [first, start] = [into.vertexCount, into.indexCount];
+    const rim = firstVertex + end * (around + 1);
+    heading.subVectors(path[end === 0 ? 0 : end]!, path[end === 0 ? 1 : end - 1]!).normalize();
+    side.set(0, 1, 0).cross(heading).lengthSq() < 1e-3 ? side.set(1, 0, 0) : side.normalize();
+    up.crossVectors(heading, side);
+    const girth = radius(end === 0 ? 0 : 1);
+    into.vertex(path[end]!, [shift, slide], side, up, [Math.min(tones[0] * 0.5 + 0.5, 1), tones[1], girth, 0], [0, 0, 1, 1]);
+    for (let turn = 0; turn <= around; turn += 1) {
+      point.set(...into.position(rim + turn));
+      outward.copy(point).sub(path[end]!);
+      into.vertex(point, [shift + turn / around * 0.05, slide + girth], side, up, [Math.min(tones[0] * 0.5 + 0.5, 1), tones[1], 0.004, 0], [girth, 0, 1, 1]);
+    }
+    for (let turn = 1; turn <= around; turn += 1) {
+      if (end === 0) into.triangle(first, first + turn + 1, first + turn);
+      else into.triangle(first, first + turn, first + turn + 1);
+    }
+    into.smooth(first, start);
+  }
 }
 
 /** A smooth path through `points`, `steps` to each span. */

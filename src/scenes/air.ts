@@ -21,6 +21,25 @@ export function veil(stage: SceneStage, centre: Triple, width: number, height: n
   stage.scene.add(mesh);
 }
 
+/** Hearth smoke climbing from a roof and leaning away with the wind; `lean` is how far it has gone by its top. */
+export function plume(stage: SceneStage, foot: Triple, height: number, lean: number, colour: Triple, amount: number, seed: number): void {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  const at = uv() as unknown as Vec2;
+  const wide = Math.abs(lean) + height * 0.9;
+  const middle = at.y.pow(1.5).mul(lean / wide).add(cloud(1, seed, vec3(at.y.mul(3.2), seed, 0) as unknown as Vec3).mul(at.y).mul(0.1));
+  const spread = at.y.pow(0.8).mul(0.17).add(0.012);
+  const aside = at.x.sub(0.5).sub(middle).div(spread);
+  const curls = cloud(1, seed + 3, vec3(at.x.mul(wide * 1.5), at.y.mul(height * 1.1), seed) as unknown as Vec3).add(cloud(3, seed + 9, vec3(at.x.mul(wide), at.y.mul(height * 0.7), seed) as unknown as Vec3).mul(0.4));
+  const body = smoothstep(float(1), float(0), aside.abs().add(curls.mul(0.75)));
+  material.colorNode = vec3(...colour).mul(curls.mul(0.3).add(1));
+  material.opacityNode = body.mul(smoothstep(float(0), float(0.05), at.y)).mul(smoothstep(float(1), float(0.25), at.y)).mul(amount);
+  const mesh = new Mesh(new PlaneGeometry(wide, height), material);
+  mesh.position.set(foot[0], foot[1] + height / 2, foot[2]);
+  mesh.rotation.y = Math.atan2(stage.camera.position.x - foot[0], stage.camera.position.z - foot[2]);
+  mesh.frustumCulled = false;
+  stage.scene.add(mesh);
+}
+
 /** Specks adrift in the air between `near` and `far` metres of the camera. */
 export function flakes(stage: SceneStage, count: number, near: number, far: number, size: number, colour: Triple, seed: number): void {
   const random = new Random(seed);

@@ -219,7 +219,7 @@ export async function boulder(stage: SceneStage): Promise<void> {
   water.roughness = 0.35;
   stage.put(new Mesh(new PlaneGeometry(420, 200).rotateX(-Math.PI / 2).translate(0, LAKE, -150), water), false, false);
 
-  stage.sky('#3079c6', '#c8dade', '#5a6a38', 0.95, { colour: '#ffedc4', direction: SUN, strength: 1, tightness: 26, veils: true }, { colour: '#fff8ea', shade: '#a3b6d2', amount: 0.85, seed: 5 });
+  stage.sky('#3079c6', '#c8dade', '#5a6a38', 0.95, { colour: '#ffedc4', direction: SUN, strength: 0.95, tightness: 55, veils: true }, { colour: '#fff8ea', shade: '#a3b6d2', amount: 0.85, seed: 5 });
   raiseHills(stage, { near: 105, far: 190, foot: -7.5, rise: 26, hills: 0.13, from: 62, to: -62, low: '#4a6030', high: '#8c9650', trees: 1500, treeMetres: 8.5, leaf: '#22351d', seed: 5, treesFrom: 0.03 });
   raiseHills(stage, { near: 195, far: 285, foot: -2, rise: 74, hills: 0.17, from: 62, to: -62, low: '#48634a', high: '#7d8f70', trees: 700, treeMetres: 11, leaf: '#243b31', seed: 9 });
   stage.sun('#ffdca6', 7, SUN, [-0.5, 0, -11], 19, 1.6, 0.045);
@@ -231,8 +231,8 @@ export async function boulder(stage: SceneStage): Promise<void> {
     const run = (y - lie(x, z) + 0.6) / away.y;
     return { from: [x, y, z], to: [x - away.x * run, y - away.y * run, z - away.z * run], radius, colour: '#ffe0a4', strength: 0.085 };
   });
-  stage.compose({ exposure: 0.82, shadows: [0.94, 1, 1.05], highlights: [1.03, 1, 0.95], lift: [0.008, 0.013, 0.017], contrast: 1.1, saturation: 1.04, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.14, bloomThreshold: 1.1 }, {
-    glows: [{ at: [away.x * 280, away.y * 280, away.z * 280], colour: '#ffe2a8', strength: 26, core: 5, reach: 26 }],
+  stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 0.82, shadows: [0.94, 1, 1.05], highlights: [1.03, 1, 0.95], lift: [0.008, 0.013, 0.017], contrast: 1.1, saturation: 1.04, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.14, bloomThreshold: 1.1 }, {
+    glows: [{ at: [away.x * 280, away.y * 280, away.z * 280], colour: '#ffe2a8', strength: 13, core: 5, reach: 22 }],
     shafts, mist: { colour: '#e9e0c4', density: 0.005, height: 2.4, level: LAKE, banks: 0.05 }
   });
 }
@@ -255,7 +255,7 @@ function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => n
       const shade = Math.hypot(x - TREE[0], z - TREE[1]);
       if (random.next() < step(2.6, 0.8, shade)) continue;
       const heading = 2.6 + tussock * 3 + random.around(1);
-      let height = tall * random.between(0.6, 1.12) * (1 + tussock * 1.1 + patch * 0.9) * (0.3 + 0.7 * trodden) * (0.55 + 0.45 * step(1.5, 4, shade));
+      let height = tall * random.between(0.6, 1.12) * (1 + tussock * 1.4 + patch * 1.5) * (0.3 + 0.7 * trodden) * (0.55 + 0.45 * step(1.5, 4, shade));
       const lean = random.between(0.12, 0.62);
       const y = lie(x, z);
       if (y < LAKE + 0.2) continue;
@@ -278,7 +278,7 @@ function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => n
   const sown = (into: Plant[], cx: number, cz: number, spread: number, count: number, low: number, high: number): void => {
     for (let index = 0; index < count; index += 1) {
       const angle = random.between(0, 6.28);
-      const out = spread * random.next() ** 0.75;
+      const out = spread * random.next() ** 1.25;
       const [x, z] = [cx + Math.cos(angle) * out, cz + Math.sin(angle) * out];
       if (clear(x, lie(x, z) + 0.1, z) < 1.08 || beside(x, z) < 0.42 || seats.near(x, z) > 0.8) continue;
       into.push(place(x, z, random.between(low, high)));
@@ -287,9 +287,9 @@ function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => n
   const [ferns, herbs, daisies, yellows, bells]: [Plant[], Plant[], Plant[], Plant[], Plant[]] = [[], [], [], [], []];
   for (const [x, z, spread, count] of [[-3.7, -4.5, 0.8, 9], [-1.7, -4.75, 0.6, 5], [4.6, -7.9, 1.2, 9], [2.3, -8.7, 0.8, 5], [-5.9, -10.4, 1.4, 12], [-2.9, -12.4, 1.3, 8], [6.6, -9.8, 1.2, 8], [2.75, -4.3, 0.5, 5]] as const) sown(ferns, x, z, spread, count, 0.75, 1.35);
   for (const [x, z, spread, count] of [[-1.7, -3, 0.9, 16], [2.2, -3.3, 1, 16], [1.7, -6.6, 1.2, 18], [-3, -7, 1.8, 24], [4.6, -7, 1.5, 18]] as const) sown(herbs, x, z, spread, count, 0.45, 0.95);
-  for (const [x, z, spread, count] of [[2.4, -4.3, 1, 48], [-1.35, -5.8, 1.1, 52], [3.4, -6.1, 1, 38], [-3.6, -8, 1.6, 60], [6.4, -12, 2.5, 60], [0.9, -14, 1.6, 40]] as const) sown(daisies, x, z, spread, count, 0.24, 0.42);
-  for (const [x, z, spread, count] of [[2.0, -2.75, 0.55, 20], [-1.9, -6.9, 1.4, 46], [2.6, -5.5, 1.3, 40], [5.4, -6.6, 1.5, 50], [-7, -8.4, 2, 60]] as const) sown(yellows, x, z, spread, count, 0.22, 0.4);
-  for (const [x, z, spread, count] of [[-1.25, -2.9, 0.5, 18], [1.6, -5.2, 0.5, 16], [3.5, -4.9, 0.9, 32], [-4.4, -6.2, 1.3, 44], [4.9, -8, 1.5, 30]] as const) sown(bells, x, z, spread, count, 0.28, 0.48);
+  for (const [x, z, spread, count] of [[2.5, -4.2, 0.7, 40], [2.0, -5.1, 0.3, 12], [-1.5, -6.1, 0.8, 44], [-3.6, -8, 1.3, 46], [6.4, -12, 2.5, 60], [0.9, -14, 1.6, 40]] as const) sown(daisies, x, z, spread, count, 0.24, 0.42);
+  for (const [x, z, spread, count] of [[2.0, -2.75, 0.55, 20], [-2.5, -7.1, 0.9, 34], [5.4, -6.6, 1.1, 40], [-7, -8.4, 2, 60]] as const) sown(yellows, x, z, spread, count, 0.22, 0.4);
+  for (const [x, z, spread, count] of [[-1.25, -2.9, 0.5, 18], [3.9, -5.1, 0.6, 26], [-4.4, -6.2, 0.9, 40], [4.9, -8, 1.5, 30]] as const) sown(bells, x, z, spread, count, 0.28, 0.48);
   const stem = { dark: [0.05, 0.12, 0.03], light: [0.2, 0.32, 0.08], through: [0.3, 0.45, 0.1] } as const;
   plantUndergrowth(stage, 'fern', ferns, { dark: [0.03, 0.085, 0.02], light: [0.055, 0.13, 0.022], through: [0.09, 0.16, 0.018] }, 61);
   plantUndergrowth(stage, 'herb', herbs, { dark: [0.03, 0.08, 0.02], light: [0.08, 0.16, 0.04], through: [0.08, 0.14, 0.02] }, 62);
@@ -305,7 +305,7 @@ async function woods(stage: SceneStage, timber: BakedSurface): Promise<void> {
     trunk: 2.5, girth: 0.72, lean: [0.9, 0.2], limbs: 9, boughs: 6, twigs: 5, limbMetres: 4.7, boughMetres: 2.1, twigMetres: 1, gnarl: 1.1, leaves: 235, spray: 0.54, leafMetres: 0.088, around: 48, roots: 8
   }, 77);
   const [x, z] = TREE;
-  plantTrees(stage, great, [[x, lie(x, z), z, 0.94, 0.4]], { dark: [0.03, 0.075, 0.018], light: [0.17, 0.27, 0.05], through: [0.2, 0.27, 0.025], strength: 1.5 }, bark);
+  plantTrees(stage, great, [[x, lie(x, z), z, 0.94, 0.4]], { dark: [0.03, 0.075, 0.018], light: [0.17, 0.27, 0.05], through: [0.16, 0.25, 0.028], strength: 1.15 }, bark);
 
   const random = new Random(15);
   const young = [0, 1].map((kind) => growTree({

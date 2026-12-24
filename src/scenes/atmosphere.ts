@@ -86,8 +86,10 @@ export function hang(air: Air, seen: Vec3, eye: Vec3, sight: Vec3, away: Float):
     const { colour: tint, density, height, level = 0, banks = 0.45 } = air.mist;
     const start = eye.y.sub(level).max(0);
     const end = eye.y.add(sight.y.mul(away)).sub(level).max(0);
-    const fall = select(sight.y.abs().lessThan(0.004), float(0.004), sight.y);
-    const depth = exp(start.div(-height)).sub(exp(end.div(-height))).div(fall).mul(height).abs();
+    // A nearly level line of sight stays at one height, where the integral's own form would divide nothing by nothing.
+    const isLevel = sight.y.abs().lessThan(0.004);
+    const slanted = exp(start.div(-height)).sub(exp(end.div(-height))).div(select(isLevel, float(1), sight.y)).mul(height).abs();
+    const depth = select(isLevel, exp(start.add(end).mul(0.5).div(-height)).mul(away), slanted);
     const reach = min(away, eye.y.sub(level + height * 0.6).div(max(sight.y.negate(), 0.02)).max(0));
     const at = eye.add(sight.mul(reach)).toVar() as unknown as Vec3;
     const bank = noiseField(at.mul(banks) as unknown as Vec3).add(noiseField(at.mul(banks * 2.7) as unknown as Vec3).mul(0.5)).mul(0.9).add(0.75).max(0.12);

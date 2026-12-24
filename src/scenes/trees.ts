@@ -1,10 +1,10 @@
 import {
   BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3
 } from 'three/webgpu';
-import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, smoothstep, varying, vec3 } from 'three/tsl';
+import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { addTube } from './forms';
-import { cloud, wear, type Layer } from './layers';
+import { cloud, drift, wear, worldPosition, type Layer } from './layers';
 import { Random, fractal } from './noise';
 import { Sculpture } from './shapes';
 import type { SceneStage, Triple } from './stage';
@@ -185,6 +185,8 @@ export interface Foliage {
   light: Triple;
   through: Triple;
   strength?: number;
+  /** Birch has white bark. */
+  isBirch?: boolean;
 }
 
 /** Stands one tree in many places: [x, y, z, scale, turn]. Its bark is a layer, or a plain dark brown for distant trees. */
@@ -198,7 +200,11 @@ export function plantTrees(stage: SceneStage, tree: Tree, places: ReadonlyArray<
   const wooden = new MeshStandardNodeMaterial();
   if (bark !== null) wear(wooden, bark);
   else {
-    wooden.colorNode = vec3(0.075, 0.058, 0.043).mul(cloud(3, 5).mul(0.4).add(1));
+    const dull = vec3(0.075, 0.058, 0.043).mul(cloud(3, 5).mul(0.4).add(1));
+    // Birch: chalk white, barred with dark scars, black at the foot and on the thin limbs.
+    const bars = smoothstep(float(0.12), float(0.3), drift(1, 7, worldPosition.mul(vec3(3, 17, 3)) as unknown as Vec3));
+    const pale = mix(vec3(0.42, 0.4, 0.36), vec3(0.05, 0.045, 0.04), bars.max(smoothstep(float(0.75), float(0.25), positionGeometry.y.add(cloud(3, 9).mul(0.4)))).max(smoothstep(float(3), float(4.6), positionGeometry.y)));
+    wooden.colorNode = foliage.isBirch === true ? pale : dull;
     wooden.roughness = 0.95;
   }
   const [crowns, woods] = [new InstancedMesh(tree.leaves, material, places.length), new InstancedMesh(tree.wood, wooden, places.length)];

@@ -122,7 +122,7 @@ function flower(petals: number, cup: number): BufferGeometry {
   return leaves.geometry();
 }
 
-export type PlantKind = 'fern' | 'herb' | 'daisy' | 'bell';
+export type PlantKind = 'fern' | 'herb' | 'daisy' | 'bell' | 'cabbage' | 'leek' | 'bean';
 
 export interface Plant { at: Triple; size: number; turn: number; tilt?: readonly [number, number] }
 
@@ -141,7 +141,7 @@ export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: rea
   const own = float(instanceIndex).mul(0.618).fract() as unknown as Float;
   const tint = varying(attribute('tint', 'vec2')) as unknown as Vec4;
   const isFlower = kind === 'daisy' || kind === 'bell';
-  let colour = mix(vec3(...colours.dark), vec3(...colours.light), tint.y.mul(0.55).add(own.mul(0.3)).add(tint.x.mul(0.25)).add(cloud(1.7, 7).mul(0.2)).clamp(0, 1)) as unknown as Vec3;
+  let colour = mix(vec3(...colours.dark), vec3(...colours.light), tint.y.mul(0.55).add(own.mul(0.3)).add(tint.x.min(0.6).mul(0.25)).add(cloud(1.7, 7).mul(0.2)).clamp(0, 1)) as unknown as Vec3;
   let through = vec3(...colours.through) as unknown as Vec3;
   let shade = smoothstep(float(-0.15), float(0.35), positionGeometry.y).mul(0.75).add(0.25) as unknown as Float;
   if (isFlower) {
@@ -151,10 +151,16 @@ export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: rea
     through = mix(petal, vec3(...colours.through), isStem) as unknown as Vec3;
     shade = float(1) as unknown as Float;
   }
+  if (kind === 'cabbage') {
+    // A pale rib, and a bloom of wax in patches.
+    const rib = smoothstep(float(0.35), float(0.85), tint.x);
+    const wax = smoothstep(float(-0.2), float(0.5), cloud(9, 13));
+    colour = mix(mix(colour, colour.mul(vec3(0.85, 1, 1.25)), wax.mul(0.6)), vec3(0.36, 0.43, 0.24), rib.mul(0.55)) as unknown as Vec3;
+  }
   const material = leafMaterial(colour, through, colours.strength ?? 1.4, shade);
   const upward = normalize(normalWorldGeometry.mul(normalWorldGeometry.y.sign()).add(vec3(0, 0.7, 0)));
   material.normalNode = normalize(cameraViewMatrix.transformDirection(upward)) as never;
-  const geometry = kind === 'fern' ? fern(seed) : kind === 'herb' ? herb(seed) : kind === 'daisy' ? flower(9, 0.12) : flower(5, 0.1);
+  const geometry = kind === 'fern' ? fern(seed) : kind === 'herb' ? herb(seed) : kind === 'cabbage' ? cabbage(seed) : kind === 'leek' ? leek(seed) : kind === 'bean' ? bean(seed) : kind === 'daisy' ? flower(9, 0.12) : flower(5, 0.1);
   const mesh = new InstancedMesh(geometry, material, plants.length);
   for (const [index, { at, size, turn, tilt = [0, 0] }] of plants.entries()) {
     const lean = new Quaternion().setFromUnitVectors(UP, new Vector3(tilt[0], 1, tilt[1]).normalize());
@@ -163,4 +169,79 @@ export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: rea
     mesh.setMatrixAt(index, new Matrix4().compose(new Vector3(...at), lean.multiply(spin), new Vector3(wide, size, wide)));
   }
   stage.put(mesh);
+}
+
+/** A cabbage a unit across: loose outer leaves lying open round a tight head. */
+function cabbage(seed: number): BufferGeometry {
+  const random = new Random(seed);
+  const leaves = new Leaves();
+  for (let leaf = 0; leaf < 24; leaf += 1) {
+    const ring = leaf / 23;
+    const heading = leaf * 2.4 + random.around(0.25);
+    const [out, side] = [new Vector3(Math.cos(heading), 0, Math.sin(heading)), new Vector3(-Math.sin(heading), 0, Math.cos(heading))];
+    const [long, tone] = [0.52 - 0.24 * ring + random.around(0.05), random.next()];
+    // Outer leaves arch out and down; the innermost close over the heart.
+    const steep = 0.35 + 1.5 * ring;
+    const wave = random.between(0, 6);
+    let before: number[] | null = null;
+    for (let row = 0; row <= 10; row += 1) {
+      const t = row / 10;
+      const middle = out.clone().multiplyScalar(long * (0.06 + t * (1 - 0.62 * ring) - 0.36 * ring * t * t)).addScaledVector(UP, 0.05 + long * (steep * t * 0.85 - (0.75 - 0.35 * ring) * t * t));
+      const wide = long * 0.62 * Math.sin(Math.min(t * 0.86 + 0.12, 1) * Math.PI) ** 0.6;
+      const line = Array.from({ length: 13 }, (_, column) => {
+        const s = column / 6 - 1;
+        const frill = Math.sin(s * 7 + t * 9 + wave) * 0.028 * (Math.abs(s) * 0.7 + t * t);
+        return leaves.point(middle.clone().addScaledVector(side, s * wide).addScaledVector(UP, s * s * wide * (0.32 + 0.3 * ring) + frill).addScaledVector(out, -s * s * wide * 0.3 * ring), tone * 0.5 + (column === 6 ? 0.9 : column % 3 === 0 ? 0.25 : 0), Math.max(Math.abs(s) * 0.8, t) * (1 - ring * 0.35));
+      });
+      if (before !== null) for (let column = 0; column < 12; column += 1) leaves.face(before[column]!, before[column + 1]!, line[column + 1]!, line[column]!);
+      before = line;
+    }
+  }
+  return leaves.geometry();
+}
+
+/** A leek or an onion top half a metre tall: a fan of long folded straps. */
+function leek(seed: number): BufferGeometry {
+  const random = new Random(seed);
+  const leaves = new Leaves();
+  for (let leaf = 0; leaf < 9; leaf += 1) {
+    const heading = (leaf % 2) * Math.PI + random.around(0.75);
+    const [out, side] = [new Vector3(Math.cos(heading), 0, Math.sin(heading)), new Vector3(-Math.sin(heading), 0, Math.cos(heading))];
+    const [tall, bow, tone] = [random.between(0.34, 0.6), random.between(0.1, 0.42), random.next()];
+    let before: number[] | null = null;
+    for (let row = 0; row <= 7; row += 1) {
+      const t = row / 7;
+      const middle = out.clone().multiplyScalar(bow * t * t).addScaledVector(UP, tall * (t - bow * 1.1 * t ** 3));
+      const wide = 0.021 * (1 - t ** 2.4) + 0.001;
+      const line = [-1, 0, 1].map((s) => leaves.point(middle.clone().addScaledVector(side, s * wide).addScaledVector(out, -Math.abs(s) * wide * 0.7), tone * 0.6, t));
+      if (before !== null) for (const column of [0, 1]) leaves.face(before[column]!, before[column + 1]!, line[column + 1]!, line[column]!);
+      before = line;
+    }
+  }
+  return leaves.geometry();
+}
+
+/** A bean plant a unit tall, wound round a pole that stands at the origin. */
+function bean(seed: number): BufferGeometry {
+  const random = new Random(seed);
+  const leaves = new Leaves();
+  for (let stalk = 0; stalk < 46; stalk += 1) {
+    const high = ((stalk + random.next()) / 46) ** 0.85;
+    const heading = stalk * 2.4 + random.around(0.4);
+    const reach = random.between(0.05, 0.15) * (1.2 - high * 0.6);
+    const base = new Vector3(Math.cos(heading) * reach, high, Math.sin(heading) * reach);
+    const tone = random.next();
+    for (const turn of [-1.15, 0, 1.15]) {
+      const [out, side] = [new Vector3(Math.cos(heading + turn), -0.35, Math.sin(heading + turn)), new Vector3(-Math.sin(heading + turn), 0, Math.cos(heading + turn))];
+      const long = random.between(0.055, 0.085) * (1.15 - high * 0.45);
+      const [root, tip] = [leaves.point(base, tone, high), leaves.point(base.clone().addScaledVector(out, long), tone, 1)];
+      const rib = leaves.point(base.clone().addScaledVector(out, long * 0.42).addScaledVector(UP, -long * 0.1), tone, high);
+      for (const hand of [-1, 1]) {
+        const edge = leaves.point(base.clone().addScaledVector(out, long * 0.36).addScaledVector(side, hand * long * 0.42).addScaledVector(UP, long * 0.08), tone, high);
+        leaves.face(root, edge, rib);
+        leaves.face(rib, edge, tip);
+      }
+    }
+  }
+  return leaves.geometry();
 }
