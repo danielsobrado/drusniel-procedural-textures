@@ -77,8 +77,8 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
     const parched = smoothstep(float(1 - colours.dryness), float(1.05 - colours.dryness * 0.6), tone.mul(0.7).add(patch.mul(0.5)));
     const colour = mix(live, vec3(...colours.dry).mul(along.mul(0.75).add(0.3)), parched) as unknown as Vec3;
     material.colorNode = colour;
-    material.emissiveNode = colour.mul(along.mul(colours.glow));
-    material.aoNode = smoothstep(float(-0.1), float(0.6), along).mul(0.8).add(0.2);
+    material.emissiveNode = colour.mul(along.mul(0.8).add(0.2).mul(colours.glow));
+    material.aoNode = smoothstep(float(-0.1), float(0.6), along).mul(0.6).add(0.4);
     material.roughness = 0.62;
     material.side = DoubleSide;
   }, casts);

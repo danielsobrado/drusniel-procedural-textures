@@ -545,14 +545,14 @@ presets:
     family: rock
     seed: 311
     tileMetres: 1.6
-    shape: { massScale: 4, massRelief: 0.022, ridgeRelief: 0.012, fractures: 0, fractureShift: 0, grainRelief: 0.0022, grainScale: 44, pits: 0, pitScale: 18, reliefMetres: 0.03, dark: '#4d4547', middle: '#8a7e7f', light: '#bfb3b0', stain: '#5e4c3c', staining: 0.35, roughness: 0.72 }
+    shape: { massScale: 4, massRelief: 0.026, massDamping: 0.5, ridgeRelief: 0.004, fractures: 0, fractureShift: 0, grainRelief: 0.0022, grainScale: 44, pits: 0, pitScale: 18, reliefMetres: 0.03, dark: '#4d4547', middle: '#8a7e7f', light: '#bfb3b0', stain: '#5e4c3c', staining: 0.35, roughness: 0.72 }
     weather: { fineMetres: 0.008, broadMetres: 0.05, occlusionMetres: 0.05, edgeWear: 0.5, edgeColour: '#d8cdc8', dirt: 0.6, dirtColour: '#33281f', streak: 0, painterlyTexels: 4 }
   norse-loam:
     label: Norse, dark packed earth
     family: ground
     seed: 313
     tileMetres: 1.8
-    shape: { fineCover: 0.42, mediumCover: 0.16, coarseCover: 0.05, coarseCount: 13, mediumCount: 26, fineCount: 52, clods: 0.009, clodScale: 26, soilRelief: 0.02, grain: 0.0012, pieceBurial: 0.5, pieceDark: '#3f3833', pieceMiddle: '#5f564e', pieceLight: '#857a6e', pieceAccent: '#5c4532', soilDark: '#251c15', soilMiddle: '#443426', soilLight: '#6b5239' }
+    shape: { fineCover: 0.42, mediumCover: 0.16, coarseCover: 0.05, coarseCount: 12, mediumCount: 24, fineCount: 48, clods: 0.009, clodScale: 24, soilRelief: 0.02, grain: 0.0012, pieceBurial: 0.5, pieceDark: '#3f3833', pieceMiddle: '#5f564e', pieceLight: '#857a6e', pieceAccent: '#5c4532', soilDark: '#251c15', soilMiddle: '#443426', soilLight: '#6b5239' }
     weather: { dirt: 0.5, dirtColour: '#1d1610', edgeWear: 0.2, edgeColour: '#8f7a62', streak: 0, painterlyTexels: 3 }
   norse-tilled:
     label: Norse, turned earth
@@ -566,35 +566,35 @@ presets:
     family: rock
     seed: 331
     tileMetres: 1.8
-    shape: { massScale: 3, massRelief: 0.012, ridgeRelief: 0.005, fractureScale: 2, fractures: 0, fractureShift: 0, grainRelief: 0.0012, grainScale: 52, pits: 0.005, pitScale: 22, reliefMetres: 0.02, dark: '#343a40', middle: '#59626a', light: '#8b959c', stain: '#3b3a35', staining: 0.35, roughness: 0.56 }
+    shape: { massScale: 3, massRelief: 0.024, ridgeRelief: 0.012, fractureScale: 2, fractures: 0, fractureShift: 0, grainRelief: 0.0024, grainScale: 36, pits: 0.008, pitScale: 22, reliefMetres: 0.026, dark: '#343a40', middle: '#59626a', light: '#8b959c', stain: '#3b3a35', staining: 0.35, roughness: 0.62 }
     weather: { fineMetres: 0.007, broadMetres: 0.05, occlusionMetres: 0.04, edgeWear: 0.4, edgeColour: '#aab4ba', dirt: 0.45, dirtColour: '#1b1f22', streak: 0.15, painterlyTexels: 4 }
   norse-hewn:
     label: Norse, rough hewn wall stone
     family: rock
     seed: 337
     tileMetres: 1.5
-    shape: { massScale: 5, massRelief: 0.05, massDamping: 0.3, ridgeRelief: 0.008, fractureScale: 3, fractures: 0, fractureShift: 0, grainRelief: 0.0026, grainScale: 40, pits: 0.012, pitScale: 14, reliefMetres: 0.05, dark: '#2f2c2c', middle: '#7a706d', light: '#d0c4bd', stain: '#4a4039', staining: 0.3, roughness: 0.78 }
-    weather: { fineMetres: 0.01, broadMetres: 0.07, occlusionMetres: 0.09, occlusionStrength: 1.4, edgeWear: 0.6, edgeColour: '#d9cbc0', dirt: 0.75, dirtColour: '#1c1715', streak: 0.1, painterlyTexels: 4 }
+    shape: { massScale: 4, massRelief: 0.034, massDamping: 0.9, ridgeRelief: 0.012, fractureScale: 3, fractures: 0, fractureShift: 0, grainRelief: 0.0026, grainScale: 34, pits: 0.012, pitScale: 11, reliefMetres: 0.045, dark: '#35353a', middle: '#74726f', light: '#b7b3ab', stain: '#514a44', staining: 0.3, roughness: 0.84 }
+    weather: { fineMetres: 0.01, broadMetres: 0.07, occlusionMetres: 0.07, edgeWear: 0.45, edgeColour: '#c9c5bb', dirt: 0.55, dirtColour: '#24211f', streak: 0, painterlyTexels: 4 }
   norse-plank:
     label: Norse, sun-warmed deck board
     family: wood
     seed: 347
     tileMetres: 2.4
-    shape: { cut: face, bond: stack, columns: 1, courses: 6, courseJitter: 0, lengthJitter: 0, joint: 0, bevel: 0.0001, chip: 0, jointDepth: 0, nails: 0, ringWidth: 0.011, ringWarp: 0.8, knots: 0.22, knotSize: 0.016, weatherRelief: 0.0007, fibreRelief: 0.0007, cracks: 0.18, crackDepth: 0.005, sawDepth: 0, early: '#bd8559', middle: '#9e6641', late: '#70432b', knotColour: '#452b1c', silver: '#9d8b7a', silvering: 0.3, contrast: 0.42, roughness: 0.66 }
+    shape: { cut: face, bond: stack, columns: 1, courses: 6, courseJitter: 0, lengthJitter: 0, joint: 0, bevel: 0.004, chip: 0, jointDepth: 0, nails: 0, tilt: 0, endless: 1, taper: 0.22, calm: 0.75, ringWidth: 0.027, ringWarp: 0.55, knots: 0.3, knotSize: 0.018, weatherRelief: 0.0022, fibreRelief: 0.0011, cracks: 0.2, crackDepth: 0.004, sawDepth: 0, early: '#b28157', middle: '#966343', late: '#7a4c31', knotColour: '#452b1c', silver: '#9d8b7a', silvering: 0.32, contrast: 0.34, roughness: 0.7 }
     weather: { fineMetres: 0.004, edgeWear: 0.3, edgeColour: '#e0b48a', dirt: 0.5, dirtColour: '#2c1b10', streak: 0, painterlyTexels: 2 }
   norse-timber:
     label: Norse, dark hall timber
     family: wood
     seed: 349
     tileMetres: 1.2
-    shape: { cut: seamless, ringWidth: 0.016, ringWarp: 0.9, grainScale: 2, cracks: 0.45, crackDepth: 0.006, weatherRelief: 0.0024, sawMarks: 7, sawDepth: 0.0016, early: '#a8744a', middle: '#7c4f30', late: '#4b2d1a', contrast: 0.75, roughness: 0.68 }
+    shape: { cut: seamless, ringWidth: 0.0085, ringWarp: 0.42, grainScale: 2, cracks: 0.4, crackDepth: 0.005, weatherRelief: 0.0011, fibreRelief: 0.0007, calm: 0.6, sawMarks: 7, sawDepth: 0.0012, early: '#956b48', middle: '#775036', late: '#54361f', contrast: 0.56, silvering: 0.25, roughness: 0.82 }
     weather: { edgeWear: 0.35, edgeColour: '#d3a477', dirt: 0.5, dirtColour: '#24160c', streak: 0, painterlyTexels: 2 }
   norse-drift:
     label: Norse, high mountain snow
     family: snow
     seed: 353
     tileMetres: 3.2
-    shape: { ridges: 0.012, ridgeCount: 3, ridgeStretch: 3, drift: 0.02, driftScale: 3, grain: 0.0011, grainScale: 110, crust: 0.35, crustCrack: 0.003, shade: '#c9d3e0', body: '#e9ecf0', crest: '#faf8f4', glint: 0.03, roughness: 0.66 }
+    shape: { ridges: 0.009, ridgeCount: 2, ridgeStretch: 3, drift: 0.02, driftScale: 3, grain: 0.0011, grainScale: 110, crust: 0.35, crustCrack: 0.003, shade: '#c9d3e0', body: '#e9ecf0', crest: '#faf8f4', glint: 0.03, roughness: 0.66 }
     weather: { dirt: 0, streak: 0, edgeWear: 0, occlusionStrength: 0.8 }
   norse-crag:
     label: Norse, dark mountain stone
@@ -608,19 +608,19 @@ presets:
     family: rock
     seed: 367
     tileMetres: 1.8
-    shape: { erosion: 0.1, massScale: 4, massRelief: 0.045, ridgeRelief: 0.02, layers: 7, layerRelief: 0.012, fractureScale: 3, fractures: 0, fractureShift: 0, grainRelief: 0.0034, grainScale: 46, pits: 0.008, pitScale: 22, reliefMetres: 0.045, dark: '#665b50', middle: '#a19283', light: '#d6c8b6', stain: '#7a6448', staining: 0.35, roughness: 0.82 }
+    shape: { erosion: 0.1, massScale: 4, massRelief: 0.04, massDamping: 0.5, ridgeRelief: 0.024, layers: 8, layerRelief: 0.012, fractureScale: 3, fractures: 0, fractureShift: 0, grainRelief: 0.004, grainScale: 40, pits: 0.01, pitScale: 20, reliefMetres: 0.045, dark: '#5d5850', middle: '#938a7e', light: '#c9c0b2', stain: '#7a6c58', staining: 0.35, roughness: 0.86 }
     weather: { fineMetres: 0.009, broadMetres: 0.06, occlusionMetres: 0.07, edgeWear: 0.4, edgeColour: '#e6dac8', dirt: 0.55, dirtColour: '#403428', streak: 0.1, painterlyTexels: 3 }
   norse-lichen:
     label: Norse, golden crust lichen
     family: rock
     seed: 373
     tileMetres: 1.2
-    shape: { erosion: 0.1, massScale: 5, massRelief: 0.014, massDamping: 0.2, ridgeRelief: 0.003, fractures: 0, fractureShift: 0, grainRelief: 0.0042, grainScale: 46, pits: 0.006, pitScale: 26, reliefMetres: 0.025, dark: '#7a5a1c', middle: '#bd932c', light: '#e6cc62', stain: '#8d7a58', staining: 0.5, roughness: 0.92 }
-    weather: { fineMetres: 0.005, broadMetres: 0.03, occlusionMetres: 0.025, edgeWear: 0.45, edgeColour: '#f0de8c', dirt: 0.65, dirtColour: '#4d3a16', lichen: 0.2, lichenColour: '#c9b84e', lichenAccent: '#a9b55a', lichenScale: 17, streak: 0, painterlyTexels: 2 }
+    shape: { erosion: 0.1, massScale: 5, massRelief: 0.014, massDamping: 0.2, ridgeRelief: 0.003, fractures: 0, fractureShift: 0, grainRelief: 0.0042, grainScale: 48, pits: 0.006, pitScale: 24, reliefMetres: 0.025, dark: '#7a5a1c', middle: '#bd932c', light: '#e6cc62', stain: '#8d7a58', staining: 0.5, roughness: 0.92 }
+    weather: { fineMetres: 0.005, broadMetres: 0.03, occlusionMetres: 0.025, edgeWear: 0.45, edgeColour: '#f0de8c', dirt: 0.65, dirtColour: '#4d3a16', streak: 0, painterlyTexels: 2 }
   norse-turf:
     label: Norse, meadow turf
     family: moss
     seed: 379
     tileMetres: 1.4
-    shape: { cushionCount: 6, cushionHeight: 0.022, tuftCount: 60, tuftHeight: 0.003, bare: 0.1, dryness: 0.25, dark: '#16290c', middle: '#33591a', light: '#6f8f33', dry: '#8a7436', soil: '#33261a' }
+    shape: { cushionCount: 6, cushionHeight: 0.022, tuftCount: 64, tuftHeight: 0.003, bare: 0.1, dryness: 0.25, dark: '#16290c', middle: '#33591a', light: '#6f8f33', dry: '#8a7436', soil: '#33261a' }
     weather: { dirt: 0.5, dirtColour: '#10180a', streak: 0, edgeWear: 0.1, edgeColour: '#a9b65a', occlusionMetres: 0.04 }

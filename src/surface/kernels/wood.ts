@@ -22,7 +22,7 @@ export const woodKernel = defineKernel({
     seed: 'float', tileMetres: 'float', cut: 'float', ringWidth: 'float', ringWarp: 'float', grainScale: 'float',
     knots: 'float', knotSize: 'float', weatherRelief: 'float', fibreRelief: 'float', crackDepth: 'float',
     cracks: 'float', sawMarks: 'float', sawDepth: 'float', bevel: 'float', chip: 'float', jointDepth: 'float',
-    tilt: 'float', nails: 'float'
+    tilt: 'float', nails: 'float', taper: 'float', endless: 'float', calm: 'float'
   },
   build({ at, input, parameter: p }) {
     const cell = input.cells(at).toVar();
@@ -41,7 +41,9 @@ export const woodKernel = defineKernel({
     // The log's pith runs beneath or beside the board and drifts along it.
     const pith = vec2(random.x.sub(0.5).mul(unit.y).mul(2.4), more.x.mul(0.09).add(0.012)).toVar();
     const across = local.y.sub(pith.x).add(wander.mul(unit.y).mul(0.5));
-    const depth = pith.y.add(wander.mul(0.02)).add(local.x.mul(more.y.sub(0.5)).mul(0.05));
+    // A trunk narrows upwards. An endless board swings back, so its two ends meet.
+    const climb = mix(local.x, sin(at.x.add(more.z).mul(Math.PI * 2)).mul(unit.x), p.endless);
+    const depth = pith.y.add(wander.mul(0.02)).add(climb.mul(more.y.sub(0.5)).mul(p.taper));
     const faceRadius = vec2(across, depth).length();
     const endCentre = local.sub(vec2(random.x, more.y).sub(0.5).mul(unit.xy).mul(1.3)).toVar();
     const angle = atan(endCentre.y, endCentre.x).toVar();
@@ -72,6 +74,8 @@ export const woodKernel = defineKernel({
     const yearTone = idHash(years.floor().mul(0.0137).fract(), p.seed.add(211)).x.toVar();
     // Growth darkens slowly through a season and stops at once in winter.
     const late = smoothstep(0.35, 0.92, ring).mul(smoothstep(1, 0.96, ring)).mul(yearTone.mul(0.5).add(0.6)).toVar();
+    // Here and there the figure fades and leaves the board plain.
+    late.mulAssign(mix(float(1), smoothstep(-0.35, 0.3, sway.add(wander.mul(0.6))), p.calm));
 
     const fibrePeriod = mix(vec2(10, 260), vec2(150, 150), isEnd).toVar();
     const fibre = fractalNoise(shifted.mul(fibrePeriod), fibrePeriod, p.seed.add(223), 3, 0.6, 0).x.toVar();
@@ -88,7 +92,7 @@ export const woodKernel = defineKernel({
     const saw = sawWave.mul(0.5).add(0.5).mul(fractalNoise(at.mul(6), vec2(6), p.seed.add(229), 3, 0.5, 0).x.add(0.6).clamp(0, 1));
 
     const jagged = fractalNoise(at.mul(vec2(20, 60)), vec2(20, 60), p.seed.add(233), 4, 0.55, 0).x;
-    const inside = mix(cell.z.sub(smoothstep(0, 0.6, jagged).mul(p.chip)), 1, isSeamless).toVar();
+    const inside = mix(mix(cell.z, unit.y.mul(abs(cell.y).oneMinus()), p.endless).sub(smoothstep(0, 0.6, jagged).mul(p.chip)), 1, isSeamless).toVar();
     const shoulder = dome(max(inside, 0), p.bevel).toVar();
     const gapMask = smoothstep(0.0012, 0, inside).toVar();
 
@@ -101,7 +105,7 @@ export const woodKernel = defineKernel({
       .sub(saw.mul(p.sawDepth))
       .add(knotMask.mul(p.weatherRelief).mul(1.2))
       .sub(knotRim.mul(p.weatherRelief))
-      .add(cell.x.mul(random.y.sub(0.5)).add(cell.y.mul(random.z.sub(0.5))).mul(p.tilt).mul(2).mul(isSeamless.oneMinus()))
+      .add(cell.x.mul(random.y.sub(0.5)).mul(p.endless.oneMinus()).add(cell.y.mul(random.z.sub(0.5))).mul(p.tilt).mul(2).mul(isSeamless.oneMinus()))
       .sub(nail.mul(0.0008));
     const height = mix(surface.sub(p.bevel.mul(0.6)), surface, shoulder)
       .sub(gapMask.mul(p.jointDepth));

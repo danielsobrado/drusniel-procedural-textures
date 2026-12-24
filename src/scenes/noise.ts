@@ -47,8 +47,8 @@ function slope(cell: number, x: number, y: number, z: number): number {
 const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const blend = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** Gradient noise in about [-1, 1]. */
-export function noise(x: number, y: number, z: number, seed: number): number {
+/** Gradient noise in about [-1, 1]; with a `period` in cells it repeats along every axis. */
+export function noise(x: number, y: number, z: number, seed: number, period = 0): number {
   const i = Math.floor(x);
   const j = Math.floor(y);
   const k = Math.floor(z);
@@ -60,11 +60,12 @@ export function noise(x: number, y: number, z: number, seed: number): number {
   const w = fade(fz);
   // Written out rather than looped: scenes call this tens of millions of times.
   const x0 = Math.imul(i, PRIME_X);
-  const x1 = Math.imul(i + 1, PRIME_X);
+  const next = (cell: number): number => period > 0 && cell + 1 === period ? 0 : cell + 1;
+  const x1 = Math.imul(next(i), PRIME_X);
   const y0 = Math.imul(j, PRIME_Y);
-  const y1 = Math.imul(j + 1, PRIME_Y);
+  const y1 = Math.imul(next(j), PRIME_Y);
   const z0 = Math.imul(k, PRIME_Z) ^ Math.imul(seed + 1, PRIME_SEED);
-  const z1 = Math.imul(k + 1, PRIME_Z) ^ Math.imul(seed + 1, PRIME_SEED);
+  const z1 = Math.imul(next(k), PRIME_Z) ^ Math.imul(seed + 1, PRIME_SEED);
   const near = blend(
     blend(slope(scramble(x0 ^ y0 ^ z0), fx, fy, fz), slope(scramble(x1 ^ y0 ^ z0), fx - 1, fy, fz), u),
     blend(slope(scramble(x0 ^ y1 ^ z0), fx, fy - 1, fz), slope(scramble(x1 ^ y1 ^ z0), fx - 1, fy - 1, fz), u), v
@@ -103,6 +104,63 @@ export function ridged(x: number, y: number, z: number, seed: number, octaves = 
     frequency *= 2.07;
   }
   return total / weight;
+}
+
+/**
+ * Distance to the nearest of one scattered point for each cell, where each point reaches a
+ * different way: large points subtract up to 0.4. Repeats after `period` cells.
+ */
+export function cellField(x: number, y: number, z: number, seed: number, period: number): number {
+  const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
+  let nearest = 9;
+  for (let dk = -1; dk <= 1; dk += 1) {
+    for (let dj = -1; dj <= 1; dj += 1) {
+      for (let di = -1; di <= 1; di += 1) {
+        const h = hash((i + di + period) % period, (j + dj + period) % period, (k + dk + period) % period, seed);
+        const ox = i + di + (h & 255) / 255 - x;
+        const oy = j + dj + (h >>> 8 & 255) / 255 - y;
+        const oz = k + dk + (h >>> 16 & 255) / 255 - z;
+        nearest = Math.min(nearest, Math.sqrt(ox * ox + oy * oy + oz * oz) - (h >>> 24) / 255 * 0.4);
+      }
+    }
+  }
+  return nearest;
+}
+
+/** Flat scars left by a hammer: every cell has its own tilt and depth. In about [-1, 1]. */
+export function facets(x: number, y: number, z: number, seed: number, softness = 0.14): number {
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const k = Math.floor(z);
+  let nearest = 9;
+  let second = 9;
+  let nearestHeight = 0;
+  let secondHeight = 0;
+  for (let dk = -1; dk <= 1; dk += 1) {
+    for (let dj = -1; dj <= 1; dj += 1) {
+      for (let di = -1; di <= 1; di += 1) {
+        const h = hash(i + di, j + dj, k + dk, seed);
+        const ox = i + di + (h & 255) / 255 - x;
+        const oy = j + dj + (h >>> 8 & 255) / 255 - y;
+        const oz = k + dk + (h >>> 16 & 255) / 255 - z;
+        const distance = Math.sqrt(ox * ox + oy * oy + oz * oz);
+        if (distance >= second) continue;
+        const g = scramble(h);
+        const height = ((g & 255) / 128 - 1) * 0.5 + (ox * ((g >>> 8 & 255) / 128 - 1) + oy * ((g >>> 16 & 255) / 128 - 1) + oz * ((g >>> 24) / 128 - 1)) * 0.6;
+        if (distance < nearest) {
+          second = nearest;
+          secondHeight = nearestHeight;
+          nearest = distance;
+          nearestHeight = height;
+        } else {
+          second = distance;
+          secondHeight = height;
+        }
+      }
+    }
+  }
+  const share = 0.5 + 0.5 * smoothstep(0, softness, second - nearest);
+  return blend(secondHeight, nearestHeight, share);
 }
 
 export function smoothstep(low: number, high: number, value: number): number {

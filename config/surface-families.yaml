@@ -155,6 +155,12 @@ families:
     jointDepth: 0.006
     tilt: 0.0008
     nails: 1
+    # How fast the trunk narrows along a board: more gives taller cathedral arches.
+    taper: 0.05
+    # 1 for boards that run on through the tile's edge and have no ends.
+    endless: 0
+    # How far the figure fades out in places.
+    calm: 0
     early: '#b98d5c'
     middle: '#94683c'
     late: '#6a4425'

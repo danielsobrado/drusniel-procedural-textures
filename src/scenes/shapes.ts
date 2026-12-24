@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
-import { Random, fractal, noise, smoothstep } from './noise';
+import { Random, facets, fractal, noise, smoothstep } from './noise';
 
 export type Point = readonly [number, number, number];
 
@@ -7,7 +7,8 @@ export type Point = readonly [number, number, number];
  * Collects many modelled pieces into one mesh, in world space.
  *
  * Attributes: `uv` in metres, `along` the world direction of u, `across` that of v, and
- * `piece` = [random, random, distance from the piece's nearest edge in metres, free].
+ * `piece` = [random, random, distance from the piece's nearest edge in metres, how proud the
+ * surface stands there, about -1 to 1], and `local` = [x, y, half width, half height] of the face.
  */
 export class Sculpture {
   private readonly positions: number[] = [];
@@ -16,19 +17,21 @@ export class Sculpture {
   private readonly along: number[] = [];
   private readonly across: number[] = [];
   private readonly pieces: number[] = [];
+  private readonly locals: number[] = [];
   private readonly indices: number[] = [];
 
   public get vertexCount(): number {
     return this.positions.length / 3;
   }
 
-  public vertex(at: Vector3, uv: readonly [number, number], along: Vector3, across: Vector3, piece: readonly [number, number, number, number]): number {
+  public vertex(at: Vector3, uv: readonly [number, number], along: Vector3, across: Vector3, piece: readonly [number, number, number, number], local: readonly [number, number, number, number] = [0, 0, 1, 1]): number {
     this.positions.push(at.x, at.y, at.z);
     this.normals.push(0, 0, 0);
     this.uvs.push(...uv);
     this.along.push(along.x, along.y, along.z);
     this.across.push(across.x, across.y, across.z);
     this.pieces.push(...piece);
+    this.locals.push(...local);
     return this.positions.length / 3 - 1;
   }
 
@@ -97,6 +100,7 @@ export class Sculpture {
     add('along', this.along, 3);
     add('across', this.across, 3);
     add('piece', this.pieces, 4);
+    add('local', this.locals, 4);
     geometry.setIndex(new BufferAttribute(new Uint32Array(this.indices), 1));
     return geometry;
   }
@@ -118,6 +122,19 @@ export interface BlockStyle {
   bevelSteps?: number;
   /** Where on the baked tile this piece is cut from, in metres; random when left out. */
   uvOffset?: readonly [number, number];
+  /** Depth and size of flat scars left by dressing. */
+  scars?: number;
+  scarMetres?: number;
+}
+
+type Corner = readonly [number, number];
+
+/** What makes one block unlike its neighbours. */
+export interface BlockCut {
+  /** How far the lower left, lower right, upper right and upper left corners are moved, in metres. */
+  corners?: readonly [Corner, Corner, Corner, Corner];
+  /** A crack right across the face, between two points given as shares of its half size. */
+  crack?: { from: Corner; to: Corner; width: number; depth: number };
 }
 
 function divisions(half: number, bevel: number, spacing: number, steps: number): number[] {
@@ -135,8 +152,19 @@ const SIDES = [
   [0, 1, 2, 1], [0, 1, 2, -1], [2, 1, 0, 1], [2, 1, 0, -1], [0, 2, 1, 1], [0, 2, 1, -1]
 ] as const;
 
+/** How deep in a wandering crack a point lies, 0 to 1. */
+function split(at: Point, half: Point, { from, to, width }: NonNullable<BlockCut['crack']>, seed: number): number {
+  const [ax, ay] = [from[0] * half[0], from[1] * half[1]];
+  const [dx, dy] = [to[0] * half[0] - ax, to[1] * half[1] - ay];
+  const length = Math.hypot(dx, dy);
+  const [x, y] = [at[0] - ax, at[1] - ay];
+  const along = (x * dx + y * dy) / length;
+  const aside = (y * dx - x * dy) / length + fractal(along * 5, seed, 0, seed + 9, 4, 0.6) * 0.09;
+  return smoothstep(1, 0.25, Math.abs(aside) / (width * (0.6 + 0.8 * Math.abs(noise(along * 6, 3, seed, 4)))));
+}
+
 /** A block with rounded, broken edges and uneven faces. Its size runs along the matrix axes. */
-export function addBlock(into: Sculpture, matrix: Matrix4, size: Point, style: BlockStyle, seed: number, free = 0): void {
+export function addBlock(into: Sculpture, matrix: Matrix4, size: Point, style: BlockStyle, seed: number, cut: BlockCut = {}): void {
   const random = new Random(seed);
   const half = size.map((value) => value / 2) as [number, number, number];
   const bevel = Math.min(style.bevel, Math.min(...half) * 0.95);
@@ -179,10 +207,22 @@ export function addBlock(into: Sculpture, matrix: Matrix4, size: Point, style: B
         const chip = style.chips === 0 ? 0 : nearEdge * style.chips * smoothstep(-0.05, 0.5, fractal(
           (at[0] + place[1]) / style.chipMetres, (at[1] + place[2]) / style.chipMetres, (at[2] + place[0]) / style.chipMetres, seed + 5, 3, 0.55
         ));
-        for (const axis of [0, 1, 2] as const) at[axis] += outward[axis]! * (lump - chip);
+        const scar = style.scars === undefined ? 0 : style.scars * facets(
+          (at[0] + place[2]) / style.scarMetres!, (at[1] + place[0]) / style.scarMetres!, (at[2] + place[1]) / style.scarMetres! * 0.5, seed, 0.07
+        );
+        const cleft = cut.crack === undefined || out !== 2 ? 0 : split(at, half, cut.crack, seed);
+        const proud = (lump + scar) / Math.max(style.lumps + (style.scars ?? 0), 1e-6) - cleft * 2.5;
+        for (const axis of [0, 1, 2] as const) at[axis] += outward[axis]! * (lump + scar - chip - cleft * (cut.crack?.depth ?? 0));
+        if (cut.corners !== undefined) {
+          const [s, t] = [at[0] / size[0] + 0.5, at[1] / size[1] + 0.5];
+          const [a, b, c, d] = cut.corners;
+          for (const axis of [0, 1] as const) {
+            at[axis] += (a[axis] * (1 - s) + b[axis] * s) * (1 - t) + (d[axis] * (1 - s) + c[axis] * s) * t;
+          }
+        }
         point.set(...at).applyMatrix4(matrix);
         const shift = style.uvOffset === undefined ? side * 0.37 : 0;
-        into.vertex(point, [(isUpright ? y : x) + offset[0], (isUpright ? x : y) + offset[1] + shift], directions[isUpright ? v : u]!, directions[isUpright ? u : v]!, [tones[0], tones[1], edge, free]);
+        into.vertex(point, [(isUpright ? y : x) + offset[0], (isUpright ? x : y) + offset[1] + shift], directions[isUpright ? v : u]!, directions[isUpright ? u : v]!, [tones[0], tones[1], edge, proud], [x, y, half[u], half[v]]);
         weld.push(raw.reduce((key, value, axis) => key * 131072 + Math.round((value + half[axis]!) * 8000), 0));
       }
     }
@@ -304,8 +344,8 @@ export function addBoulder(
   into.smooth(firstVertex, firstIndex, weld);
 }
 
-/** An ordinary stone: a faceted, slightly flattened lump `radius` across, sitting at `at`. */
-export function addStone(into: Sculpture, at: Point, radius: number, detail: number, seed: number, flatness = 0.65): void {
+/** Planes, turn and squash of an ordinary stone, always the same for one seed. */
+function stoneForm(at: Point, radius: number, seed: number, flatness: number): { matrix: Matrix4; reach: (direction: Point) => number } {
   const random = new Random(seed);
   const planes = Array.from({ length: 9 }, () => {
     const direction = new Vector3(random.around(1), random.around(1), random.around(1)).normalize();
@@ -314,14 +354,40 @@ export function addStone(into: Sculpture, at: Point, radius: number, detail: num
   const matrix = new Matrix4().makeRotationY(random.between(0, Math.PI * 2))
     .premultiply(new Matrix4().makeScale(1, flatness, random.between(0.7, 1)))
     .premultiply(new Matrix4().makeTranslation(...at));
-  addBoulder(into, matrix, detail, ([x, y, z]) => {
-    let reach = 1;
-    for (const [plane, distance] of planes) {
-      const facing = plane.x * x + plane.y * y + plane.z * z;
-      if (facing > 0) reach = Math.min(reach, distance / facing);
+  return {
+    matrix,
+    reach: ([x, y, z]) => {
+      let reach = 1;
+      for (const [plane, distance] of planes) {
+        const facing = plane.x * x + plane.y * y + plane.z * z;
+        if (facing > 0) reach = Math.min(reach, distance / facing);
+      }
+      return radius * (reach + fractal(x * 2.6, y * 2.6, z * 2.6, seed, 4, 0.5) * 0.12);
     }
-    return radius * (reach + fractal(x * 2.6, y * 2.6, z * 2.6, seed, 4, 0.5) * 0.12);
-  }, seed);
+  };
+}
+
+/** An ordinary stone: a faceted, slightly flattened lump `radius` across, sitting at `at`. */
+export function addStone(into: Sculpture, at: Point, radius: number, detail: number, seed: number, flatness = 0.65): void {
+  const { matrix, reach } = stoneForm(at, radius, seed, flatness);
+  addBoulder(into, matrix, detail, reach, seed);
+}
+
+/** Snow settled on the stone of the same name: `depth` metres thick on top, with a rounded lip where it stops. */
+export function addSnowCap(into: Sculpture, at: Point, radius: number, detail: number, seed: number, flatness: number, depth: number, level = 0.35): void {
+  const { matrix, reach } = stoneForm(at, radius, seed, flatness);
+  addBoulder(into, matrix, detail, (direction) => {
+    const [x, y, z] = direction;
+    // Averaging the stone's shape over a little way round smooths its arrises, as settled snow does.
+    let level0 = reach(direction);
+    for (const [dx, dz] of [[0.16, 0], [-0.16, 0], [0, 0.16], [0, -0.16]] as const) {
+      const length = Math.hypot(x + dx, y, z + dz);
+      level0 += reach([(x + dx) / length, y / length, (z + dz) / length]);
+    }
+    const lies = smoothstep(level - 0.14, level + 0.22, y + fractal(x * 1.8, 5, z * 1.8, seed + 71, 3) * 0.3);
+    const edge = Math.sqrt(Math.min(lies * 2.2, 1));
+    return level0 / 5 - radius * 0.07 * (1 - edge) + depth / flatness * edge * (0.55 + 0.45 * lies) - (lies <= 0 ? radius * 0.08 : 0);
+  }, seed + 5);
 }
 
 /** Ground as a grid of `columns` by `rows` over the given spans, near rows closer together. */
@@ -329,15 +395,19 @@ export function terrain(
   spans: { x: readonly [number, number]; z: readonly [number, number] },
   columns: number, rows: number,
   height: (x: number, z: number) => number,
-  crowd = 1
+  crowd = 1,
+  masks?: (x: number, z: number) => readonly [number, number, number, number]
 ): BufferGeometry {
   const count = (columns + 1) * (rows + 1);
   const positions = new Float32Array(count * 3);
+  const paints = masks === undefined ? null : new Float32Array(count * 4);
   for (let row = 0; row <= rows; row += 1) {
     const z = spans.z[0] + (spans.z[1] - spans.z[0]) * (1 - (1 - row / rows) ** crowd);
     for (let column = 0; column <= columns; column += 1) {
       const x = spans.x[0] + (spans.x[1] - spans.x[0]) * column / columns;
-      positions.set([x, height(x, z), z], (row * (columns + 1) + column) * 3);
+      const index = row * (columns + 1) + column;
+      positions.set([x, height(x, z), z], index * 3);
+      if (masks !== undefined) paints!.set(masks(x, z), index * 4);
     }
   }
   const indices = new Uint32Array(columns * rows * 6);
@@ -352,6 +422,7 @@ export function terrain(
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  if (paints !== null) geometry.setAttribute('paint', new BufferAttribute(paints, 4));
   geometry.setIndex(new BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   return geometry;

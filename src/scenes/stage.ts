@@ -4,7 +4,7 @@ import {
   type BufferGeometry, type ColorRepresentation, type ToneMapping, ACESFilmicToneMapping, WebGPURenderer
 } from 'three/webgpu';
 import {
-  dot, exp, float, fog, max, mix, pass, positionWorldDirection, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4
+  dot, exp, float, fog, max, mix, normalize, pass, positionWorldDirection, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -56,6 +56,7 @@ export class SceneStage {
   public readonly camera = new PerspectiveCamera(60, 16 / 9, 0.05, 400);
   private readonly baker: SurfaceBaker;
   private pipeline: RenderPipeline | null = null;
+  private air: ((direction: Vec3) => Vec3) | null = null;
 
   public constructor(public readonly renderer: WebGPURenderer) {
     this.baker = new SurfaceBaker(renderer);
@@ -128,23 +129,34 @@ export class SceneStage {
   public sky(
     above: ColorRepresentation, horizon: ColorRepresentation, below: ColorRepresentation, intensity: number,
     glow?: { colour: ColorRepresentation; direction: Triple; strength: number; tightness: number },
-    clouds?: { colour: ColorRepresentation; amount: number }
+    clouds?: { colour: ColorRepresentation; shade: ColorRepresentation; amount: number; seed?: number }
   ): void {
-    const height = positionWorldDirection.y as unknown as Float;
-    const up = smoothstep(float(0), float(0.7), height);
-    const down = smoothstep(float(0), float(-0.35), height);
-    let colour = mix(mix(linear(horizon), linear(above), up), linear(below), down) as unknown as Vec3;
-    if (glow !== undefined) {
-      const towards = new Vector3(...glow.direction).normalize();
-      const facing = max(dot(positionWorldDirection as unknown as Vec3, vec3(towards.x, towards.y, towards.z)), 0);
-      colour = colour.add(linear(glow.colour).mul(facing.pow(glow.tightness)).mul(glow.strength));
-    }
+    const towards = new Vector3(...(glow?.direction ?? [0, 1, 0])).normalize();
+    const air = (direction: Vec3): Vec3 => {
+      const up = smoothstep(float(0), float(0.62), direction.y.max(0).pow(0.8));
+      const down = smoothstep(float(0), float(-0.35), direction.y);
+      const plain = mix(mix(linear(horizon), linear(above), up), linear(below), down) as unknown as Vec3;
+      if (glow === undefined) return plain;
+      const facing = max(dot(direction, vec3(towards.x, towards.y, towards.z)), 0);
+      return plain.add(linear(glow.colour).mul(facing.pow(glow.tightness)).mul(glow.strength)) as unknown as Vec3;
+    };
+    this.air = air;
+    const looking = positionWorldDirection as unknown as Vec3;
+    const height = looking.y;
+    let colour = air(looking);
     if (clouds !== undefined) {
       // Clouds lie on a flat sheet overhead, so they crowd together towards the horizon.
-      const sheet = (positionWorldDirection as unknown as Vec3).div(max(height, 0.04).add(0.12));
-      const billow = cloud(0.8, 40, vec3(sheet.x, 0, sheet.z.mul(1.7))).add(drift(5.5, 60, sheet).mul(0.12));
-      const share = smoothstep(float(0.02), float(0.55), billow).mul(smoothstep(float(0.01), float(0.16), height)).mul(clouds.amount);
-      colour = mix(colour, linear(clouds.colour), share) as unknown as Vec3;
+      const sheet = looking.div(max(height, 0.03).add(0.3));
+      const flat = vec3(sheet.x.add(clouds.seed ?? 0), 0, sheet.z.mul(1.3)) as unknown as Vec3;
+      const curl = vec3(drift(1.6, 81, flat), 0, drift(1.6, 87, flat)).mul(0.22) as unknown as Vec3;
+      const thick = (at: Vec3): Float => cloud(1.25, 40, at).add(cloud(5.3, 60, at).mul(0.34)).add(drift(19, 66, at).mul(0.05));
+      const at = flat.add(curl).toVar() as unknown as Vec3;
+      const density = thick(at).toVar();
+      // Less cloud between here and the sun means a brighter face.
+      const lit = smoothstep(float(-0.12), float(0.3), density.sub(thick(at.add(vec3(towards.x, 0, towards.z).mul(0.12)) as unknown as Vec3)).add(0.06));
+      const share = smoothstep(float(-0.02), float(0.42), density).mul(smoothstep(float(0.0), float(0.13), height)).mul(clouds.amount);
+      const face = mix(linear(clouds.shade), linear(clouds.colour), lit.mul(0.75).add(smoothstep(float(0.55), float(0.05), density).mul(0.25)));
+      colour = mix(colour, face, share) as unknown as Vec3;
     }
     const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
     material.colorNode = colour;
@@ -162,12 +174,17 @@ export class SceneStage {
     this.scene.add(new HemisphereLight(above, below, intensity));
   }
 
-  /** Haze that thickens with distance and thins with height. */
-  public haze(colour: ColorRepresentation, perMetre: number, thinning = 0, start = 0): void {
+  /** Haze that thickens with distance and thins with height. `airy` is how far it takes the sky's own colour. */
+  public haze(colour: ColorRepresentation, perMetre: number, thinning = 0, start = 0, airy = 0): void {
     const { position } = this.camera;
     const away = max(worldPosition.sub(vec3(position.x, position.y, position.z)).length().sub(start), 0);
     const thickness = exp(max(worldPosition.y, 0).mul(-thinning)).mul(perMetre);
-    this.scene.fogNode = fog(linear(colour) as never, exp(away.mul(thickness).negate()).oneMinus() as never);
+    let veil = linear(colour);
+    if (this.air !== null && airy > 0) {
+      const direction = normalize(worldPosition.sub(vec3(position.x, position.y, position.z)));
+      veil = mix(veil, this.air(vec3(direction.x, direction.y.max(0.01), direction.z) as unknown as Vec3), airy) as unknown as Vec3;
+    }
+    this.scene.fogNode = fog(veil as never, exp(away.mul(thickness).negate()).oneMinus() as never);
   }
 
   public compose(overrides: Partial<Grade> = {}): void {
@@ -194,7 +211,10 @@ export class SceneStage {
     const shown = renderOutput(vec4(light.add(glare).mul(grade.exposure), 1), ACESFilmicToneMapping as ToneMapping, 'srgb').rgb as unknown as Vec3;
     const brightness = (colour: Vec3): Float => dot(colour, vec3(0.2126, 0.7152, 0.0722));
     const rich = mix(vec3(brightness(shown)), shown, grade.saturation);
-    const crisp = rich.sub(0.42).mul(grade.contrast).add(0.42).clamp(0, 1) as unknown as Vec3;
+    // Contrast about a pivot, but bending towards black rather than running into it.
+    const pivot = 0.42;
+    const deep = rich.max(0).div(pivot).min(1).pow(grade.contrast).mul(pivot);
+    const crisp = deep.add(rich.sub(pivot).max(0).mul(grade.contrast)).clamp(0, 1) as unknown as Vec3;
     const tone = smoothstep(float(0.05), float(0.7), brightness(crisp));
     const corner = screenUV.sub(0.5).length();
     const lifted = crisp.add(vec3(...grade.lift).mul(crisp.oneMinus())) as unknown as Vec3;

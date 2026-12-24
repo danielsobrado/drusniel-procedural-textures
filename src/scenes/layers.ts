@@ -1,9 +1,10 @@
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  abs, attribute, cameraViewMatrix, float, max, mix, mx_noise_float, normalWorldGeometry, normalize, positionWorld, pow, smoothstep, texture,
+  abs, attribute, cameraViewMatrix, cross, dFdx, dFdy, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, sign, smoothstep, texture,
   uv, varying, vec2, vec3
 } from 'three/tsl';
 import type { BakedSurface } from '../surface';
+import { noiseField } from './field';
 import type { Float, Vec2, Vec3, Vec4 } from '../surface/nodes/types';
 
 /** What one covering contributes at a point. `bend` tips the geometric normal, in world space. */
@@ -20,7 +21,7 @@ export const worldPosition = positionWorld as unknown as Vec3;
 
 /** Smooth variation over metres, in about [-1, 1]. */
 export function drift(perMetre: number, offset = 0, at: Vec3 = worldPosition): Float {
-  return mx_noise_float(at.mul(perMetre).add(offset)) as unknown as Float;
+  return noiseField(at.mul(perMetre).add(vec3(offset, offset * 0.37, offset * 0.71)) as unknown as Vec3);
 }
 
 export function cloud(perMetre: number, offset = 0, at: Vec3 = worldPosition): Float {
@@ -88,6 +89,35 @@ export function wrapped(surface: BakedSurface, strength = 1, scale = 1, at: Vec3
 
 /** [random, random, metres from the piece's edge, free] of a sculpted piece. */
 export const piece = varying(attribute('piece', 'vec4')) as unknown as Vec4;
+
+/** Where on its own face a point of a sculpted block lies: [x, y, half width, half height] in metres. */
+export const local = varying(attribute('local', 'vec4')) as unknown as Vec4;
+
+/** Masks painted on terrain, one value for each vertex. */
+export const paint = varying(attribute('paint', 'vec4')) as unknown as Vec4;
+
+/** Adds relief given only as a height in metres, taking its slope from neighbouring pixels. */
+export function raise(layer: Layer, metres: Float, strength = 1): Layer {
+  const height = metres.toVar();
+  const [stepX, stepY] = [dFdx(worldPosition) as unknown as Vec3, dFdy(worldPosition) as unknown as Vec3];
+  const [sideX, sideY] = [cross(stepY, worldNormal) as unknown as Vec3, cross(worldNormal, stepX) as unknown as Vec3];
+  const area = dot(stepX, sideX).toVar() as unknown as Float;
+  const slope = sideX.mul(dFdx(height) as unknown as Float).add(sideY.mul(dFdy(height) as unknown as Float))
+    .mul(sign(area)).div(max(abs(area), 1e-9)) as unknown as Vec3;
+  // Seen edge on, neighbouring pixels are too far apart for their difference to be a slope.
+  const seen = smoothstep(float(0.06), float(0.3), abs(area).div(max(stepX.length().mul(sideX.length()), 1e-9)));
+  return { ...layer, bend: layer.bend.sub(slope.mul(strength).mul(seen).clamp(-1, 1)) as unknown as Vec3 };
+}
+
+/** The same layer with its colour multiplied. */
+export function tinted(layer: Layer, by: Float | Vec3 | number): Layer {
+  return { ...layer, colour: layer.colour.mul(by as Vec3) as unknown as Vec3 };
+}
+
+/** Keeps the relief of a layer to a share of itself, so that some places are calm. */
+export function calmed(layer: Layer, share: Float): Layer {
+  return { ...layer, bend: layer.bend.mul(share) as unknown as Vec3, occlusion: mix(float(1), layer.occlusion, share.clamp(0, 1)) as unknown as Float };
+}
 
 /** A surface worn by a sculpted piece, on the coordinates it was cut with. */
 export function carved(surface: BakedSurface, strength = 1, scale = 1): Layer {
