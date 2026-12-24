@@ -74,9 +74,9 @@ dressed.uniforms.moss!.amount!.value = 0.8; // never recompiles
   its origin does not make coverings swim. They default to the mesh's local position and normal
   and +Y. Pass `position` for scaled or instanced meshes, and `height` where the object's own Y
   is not its height above the ground.
-- Any surface works: `dressSurface({ color }, …)` is enough. Relief, occlusion, roughness and a
+- Any surface works: `dressSurface({ color }, â€¦)` is enough. Relief, occlusion, roughness and a
   `normal` or `slope` let coverings settle into it.
-- The result also holds plain nodes (`color`, `roughness`, `normal`, …) and each layer's
+- The result also holds plain nodes (`color`, `roughness`, `normal`, â€¦) and each layer's
   `coverage`. `layerSet(id)` returns a named set to use or change.
 
 Add a layer as a builder in `src/layers/catalogue` with its defaults in the YAML. Read noise
@@ -106,8 +106,10 @@ A surface can be drained of hue for a host that tints it: `weather: { fade: 1, e
 
 - `npm run dev`, then open `/surface-lab.html` to browse presets, seeds and light angles.
 - `npm run surfaces:capture -- --only roof-slate` saves lit renders.
-- `/surface-scenes.html?scene=cobble` shows the `norse-*` presets dressed on full scenes: `cobble`,
-  `dungeon`, `hall`, `deck`, `soil`, `snow`, `boulder`. `node scripts/capture-scenes.mjs` saves them.
+- `/surface-scenes.html?scene=cobble` shows the `norse-*` presets and the surface layers on full scenes:
+  `cobble` (village lane), `dungeon` (crypt), `hall`, `deck` (jetty), `soil` (garden), `snow` (cabin)
+  and `boulder` (meadow). `node scripts/capture-scenes.mjs` saves them. Each is composed for its
+  opening view; some edges show if you orbit far from it.
 - `npm run layers:capture -- --layers moss --amounts 0.5,1` saves layers over six materials on
   walls, a slope and floors. `--sets all` does the named sets.
 - `npm run test:layers` checks in a browser that layers at 0 change nothing, that amounts never
