@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>PTL surface scenes</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #14161a; color: #e6e2da; font: 14px/1.4 system-ui, sans-serif; }
+      canvas { display: block; }
+      nav { position: fixed; inset: 12px auto auto 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px; background: #14161acc; border-radius: 8px; }
+      nav[hidden] { display: none; }
+      a { color: inherit; }
+      a[aria-current] { color: #f0c27a; }
+    </style>
+  </head>
+  <body>
+    <nav id="scenes" aria-label="Scenes"></nav>
+    <script type="module" src="/src/surface-scenes.ts"></script>
+  </body>
+</html>

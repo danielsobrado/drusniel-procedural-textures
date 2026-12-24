@@ -177,6 +177,8 @@ families:
     layerRelief: 0
     layerBend: 0.5
     laminae: 0
+    # 1 for jointed rock, 0 for one unbroken mass.
+    fractures: 1
     fractureScale: 4
     fractureDepth: 0.02
     fractureWidth: 0.03

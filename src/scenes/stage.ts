@@ -1,0 +1,254 @@
+import {
+  Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace, PCFShadowMap, PMREMGenerator,
+  PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3,
+  type BufferGeometry, type ColorRepresentation, type ToneMapping, ACESFilmicToneMapping, WebGPURenderer
+} from 'three/webgpu';
+import {
+  dot, exp, float, fog, max, mix, pass, positionWorldDirection, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4
+} from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { SurfaceBaker, surfacePreset, type BakedSurface, type SurfacePresetId } from '../surface';
+import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
+import { cloud, drift, wear, worldPosition, type Layer } from './layers';
+
+export type Triple = readonly [number, number, number];
+
+export interface View {
+  position: Triple;
+  /** Degrees turned left of -z, and degrees tilted up. */
+  yaw: number;
+  pitch: number;
+  fov: number;
+}
+
+export interface Grade {
+  exposure: number;
+  /** Multiplies the finished picture's shadows and highlights. */
+  shadows: Triple;
+  highlights: Triple;
+  /** Added to the darkest tones, so black never goes quite black. */
+  lift: Triple;
+  contrast: number;
+  saturation: number;
+  bloom: number;
+  bloomThreshold: number;
+  occlusion: number;
+  occlusionMetres: number;
+  vignette: number;
+}
+
+const DEFAULT_GRADE: Grade = {
+  exposure: 1, shadows: [1, 1, 1], highlights: [1, 1, 1], lift: [0, 0, 0], contrast: 1.08, saturation: 1.05,
+  bloom: 0.12, bloomThreshold: 0.9, occlusion: 0.85, occlusionMetres: 0.3, vignette: 0.25
+};
+
+const SHADOW_MAP = 4096;
+
+function linear(colour: ColorRepresentation): Vec3 {
+  const { r, g, b } = new Color(colour);
+  return vec3(r, g, b) as unknown as Vec3;
+}
+
+/** One lit scene and the shared picture-making behind it: shadows, sky light, fog and grading. */
+export class SceneStage {
+  public readonly scene = new Scene();
+  public readonly camera = new PerspectiveCamera(60, 16 / 9, 0.05, 400);
+  private readonly baker: SurfaceBaker;
+  private pipeline: RenderPipeline | null = null;
+
+  public constructor(public readonly renderer: WebGPURenderer) {
+    this.baker = new SurfaceBaker(renderer);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+  }
+
+  public bake(id: SurfacePresetId, size = 1024): Promise<BakedSurface> {
+    return this.baker.bake(surfacePreset(id), { size, anisotropy: 16 });
+  }
+
+  public view({ position, yaw, pitch, fov }: View): void {
+    this.camera.fov = fov;
+    this.camera.position.set(...position);
+    this.camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0, 'YXZ');
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
+  /** Where the line of sight through a pixel of the 1920 by 1080 picture meets the ground. */
+  public strike(pixelX: number, pixelY: number, height: (x: number, z: number) => number): Vector3 {
+    const direction = new Vector3(pixelX / 960 - 1, 1 - pixelY / 540, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    const point = this.camera.position.clone();
+    for (let step = 0; step < 4000; step += 1) {
+      point.addScaledVector(direction, 0.02);
+      if (point.y <= height(point.x, point.z)) return point.setY(height(point.x, point.z));
+    }
+    throw new Error(`No ground lies at pixel ${pixelX}, ${pixelY}.`);
+  }
+
+  public add(geometry: BufferGeometry, dress: Layer | ((material: MeshStandardNodeMaterial) => void), casts = true): Mesh {
+    const material = new MeshStandardNodeMaterial();
+    if (typeof dress === 'function') dress(material);
+    else wear(material, dress);
+    const mesh = new Mesh(geometry, material);
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  /** Sunlight arriving from `direction`, with shadows over `reach` metres around `centre`. */
+  public sun(colour: ColorRepresentation, intensity: number, direction: Triple, centre: Triple, reach: number, softness = 2): void {
+    const light = new DirectionalLight(colour, intensity);
+    light.target.position.set(...centre);
+    light.position.set(...centre).add(new Vector3(...direction).normalize().multiplyScalar(40));
+    light.castShadow = true;
+    light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    light.shadow.radius = softness;
+    light.shadow.bias = -0.0003;
+    light.shadow.normalBias = 0.012;
+    Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 90 });
+    this.scene.add(light, light.target);
+  }
+
+  public lamp(colour: ColorRepresentation, intensity: number, at: Triple, casts = true, decay = 2): void {
+    const light = new PointLight(colour, intensity, 0, decay);
+    light.position.set(...at);
+    light.castShadow = casts;
+    light.shadow.mapSize.set(2048, 2048);
+    light.shadow.radius = 3;
+    light.shadow.bias = -0.002;
+    light.shadow.normalBias = 0.01;
+    light.shadow.camera.near = 0.05;
+    this.scene.add(light);
+  }
+
+  /** Light from all round, fading from `below` through `horizon` to `above`, with an optional glow. */
+  public sky(
+    above: ColorRepresentation, horizon: ColorRepresentation, below: ColorRepresentation, intensity: number,
+    glow?: { colour: ColorRepresentation; direction: Triple; strength: number; tightness: number },
+    clouds?: { colour: ColorRepresentation; amount: number }
+  ): void {
+    const height = positionWorldDirection.y as unknown as Float;
+    const up = smoothstep(float(0), float(0.7), height);
+    const down = smoothstep(float(0), float(-0.35), height);
+    let colour = mix(mix(linear(horizon), linear(above), up), linear(below), down) as unknown as Vec3;
+    if (glow !== undefined) {
+      const towards = new Vector3(...glow.direction).normalize();
+      const facing = max(dot(positionWorldDirection as unknown as Vec3, vec3(towards.x, towards.y, towards.z)), 0);
+      colour = colour.add(linear(glow.colour).mul(facing.pow(glow.tightness)).mul(glow.strength));
+    }
+    if (clouds !== undefined) {
+      // Clouds lie on a flat sheet overhead, so they crowd together towards the horizon.
+      const sheet = (positionWorldDirection as unknown as Vec3).div(max(height, 0.04).add(0.12));
+      const billow = cloud(0.8, 40, vec3(sheet.x, 0, sheet.z.mul(1.7))).add(drift(5.5, 60, sheet).mul(0.12));
+      const share = smoothstep(float(0.02), float(0.55), billow).mul(smoothstep(float(0.01), float(0.16), height)).mul(clouds.amount);
+      colour = mix(colour, linear(clouds.colour), share) as unknown as Vec3;
+    }
+    const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
+    material.colorNode = colour;
+    const room = new Scene();
+    room.add(new Mesh(new SphereGeometry(50, 48, 32), material));
+    const generator = new PMREMGenerator(this.renderer);
+    this.scene.environment = generator.fromScene(room).texture;
+    this.scene.environmentIntensity = intensity;
+    const dome = new Mesh(new SphereGeometry(300, 48, 32), material);
+    dome.frustumCulled = false;
+    this.scene.add(dome);
+  }
+
+  public fill(above: ColorRepresentation, below: ColorRepresentation, intensity: number): void {
+    this.scene.add(new HemisphereLight(above, below, intensity));
+  }
+
+  /** Haze that thickens with distance and thins with height. */
+  public haze(colour: ColorRepresentation, perMetre: number, thinning = 0, start = 0): void {
+    const { position } = this.camera;
+    const away = max(worldPosition.sub(vec3(position.x, position.y, position.z)).length().sub(start), 0);
+    const thickness = exp(max(worldPosition.y, 0).mul(-thinning)).mul(perMetre);
+    this.scene.fogNode = fog(linear(colour) as never, exp(away.mul(thickness).negate()).oneMinus() as never);
+  }
+
+  public compose(overrides: Partial<Grade> = {}): void {
+    const grade = { ...DEFAULT_GRADE, ...overrides };
+    const picture = pass(this.scene, this.camera, { samples: 0 });
+    const lit = picture.getTextureNode('output');
+    const shade = ao(picture.getTextureNode('depth') as never, null as never, this.camera);
+    shade.radius.value = grade.occlusionMetres;
+    shade.thickness.value = grade.occlusionMetres * 1.5;
+    shade.samples.value = 16;
+    const shaded = shade.getTextureNode();
+    let open = float(0) as unknown as Float;
+    // The occlusion pass is dithered over a small square; averaging one square removes the pattern.
+    for (let y = -2; y <= 2; y += 1) {
+      for (let x = -2; x <= 2; x += 1) {
+        open = open.add(shaded.sample(screenUV.add(vec2(x, y).div(screenSize))).r as unknown as Float);
+      }
+    }
+    const occluded = mix(float(1), open.div(25), grade.occlusion);
+    const light = (lit.rgb as unknown as Vec3).mul(occluded);
+    const halo = bloom(vec4(light, 1) as never, grade.bloom, 0.6, grade.bloomThreshold);
+    halo.smoothWidth.value = 1.2;
+    const glare = halo.rgb as unknown as Vec3;
+    const shown = renderOutput(vec4(light.add(glare).mul(grade.exposure), 1), ACESFilmicToneMapping as ToneMapping, 'srgb').rgb as unknown as Vec3;
+    const brightness = (colour: Vec3): Float => dot(colour, vec3(0.2126, 0.7152, 0.0722));
+    const rich = mix(vec3(brightness(shown)), shown, grade.saturation);
+    const crisp = rich.sub(0.42).mul(grade.contrast).add(0.42).clamp(0, 1) as unknown as Vec3;
+    const tone = smoothstep(float(0.05), float(0.7), brightness(crisp));
+    const corner = screenUV.sub(0.5).length();
+    const lifted = crisp.add(vec3(...grade.lift).mul(crisp.oneMinus())) as unknown as Vec3;
+    const graded = lifted.mul(mix(vec3(...grade.shadows), vec3(...grade.highlights), tone))
+      .mul(smoothstep(float(0.35), float(0.85), corner).mul(grade.vignette).oneMinus());
+    this.pipeline = new RenderPipeline(this.renderer, vec4(graded.clamp(0, 1), 1) as unknown as Vec4);
+    this.pipeline.outputColorTransform = false;
+  }
+
+  public render(): void {
+    if (this.pipeline === null) throw new Error('The scene was never composed.');
+    this.pipeline.render();
+  }
+
+  /** Draws one frame off screen, `oversample` times larger each way, and shrinks it to size. */
+  public async photograph(width: number, height: number, oversample: number): Promise<string> {
+    const [wide, high] = [width * oversample, height * oversample];
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(wide, high, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    const target = new RenderTarget(wide, high, { depthBuffer: false, colorSpace: NoColorSpace });
+    // Shadow maps and occlusion need a first frame before the one that counts.
+    for (let frame = 0; frame < 2; frame += 1) {
+      this.renderer.setRenderTarget(target);
+      this.render();
+      this.renderer.setRenderTarget(null);
+    }
+    const raw = await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, wide, high);
+    target.dispose();
+    const pixels = new Uint8ClampedArray(raw.buffer, raw.byteOffset, wide * high * 4);
+    const isBottomUp = 'isWebGLBackend' in this.renderer.backend;
+    const shrunk = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const at = ((isBottomUp ? height - 1 - y : y) * width + x) * 4;
+        for (let channel = 0; channel < 3; channel += 1) {
+          let sum = 0;
+          for (let v = 0; v < oversample; v += 1) {
+            for (let u = 0; u < oversample; u += 1) sum += pixels[((y * oversample + v) * wide + x * oversample + u) * 4 + channel]!;
+          }
+          shrunk[at + channel] = sum / (oversample * oversample);
+        }
+        shrunk[at + 3] = 255;
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (context === null) throw new Error('The browser has no 2D canvas.');
+    context.putImageData(new ImageData(shrunk, width, height), 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+}
+
+export type SceneBuilder = (stage: SceneStage) => Promise<void>;

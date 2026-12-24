@@ -14,7 +14,7 @@ export const rockReliefKernel = defineKernel({
   parameters: {
     seed: 'float', massScale: 'float', massRelief: 'float', massDamping: 'float', ridgeRelief: 'float',
     layers: 'float', layerRelief: 'float', layerBend: 'float', laminae: 'float',
-    fractureScale: 'float', fractureWidth: 'float', fractureShift: 'float', fractureStretch: 'float',
+    fractures: 'float', fractureScale: 'float', fractureWidth: 'float', fractureShift: 'float', fractureStretch: 'float',
     grainRelief: 'float', grainScale: 'float', pits: 'float', pitScale: 'float'
   },
   build({ at, parameter: p }) {
@@ -43,7 +43,7 @@ export const rockReliefKernel = defineKernel({
     ).toVar();
     // Most joints stay closed; only some run open, and those pinch out along their length.
     const open = smoothstep(-0.05, 0.4, warp.x.sub(warp.y).add(crackNoise.mul(0.08))).toVar();
-    const crack = smoothstep(p.fractureWidth.mul(open.mul(0.7).add(0.3)), 0, block.z.add(crackNoise.mul(p.fractureWidth).mul(0.2))).mul(open).toVar();
+    const crack = smoothstep(p.fractureWidth.mul(open.mul(0.7).add(0.3)), 0, block.z.add(crackNoise.mul(p.fractureWidth).mul(0.2))).mul(open).mul(p.fractures).toVar();
     const blockRandom = idHash(block.w, p.seed.add(293)).toVar();
 
     // A closed joint must not show: blocks differ in height and tone only across open ones,
