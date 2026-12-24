@@ -1,0 +1,212 @@
+import {
+  BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3
+} from 'three/webgpu';
+import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, smoothstep, varying, vec3 } from 'three/tsl';
+import type { Float, Vec3 } from '../surface/nodes/types';
+import { addTube } from './forms';
+import { cloud, wear, type Layer } from './layers';
+import { Random, fractal } from './noise';
+import { Sculpture } from './shapes';
+import type { SceneStage, Triple } from './stage';
+import { leafMaterial } from './undergrowth';
+
+const UP = new Vector3(0, 1, 0);
+
+export interface TreeForm {
+  /** Height of the bare trunk and its girth above the roots, in metres. */
+  trunk: number;
+  girth: number;
+  /** Which way the trunk leans, in metres by its top. */
+  lean: readonly [number, number];
+  /** Great limbs, boughs on each, twigs on each of those, and their lengths. */
+  limbs: number;
+  boughs: number;
+  twigs: number;
+  limbMetres: number;
+  boughMetres: number;
+  twigMetres: number;
+  /** How crooked the wood grows. */
+  gnarl: number;
+  /** Leaves in one spray, how far a spray reaches, and the length of a leaf. */
+  leaves: number;
+  spray: number;
+  leafMetres: number;
+  /** Sides of the trunk; finer wood has fewer. */
+  around: number;
+  roots: number;
+}
+
+export interface Tree {
+  wood: BufferGeometry;
+  leaves: BufferGeometry;
+}
+
+/** Grows a broadleaf tree at the origin: a crooked trunk, spreading limbs, and sprays of separate leaves on the twigs. */
+export function growTree(form: TreeForm, seed: number): Tree {
+  const random = new Random(seed);
+  const wood = new Sculpture();
+  const sprays: Array<{ at: Vector3; reach: number; heading: Vector3 }> = [];
+  let piece = 0;
+
+  /** Walks out one branch; each step turns a little, climbs towards the light and sags with its own length. */
+  const walk = (from: Vector3, heading: Vector3, length: number, steps: number, crook: number, climb: number): Vector3[] => {
+    const path = [from.clone()];
+    const way = heading.clone();
+    for (let step = 1; step <= steps; step += 1) {
+      way.x += random.around(crook);
+      way.y += random.around(crook * 0.7) + climb;
+      way.z += random.around(crook);
+      way.normalize();
+      path.push(path.at(-1)!.clone().addScaledVector(way, length / steps));
+    }
+    return path;
+  };
+  const headingAt = (path: readonly Vector3[], index: number): Vector3 => path[Math.min(index + 1, path.length - 1)]!.clone().sub(path[Math.max(index - 1, 0)]!).normalize();
+  const branch = (path: readonly Vector3[], thick: number, thin: number, around: number, flutes: number): void => {
+    addTube(wood, path, (share) => thin + (thick - thin) * (1 - share) ** 0.85, { around, lumps: thick * 0.16, lumpMetres: 0.18 + thick * 0.5, flutes, fluteCount: 4, twist: 0.5, tone: 0.5 }, seed + 31 + piece);
+    piece += 1;
+  };
+  /** A new heading that forks off `along`, turned `spin` about it and opened by `open`. */
+  const fork = (along: Vector3, spin: number, open: number): Vector3 => {
+    const side = new Vector3().crossVectors(along, Math.abs(along.y) > 0.9 ? new Vector3(1, 0, 0) : UP).normalize();
+    side.applyAxisAngle(along, spin);
+    return along.clone().multiplyScalar(Math.cos(open)).addScaledVector(side, Math.sin(open)).normalize();
+  };
+
+  const bole: Vector3[] = [];
+  const rings = Math.max(8, Math.round(form.trunk * 9));
+  for (let ring = 0; ring <= rings; ring += 1) {
+    const t = ring / rings;
+    bole.push(new Vector3(
+      form.lean[0] * t ** 1.4 + fractal(t * 1.3, 1, 0, seed, 2) * form.gnarl * form.girth * 0.9 * Math.min(t * 2, 1),
+      -0.25 + (form.trunk + 0.25) * t,
+      form.lean[1] * t ** 1.4 + fractal(t * 1.3, 2, 0, seed + 1, 2) * form.gnarl * form.girth * 0.9 * Math.min(t * 2, 1)
+    ));
+  }
+  addTube(wood, bole, (share) => form.girth * (0.8 + 0.55 * Math.exp(-share * 7) + 0.28 * Math.max(share - 0.7, 0) / 0.3), {
+    around: form.around, lumps: form.girth * 0.2, lumpMetres: form.girth * 0.9, flutes: 0.12 * form.gnarl, fluteCount: 5, twist: 0.55, tone: 0.5
+  }, seed + 7);
+  for (let root = 0; root < form.roots; root += 1) {
+    const angle = (root + random.around(0.3)) / form.roots * Math.PI * 2;
+    const reach = form.girth * random.between(2, 3.6);
+    const path = [0, 0.16, 0.34, 0.55, 0.78, 1].map((t) => new Vector3(
+      Math.cos(angle + t * random.around(0.35)) * (form.girth * 0.35 + reach * t), form.girth * 0.95 * (1 - t) ** 2.6 - 0.02 - t * t * form.girth * 0.55, Math.sin(angle + t * random.around(0.35)) * (form.girth * 0.35 + reach * t)
+    ));
+    branch(path, form.girth * 0.42, form.girth * 0.05, Math.max(8, Math.round(form.around / 3)), 0.06);
+  }
+
+  const crotch = bole.at(-1)!;
+  for (let limb = 0; limb < form.limbs; limb += 1) {
+    const isLeader = limb === 0;
+    const angle = (limb + random.around(0.28)) / form.limbs * Math.PI * 2;
+    const rise = isLeader ? 1.1 : random.between(0.22, 0.75);
+    const from = bole[bole.length - 1 - (isLeader ? 0 : Math.floor(random.next() * rings * 0.22))]!.clone().lerp(crotch, 0.3);
+    const heading = new Vector3(Math.cos(angle), rise, Math.sin(angle)).normalize();
+    const length = form.limbMetres * random.between(0.78, 1.2) * (isLeader ? 0.68 : 1);
+    const path = walk(from, heading, length, 11, 0.2 * form.gnarl, isLeader ? 0.02 : 0.035);
+    const thick = form.girth * random.between(0.42, 0.58);
+    branch(path, thick, thick * 0.3, Math.max(7, Math.round(form.around / 2.4)), 0.05);
+    for (let bough = 0; bough < form.boughs; bough += 1) {
+      const t = 0.28 + 0.72 * (bough + random.next() * 0.7) / form.boughs;
+      const index = Math.min(Math.round(t * 11), 11);
+      const out = fork(headingAt(path, index), bough * 2.4 + random.around(0.5), random.between(0.55, 1.05));
+      out.y = Math.abs(out.y) * 0.75 + 0.06;
+      const reach = form.boughMetres * random.between(0.7, 1.2) * (1.15 - t * 0.4);
+      const arm = walk(path[index]!, out.normalize(), reach, 7, 0.24 * form.gnarl, 0.015);
+      branch(arm, thick * 0.34, thick * 0.09, Math.max(5, Math.round(form.around / 5)), 0);
+      for (let twig = 0; twig < form.twigs; twig += 1) {
+        const share = 0.25 + 0.75 * (twig + random.next()) / form.twigs;
+        const at = Math.min(Math.round(share * 7), 7);
+        const way = fork(headingAt(arm, at), twig * 2.4 + random.around(0.7), random.between(0.4, 1.1));
+        const spike = walk(arm[at]!, way, form.twigMetres * random.between(0.6, 1.2), 4, 0.25 * form.gnarl, -0.02);
+        if (form.around > 12) branch(spike, thick * 0.08, thick * 0.025, 4, 0);
+        for (const stop of [2, 4]) sprays.push({ at: spike[stop]!.clone(), reach: form.spray * random.between(0.75, 1.25), heading: headingAt(spike, stop) });
+      }
+      sprays.push({ at: arm.at(-1)!.clone(), reach: form.spray, heading: headingAt(arm, 7) });
+    }
+  }
+
+  // The crown's own middle and size, to tell its sunlit skin from its shady inside.
+  const middle = new Vector3();
+  for (const { at } of sprays) middle.add(at);
+  middle.divideScalar(sprays.length);
+  const span = new Vector3(0.1, 0.1, 0.1);
+  for (const { at } of sprays) span.max(at.clone().sub(middle).set(Math.abs(at.x - middle.x), Math.abs(at.y - middle.y), Math.abs(at.z - middle.z)));
+  span.addScalar(form.spray);
+
+  const count = sprays.length * form.leaves;
+  const positions = new Float32Array(count * 6 * 3);
+  const normals = new Float32Array(count * 6 * 3);
+  const tints = new Float32Array(count * 6 * 3);
+  const indices = new Uint32Array(count * 12);
+  const [centre, along, across, face, spot, outward] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  let leaf = 0;
+  for (const spray of sprays) {
+    const own = random.next();
+    for (let index = 0; index < form.leaves; index += 1) {
+      const [u, v] = [random.between(-1, 1), random.between(0, Math.PI * 2)];
+      const ring = Math.sqrt(1 - u * u);
+      const away = spray.reach * (0.25 + 0.75 * random.next() ** 0.6);
+      outward.set(ring * Math.cos(v), u * 0.72, ring * Math.sin(v));
+      centre.copy(spray.at).addScaledVector(outward, away).addScaledVector(spray.heading, away * 0.25);
+      // Leaves point outwards and hang a little, their faces to the sky.
+      along.copy(outward).addScaledVector(spray.heading, 0.5).add(new Vector3(random.around(0.6), random.around(0.4) - 0.35, random.around(0.6))).normalize();
+      face.copy(UP).add(new Vector3(random.around(0.9), 0, random.around(0.9))).addScaledVector(outward, 0.5);
+      across.crossVectors(face, along).normalize();
+      face.crossVectors(along, across).normalize();
+      const long = form.leafMetres * random.between(0.65, 1.2);
+      const deep = Math.min(Math.hypot((centre.x - middle.x) / span.x, (centre.y - middle.y) / span.y, (centre.z - middle.z) / span.z), 1);
+      outward.multiplyScalar(0.55).add(spot.copy(centre).sub(middle).divide(span)).normalize();
+      const first = leaf * 6;
+      const tone = own * 0.55 + random.next() * 0.45;
+      for (const [corner, [out, wide, lift]] of ([[-0.5, 0, 0], [-0.15, -0.27, 0.07], [-0.15, 0.27, 0.07], [0.2, -0.24, 0.05], [0.2, 0.24, 0.05], [0.52, 0, -0.09]] as const).entries()) {
+        spot.copy(centre).addScaledVector(along, out * long).addScaledVector(across, wide * long).addScaledVector(face, lift * long);
+        const at = first + corner;
+        positions.set([spot.x, spot.y, spot.z], at * 3);
+        // Shading follows the clump more than the single leaf, which is what makes masses read.
+        normals.set([outward.x * 0.65 + face.x * 0.5, outward.y * 0.65 + face.y * 0.5, outward.z * 0.65 + face.z * 0.5], at * 3);
+        tints.set([tone, away / spray.reach, deep], at * 3);
+      }
+      indices.set([0, 2, 1, 1, 2, 4, 1, 4, 3, 3, 4, 5].map((corner) => first + corner), leaf * 12);
+      leaf += 1;
+    }
+  }
+  const leaves = new BufferGeometry();
+  leaves.setAttribute('position', new BufferAttribute(positions, 3));
+  leaves.setAttribute('normal', new BufferAttribute(normals, 3));
+  leaves.setAttribute('tint', new BufferAttribute(tints, 3));
+  leaves.setIndex(new BufferAttribute(indices, 1));
+  return { wood: wood.geometry(), leaves };
+}
+
+export interface Foliage {
+  /** Leaves in the shade of the crown, on its skin, and with the sun behind them. */
+  dark: Triple;
+  light: Triple;
+  through: Triple;
+  strength?: number;
+}
+
+/** Stands one tree in many places: [x, y, z, scale, turn]. Its bark is a layer, or a plain dark brown for distant trees. */
+export function plantTrees(stage: SceneStage, tree: Tree, places: ReadonlyArray<readonly [number, number, number, number, number]>, foliage: Foliage, bark: Layer | null, casts = true): void {
+  const tint = varying(attribute('tint', 'vec3')) as unknown as Vec3;
+  const own = places.length > 1 ? float(instanceIndex).mul(0.618).fract() as unknown as Float : float(0.5) as unknown as Float;
+  const open = smoothstep(float(0.25), float(0.95), tint.z).mul(0.75).add(tint.y.mul(0.35)).clamp(0, 1).toVar();
+  const colour = mix(vec3(...foliage.dark), vec3(...foliage.light), open.mul(0.5).add(tint.x.mul(0.4)).add(own.sub(0.5).mul(0.35)).add(cloud(0.6, 9).mul(0.15)).clamp(0, 1)) as unknown as Vec3;
+  const material = leafMaterial(colour, vec3(...foliage.through) as unknown as Vec3, foliage.strength ?? 1.6, open.mul(0.8).add(0.2) as unknown as Float);
+  material.normalNode = normalize(normalViewGeometry) as never;
+  const wooden = new MeshStandardNodeMaterial();
+  if (bark !== null) wear(wooden, bark);
+  else {
+    wooden.colorNode = vec3(0.075, 0.058, 0.043).mul(cloud(3, 5).mul(0.4).add(1));
+    wooden.roughness = 0.95;
+  }
+  const [crowns, woods] = [new InstancedMesh(tree.leaves, material, places.length), new InstancedMesh(tree.wood, wooden, places.length)];
+  for (const [index, [x, y, z, scale, turn]] of places.entries()) {
+    const matrix = new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, turn), new Vector3(scale, scale, scale));
+    crowns.setMatrixAt(index, matrix);
+    woods.setMatrixAt(index, matrix);
+  }
+  stage.put(crowns, casts);
+  stage.put(woods, casts);
+}

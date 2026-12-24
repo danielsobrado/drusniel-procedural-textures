@@ -3,6 +3,7 @@ import {
   abs, attribute, cameraViewMatrix, cross, dFdx, dFdy, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, sign, smoothstep, texture,
   uv, varying, vec2, vec3
 } from 'three/tsl';
+import type { SurfaceInputs } from '../layers';
 import type { BakedSurface } from '../surface';
 import { noiseField } from './field';
 import type { Float, Vec2, Vec3, Vec4 } from '../surface/nodes/types';
@@ -126,12 +127,24 @@ export function carved(surface: BakedSurface, strength = 1, scale = 1): Layer {
   return sample(surface, (uv() as unknown as Vec2).mul(scale), along, across, strength);
 }
 
+/** Unit view normal of a layer. */
+function bentNormal(layer: Layer): Vec3 {
+  return normalize(cameraViewMatrix.transformDirection(normalize(worldNormal.add(layer.bend)))) as unknown as Vec3;
+}
+
+/** A finished layer as something the runtime's coverings can be laid over. */
+export function wearing(layer: Layer): SurfaceInputs {
+  return {
+    color: max(layer.colour, vec3(0.002)) as unknown as Vec3, roughness: layer.roughness.clamp(0.05, 1) as unknown as Float, metalness: float(0) as unknown as Float,
+    ambientOcclusion: layer.occlusion, normal: bentNormal(layer), relief: layer.height, lowRelief: float(0.5) as unknown as Float
+  };
+}
+
 /** Dresses a material in a finished layer. */
 export function wear(material: MeshStandardNodeMaterial, layer: Layer): void {
   material.colorNode = max(layer.colour, vec3(0.002));
   material.roughnessNode = layer.roughness.clamp(0.05, 1);
   material.aoNode = layer.occlusion;
   material.metalness = 0;
-  const bent = normalize(worldNormal.add(layer.bend));
-  material.normalNode = normalize(cameraViewMatrix.transformDirection(bent)) as never;
+  material.normalNode = bentNormal(layer) as never;
 }

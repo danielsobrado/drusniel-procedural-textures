@@ -43,8 +43,10 @@ if (!isCapture) {
   };
   fit();
   addEventListener('resize', fit);
+  // The controls turn the eye to the origin as they are made, so its aim is noted first.
+  const aim = stage.camera.position.clone().add(stage.camera.getWorldDirection(new Vector3()).multiplyScalar(4));
   const controls = new OrbitControls(stage.camera, renderer.domElement);
-  controls.target.copy(stage.camera.position).add(stage.camera.getWorldDirection(new Vector3()).multiplyScalar(4));
+  controls.target.copy(aim);
   await renderer.setAnimationLoop(() => {
     controls.update();
     stage.render();

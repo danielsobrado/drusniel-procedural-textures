@@ -1,16 +1,18 @@
 import {
   Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace, PCFShadowMap, PMREMGenerator,
-  PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3,
+  PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3, type Material,
   type BufferGeometry, type ColorRepresentation, type ToneMapping, ACESFilmicToneMapping, WebGPURenderer
 } from 'three/webgpu';
 import {
-  dot, exp, float, fog, max, mix, normalize, pass, positionWorldDirection, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4
+  dot, exp, float, fog, fract, max, mix, normalize, pass, uniform, positionWorldDirection, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, vec2, vec3, vec4
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { SurfaceBaker, surfacePreset, type BakedSurface, type SurfacePresetId } from '../surface';
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
-import { cloud, drift, wear, worldPosition, type Layer } from './layers';
+import { bakeLayerTextures, dressSurface, type LayerTextures, type LayerUse } from '../layers';
+import { hang, type Air } from './atmosphere';
+import { cloud, drift, wear, wearing, worldPosition, type Layer } from './layers';
 
 export type Triple = readonly [number, number, number];
 
@@ -23,6 +25,8 @@ export interface View {
 }
 
 export interface Grade {
+  /** Rays the ambient occlusion spends on a pixel. */
+  occlusionSamples: number;
   exposure: number;
   /** Multiplies the finished picture's shadows and highlights. */
   shadows: Triple;
@@ -39,11 +43,12 @@ export interface Grade {
 }
 
 const DEFAULT_GRADE: Grade = {
-  exposure: 1, shadows: [1, 1, 1], highlights: [1, 1, 1], lift: [0, 0, 0], contrast: 1.08, saturation: 1.05,
+  exposure: 1, occlusionSamples: 16, shadows: [1, 1, 1], highlights: [1, 1, 1], lift: [0, 0, 0], contrast: 1.08, saturation: 1.05,
   bloom: 0.12, bloomThreshold: 0.9, occlusion: 0.85, occlusionMetres: 0.3, vignette: 0.25
 };
 
 const SHADOW_MAP = 4096;
+const SETTLING_FRAMES = 3;
 
 function linear(colour: ColorRepresentation): Vec3 {
   const { r, g, b } = new Color(colour);
@@ -57,6 +62,8 @@ export class SceneStage {
   private readonly baker: SurfaceBaker;
   private pipeline: RenderPipeline | null = null;
   private air: ((direction: Vec3) => Vec3) | null = null;
+  private coverings: LayerTextures | null = null;
+  private frames = 0;
 
   public constructor(public readonly renderer: WebGPURenderer) {
     this.baker = new SurfaceBaker(renderer);
@@ -66,6 +73,13 @@ export class SceneStage {
 
   public bake(id: SurfacePresetId, size = 1024): Promise<BakedSurface> {
     return this.baker.bake(surfacePreset(id), { size, anisotropy: 16 });
+  }
+
+  /** Lays the runtime's coverings over a layer. The scene's meshes are already in world metres. */
+  public async coat(layer: Layer, layers: readonly LayerUse[]): Promise<(material: MeshStandardNodeMaterial) => void> {
+    this.coverings ??= await bakeLayerTextures(this.renderer);
+    const dressed = dressSurface(wearing(layer), { layers, textures: this.coverings });
+    return (material) => { dressed.applyTo(material); };
   }
 
   public view({ position, yaw, pitch, fov }: View): void {
@@ -99,8 +113,17 @@ export class SceneStage {
     return mesh;
   }
 
+  /** Adds a mesh that brings its own material. */
+  public put<Kind extends Mesh<BufferGeometry, Material>>(mesh: Kind, casts = true, receives = true): Kind {
+    mesh.castShadow = casts;
+    mesh.receiveShadow = receives;
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    return mesh;
+  }
+
   /** Sunlight arriving from `direction`, with shadows over `reach` metres around `centre`. */
-  public sun(colour: ColorRepresentation, intensity: number, direction: Triple, centre: Triple, reach: number, softness = 2): void {
+  public sun(colour: ColorRepresentation, intensity: number, direction: Triple, centre: Triple, reach: number, softness = 2, normalBias = 0.012): void {
     const light = new DirectionalLight(colour, intensity);
     light.target.position.set(...centre);
     light.position.set(...centre).add(new Vector3(...direction).normalize().multiplyScalar(40));
@@ -108,7 +131,7 @@ export class SceneStage {
     light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     light.shadow.radius = softness;
     light.shadow.bias = -0.0003;
-    light.shadow.normalBias = 0.012;
+    light.shadow.normalBias = normalBias;
     Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 90 });
     this.scene.add(light, light.target);
   }
@@ -128,7 +151,7 @@ export class SceneStage {
   /** Light from all round, fading from `below` through `horizon` to `above`, with an optional glow. */
   public sky(
     above: ColorRepresentation, horizon: ColorRepresentation, below: ColorRepresentation, intensity: number,
-    glow?: { colour: ColorRepresentation; direction: Triple; strength: number; tightness: number },
+    glow?: { colour: ColorRepresentation; direction: Triple; strength: number; tightness: number; veils?: boolean },
     clouds?: { colour: ColorRepresentation; shade: ColorRepresentation; amount: number; seed?: number }
   ): void {
     const towards = new Vector3(...(glow?.direction ?? [0, 1, 0])).normalize();
@@ -138,6 +161,8 @@ export class SceneStage {
       const plain = mix(mix(linear(horizon), linear(above), up), linear(below), down) as unknown as Vec3;
       if (glow === undefined) return plain;
       const facing = max(dot(direction, vec3(towards.x, towards.y, towards.z)), 0);
+      // A strong sun bleaches the sky about it; adding its colour to the blue would turn it mauve.
+      if (glow.veils === true) return mix(plain, linear(glow.colour), facing.pow(glow.tightness).mul(glow.strength).clamp(0, 1)) as unknown as Vec3;
       return plain.add(linear(glow.colour).mul(facing.pow(glow.tightness)).mul(glow.strength)) as unknown as Vec3;
     };
     this.air = air;
@@ -187,14 +212,14 @@ export class SceneStage {
     this.scene.fogNode = fog(veil as never, exp(away.mul(thickness).negate()).oneMinus() as never);
   }
 
-  public compose(overrides: Partial<Grade> = {}): void {
+  public compose(overrides: Partial<Grade> = {}, air?: Air): void {
     const grade = { ...DEFAULT_GRADE, ...overrides };
     const picture = pass(this.scene, this.camera, { samples: 0 });
     const lit = picture.getTextureNode('output');
     const shade = ao(picture.getTextureNode('depth') as never, null as never, this.camera);
     shade.radius.value = grade.occlusionMetres;
     shade.thickness.value = grade.occlusionMetres * 1.5;
-    shade.samples.value = 16;
+    shade.samples.value = grade.occlusionSamples;
     const shaded = shade.getTextureNode();
     let open = float(0) as unknown as Float;
     // The occlusion pass is dithered over a small square; averaging one square removes the pattern.
@@ -204,7 +229,17 @@ export class SceneStage {
       }
     }
     const occluded = mix(float(1), open.div(25), grade.occlusion);
-    const light = (lit.rgb as unknown as Vec3).mul(occluded);
+    let light = (lit.rgb as unknown as Vec3).mul(occluded) as unknown as Vec3;
+    if (air !== undefined) {
+      const spot = vec4(screenUV.x.mul(2).sub(1), screenUV.y.mul(-2).add(1), 0.5, 1);
+      const ahead = uniform(this.camera.projectionMatrixInverse).mul(spot).toVar();
+      const ray = ahead.xyz.div(ahead.w).toVar();
+      const world = uniform(this.camera.matrixWorld);
+      const eye = world.mul(vec4(0, 0, 0, 1)).xyz.toVar() as unknown as Vec3;
+      const sight = normalize(world.mul(vec4(ray, 0)).xyz).toVar() as unknown as Vec3;
+      const away = (picture.getViewZNode() as unknown as Float).mul(normalize(ray).z.reciprocal()).toVar() as unknown as Float;
+      light = hang(air, light.toVar() as unknown as Vec3, eye, sight, away);
+    }
     const halo = bloom(vec4(light, 1) as never, grade.bloom, 0.6, grade.bloomThreshold);
     halo.smoothWidth.value = 1.2;
     const glare = halo.rgb as unknown as Vec3;
@@ -220,13 +255,23 @@ export class SceneStage {
     const lifted = crisp.add(vec3(...grade.lift).mul(crisp.oneMinus())) as unknown as Vec3;
     const graded = lifted.mul(mix(vec3(...grade.shadows), vec3(...grade.highlights), tone))
       .mul(smoothstep(float(0.35), float(0.85), corner).mul(grade.vignette).oneMinus());
-    this.pipeline = new RenderPipeline(this.renderer, vec4(graded.clamp(0, 1), 1) as unknown as Vec4);
+    // Half a step of ordered noise, so that smooth skies and dark corners do not band.
+    const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5).div(255);
+    this.pipeline = new RenderPipeline(this.renderer, vec4(graded.add(grain).clamp(0, 1), 1) as unknown as Vec4);
     this.pipeline.outputColorTransform = false;
   }
 
   public render(): void {
     if (this.pipeline === null) throw new Error('The scene was never composed.');
     this.pipeline.render();
+    // Nothing moves but the eye, so shadows drawn while the scene settles are good for ever.
+    this.frames += 1;
+    if (this.frames === SETTLING_FRAMES) {
+      this.scene.traverse((thing) => {
+        const { shadow } = thing as Partial<DirectionalLight>;
+        if (shadow != null) shadow.autoUpdate = false;
+      });
+    }
   }
 
   /** Draws one frame off screen, `oversample` times larger each way, and shrinks it to size. */

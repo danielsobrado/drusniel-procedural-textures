@@ -1,12 +1,36 @@
-import { Matrix4 } from 'three/webgpu';
-import { abs, float, mix, smoothstep, vec3 } from 'three/tsl';
-import type { Float, Vec3 } from '../surface/nodes/types';
+import { Matrix4, MeshBasicNodeMaterial, Mesh, PlaneGeometry, Quaternion, Vector3, Vector2 } from 'three/webgpu';
+import { abs, dot, float, mix, normalize, reflector, smoothstep, vec2, vec3 } from 'three/tsl';
+import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
+import { flakes } from './air';
+import { hang, type Glow, type Shaft } from './atmosphere';
 import { scatterField } from './field';
-import { COLD_FIRE, FIRE, cresset, flame } from './flame';
+import { FIRE, cresset, flame } from './flame';
+import { addTube, addTurned, curve, rounded } from './forms';
 import { calmed, carved, cloud, drift, local, mixLayers, piece, raise, tinted, worldPosition, wrapped, type Layer } from './layers';
-import { Random } from './noise';
-import { Sculpture, addBlock, type BlockCut, type BlockStyle } from './shapes';
-import type { SceneStage } from './stage';
+import { Random, fractal, smoothstep as step } from './noise';
+import { addIron, addWax, candle } from './props';
+import { Sculpture, addBlock, addStone, terrain, type BlockCut, type BlockStyle } from './shapes';
+import type { SceneStage, Triple } from './stage';
+import { plantUndergrowth, type Plant } from './undergrowth';
+
+/** The crypt: half its width, its ceiling, where its far wall stands, and the pillars that carry its arches. */
+const HALF = 4.9;
+const CEILING = 5.95;
+const BACK = -11;
+const ROW = 2.9;
+const SPRING = 2.75;
+const ARCHES = [-1.5, -5, -8.5] as const;
+/** The tomb on its steps, and the hole in the roof that lights it. */
+const TOMB = [0.55, 0.51, -6.7] as const;
+const HOLE = [-0.95, CEILING, -7.05] as const;
+const HOLE_RADIUS = 0.95;
+/** Drawn for the eye, but not again for the water's mirror. */
+const SUBMERGED = 1;
+const AIM = [0.35, 0.9, -6.55] as const;
+const MOONBEAM: Shaft = { from: [HOLE[0], HOLE[1] + 0.2, HOLE[2]], to: [AIM[0] + 0.25, 0, AIM[2] + 0.08], radius: 0.85, colour: '#a9d4ff', strength: 0.15 };
+
+const moved = (x: number, y: number, z: number): Matrix4 => new Matrix4().setPosition(x, y, z);
+const turned = (x: number, y: number, z: number, yaw: number): Matrix4 => new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
 
 const STYLE: BlockStyle = {
   bevel: 0.016, spacing: 0.014, lumps: 0.006, lumpMetres: 0.3, chips: 0.02, chipMetres: 0.07, hideBack: true, bevelSteps: 3, scars: 0.005, scarMetres: 0.16
@@ -59,11 +83,16 @@ function layCrypt(width: number, height: number, course: number, length: number,
   return stones;
 }
 
+/** Vertices need lie no closer than the eye can tell: `finest` metres apart by the camera, wider further off. */
+function spaced(finest: number, z: number): number {
+  return finest * Math.min(Math.max((3 - z) / 2.8, 1), 4);
+}
+
 /** Builds a wall whose face looks along the matrix's +z, its lower left corner at the origin. */
 function wall(
-  into: Sculpture, at: Matrix4, width: number, height: number, course: number, length: number, seed: number, options: { trim?: boolean; depth?: number; spacing?: number } = {}
+  into: Sculpture, at: Matrix4, width: number, height: number, course: number, length: number, seed: number, options: { trim?: boolean; depth?: number; spacing?: number; without?: (x: number, y: number) => boolean } = {}
 ): void {
-  const { trim = false, depth = 0.3, spacing = STYLE.spacing } = options;
+  const { trim = false, depth = 0.3, spacing = STYLE.spacing, without } = options;
   const random = new Random(seed);
   for (const [index, stone] of layCrypt(width, height, course, length, random).entries()) {
     let { x, width: run } = stone;
@@ -72,13 +101,14 @@ function wall(
       x = Math.max(x, 0);
       if (run < 0.08) continue;
     }
+    if (without?.(x + run / 2, stone.y + stone.height / 2) === true) continue;
     // Some joints are tight and some gape.
     const joint = random.between(0.008, 0.026);
     const matrix = at.clone().multiply(new Matrix4().makeRotationZ(random.around(0.006)).setPosition(x + run / 2, stone.y + stone.height / 2, random.around(0.016) - depth / 2));
     matrix.multiply(new Matrix4().makeRotationY(random.around(0.008)));
     const wear = random.next();
     addBlock(into, matrix, [run - joint, stone.height - joint, depth], {
-      ...STYLE, spacing, bevel: 0.008 + 0.018 * wear, chips: 0.006 + 0.034 * random.next() ** 2, chipMetres: random.between(0.05, 0.12), scars: 0.009 * random.next()
+      ...STYLE, spacing: spaced(spacing, matrix.elements[14]!), bevelSteps: matrix.elements[14]! > -3 ? 3 : 1, bevel: 0.008 + 0.018 * wear, chips: 0.006 + 0.034 * random.next() ** 2, chipMetres: random.between(0.05, 0.12), scars: 0.009 * random.next()
     }, seed * 31 + index, stone.cut);
   }
 }
@@ -122,63 +152,470 @@ function cryptStone(face: Layer): Layer {
   return tinted(body, smoothstep(float(-2.3), float(-0.6), piece.w).mul(0.85).add(0.15) as unknown as Float);
 }
 
-/** Shade where one wall runs into another. */
-function corners(): Float {
-  const { x, y, z } = worldPosition;
-  const meets = (edge: number, reach: number, side: 1 | -1): Float => smoothstep(float(0), float(reach), x.sub(edge).mul(side)) as unknown as Float;
-  const left = mix(float(1), meets(-2.92, 0.62, -1).mul(0.72).add(0.28), smoothstep(float(-4.2), float(-4.3), z).mul(smoothstep(float(-2.8), float(-2.95), x)));
-  const recess = smoothstep(float(-1.72), float(-1.66), x).mul(smoothstep(float(-3.9), float(-5.2), z));
-  const back = mix(float(1), meets(-1.68, 0.7, 1).min(meets(1.75, 0.7, -1)).mul(0.6).add(0.4), recess);
-  const roof = smoothstep(float(4.5), float(3.3), y).mul(0.65).add(0.35);
-  return left.mul(back).mul(roof) as unknown as Float;
+
+const DRESSED: BlockStyle = { bevel: 0.02, spacing: 0.03, lumps: 0.008, lumpMetres: 0.3, chips: 0.03, chipMetres: 0.1, bevelSteps: 3, scars: 0.006, scarMetres: 0.16 };
+
+/** A round pillar of drums on a square foot, with a cushion cap. `standing` is how many drums are left. */
+function pillar(into: Sculpture, x: number, z: number, standing: number, seed: number, around: number): void {
+  const random = new Random(seed);
+  addBlock(into, moved(x, 0.1, z), [1.12, 0.3, 1.12], { ...DRESSED, bevel: 0.035 }, seed);
+  addTurned(into, moved(x, 0.25, z), rounded([[0.55, 0], [0.55, 0.1], [0.47, 0.13], [0.5, 0.2], [0.5, 0.24], [0.42, 0.28]], 0.03), { around, lumps: 0.01, lumpMetres: 0.2 }, seed + 1);
+  let y = 0.5;
+  for (let drum = 0; drum < standing; drum += 1) {
+    const tall = 0.43;
+    const at = turned(x + random.around(0.014), y, z + random.around(0.014), random.between(0, 6));
+    const broken = drum === standing - 1 && standing < 5;
+    if (broken) shard(into, at, 0.41, 0.3, seed + 20);
+    else addTurned(into, at, drumProfile(0.41, tall), { around, lumps: 0.02, lumpMetres: 0.24 }, seed + 3 + drum);
+    y += tall;
+  }
+  if (standing < 5) return;
+  addTurned(into, moved(x, SPRING - 0.12, z), rounded([[0.4, -0.02], [0.47, 0.02], [0.47, 0.07], [0.42, 0.1], [0.6, 0.3], [0.6, 0.32]], 0.02), { around, lumps: 0.01, lumpMetres: 0.2 }, seed + 12);
+  addBlock(into, moved(x, SPRING + 0.28, z), [1.16, 0.2, 1.16], { ...DRESSED, bevel: 0.03 }, seed + 13);
 }
 
-/** A crypt wall and buttress in cold brazier light, with torchlight catching the far arrises. */
-export async function dungeon(stage: SceneStage): Promise<void> {
-  const [stone, loam] = [await stage.bake('norse-ashlar', 2048), await stage.bake('norse-loam', 1024)];
-  stage.view({ position: [0, 1.25, 0], yaw: 0, pitch: 9.6, fov: 65 });
+function drumProfile(radius: number, tall: number): Array<readonly [number, number]> {
+  const rows = Array.from({ length: 9 }, (_, row): readonly [number, number] => [radius, 0.02 + (tall - 0.04) * row / 8]);
+  return [[radius - 0.03, 0.001], [radius - 0.009, 0.005], [radius - 0.002, 0.012], ...rows, [radius - 0.002, tall - 0.012], [radius - 0.009, tall - 0.005], [radius - 0.03, tall - 0.001], [0, tall - 0.001]];
+}
 
-  const masonry = new Sculpture();
-  const place = (x: number, y: number, z: number, turn = 0): Matrix4 => new Matrix4().makeRotationY(turn).setPosition(x, y, z);
-  wall(masonry, place(-6.4, -1.05, -4.35), 3.6, 5.9, 0.33, 0.6, 14);
-  // The buttress's stones run right through, so its arris is one solid corner.
-  wall(masonry, place(-2.92, -1.05, -3.75), 1.24, 5.9, 0.37, 0.72, 26, { trim: true, depth: 1.6 });
-  wall(masonry, place(-1.7, -1.05, -5.3), 3.6, 7, 0.4, 0.8, 41, { spacing: 0.02 });
-  wall(masonry, place(1.75, -1.05, -5.3, -Math.PI / 2), 5.5, 5.9, 0.4, 0.75, 53, { spacing: 0.02 });
-  const ceiling = new Matrix4().makeRotationX(Math.PI / 2).setPosition(-6.4, 4.45, -5.7);
-  wall(masonry, ceiling, 9, 6.4, 0.75, 1.3, 67, { spacing: 0.03 });
-  for (const [index, z] of [-4.95, -2.75].entries()) {
-    for (let x = -6.4; x < 2.4; x += 1.15) {
-      addBlock(masonry, place(x + 0.57, 4.32, z), [1.13, 0.42, 0.44], { ...STYLE, spacing: 0.025, hideBack: false, scars: 0.012 }, Math.round(x * 100) + index * 77 + 4000);
+/** A drum broken off on a slant. */
+function shard(into: Sculpture, at: Matrix4, radius: number, tall: number, seed: number): void {
+  const [around, rows] = [64, 22];
+  const firstVertex = into.vertexCount;
+  const firstIndex = into.indexCount;
+  const weld: number[] = [];
+  const [up, across, point] = [new Vector3(0, 1, 0).transformDirection(at), new Vector3(), new Vector3()];
+  const crest = (x: number, z: number): number => tall * (0.62 + x * 0.9 + 0.55 * fractal(x * 3, seed, z * 3, seed, 4, 0.55));
+  for (let row = 0; row <= rows; row += 1) {
+    for (let turn = 0; turn <= around; turn += 1) {
+      const angle = turn / around * Math.PI * 2;
+      const share = row <= 10 ? 1 : 1 - ((row - 10) / (rows - 10)) ** 1.3;
+      const [x, z] = [Math.cos(angle) * radius * share, Math.sin(angle) * radius * share];
+      const top = Math.max(crest(x, z), 0.03);
+      const y = row <= 10 ? top * row / 10 : top;
+      point.set(x * (1 + 0.03 * fractal(angle * 2, y * 4, 0, seed, 3)), y, z).applyMatrix4(at);
+      across.set(-Math.sin(angle), 0, Math.cos(angle)).transformDirection(at);
+      into.vertex(point, [y + x, angle * radius + z], up, across, [0.5, 0.4, 0.08, 0], [angle * radius, y, 1, 1]);
+      weld.push(row === rows ? 1 : row * 4096 + turn % around + 2);
     }
   }
-  const shade = corners();
-  stage.add(masonry.geometry(), tinted(cryptStone(carved(stone, 1.3)), shade));
-  // Mortar, set a little behind the faces.
-  const backing = new Sculpture();
-  const flat: BlockStyle = { bevel: 0.01, spacing: 0.4, lumps: 0, lumpMetres: 1, chips: 0, chipMetres: 1, bevelSteps: 1 };
-  for (const [x, y, z, w, h, d] of [
-    [-4.6, 2, -4.6, 3.6, 6.2, 0.4], [-2.3, 2, -4.6, 1.15, 6.2, 1.6], [0, 3, -5.56, 4, 8, 0.44], [2.02, 2, -2.6, 0.44, 6.2, 5.6], [-2, 4.7, -2.6, 9, 0.4, 6.4]
-  ] as const) addBlock(backing, place(x, y, z), [w, h, d], flat, 3);
-  let mortar = tinted(wrapped(loam, 0.9), cloud(1.6, 40).mul(0.8).add(0.75) as unknown as Float);
-  mortar = tinted(mortar, vec3(0.95, 1.1, 1.15).mul(1.05) as unknown as Vec3);
-  stage.add(backing.geometry(), raise(tinted(mortar, shade), cloud(13, 44).mul(0.012) as unknown as Float));
+  for (let row = 0; row < rows; row += 1) {
+    for (let turn = 0; turn < around; turn += 1) {
+      const a = firstVertex + row * (around + 1) + turn;
+      const d = a + around + 1;
+      into.quad(a, d, d + 1, a + 1);
+    }
+  }
+  into.smooth(firstVertex, firstIndex, weld);
+}
 
-  // Cold fire hangs on the buttress, and an ordinary torch burns in the recess.
-  cresset(stage, [-2.36, 3.02, -3.38], 0.2);
-  flame(stage, [-2.36, 2.98, -3.38], 0.62, COLD_FIRE, 4);
-  flame(stage, [-2.46, 2.98, -3.34], 0.42, COLD_FIRE, 9);
-  cresset(stage, [0.55, 2.3, -4.95], 0.11);
-  flame(stage, [0.55, 2.26, -4.93], 0.5, FIRE, 6);
-  stage.sky('#2a6c98', '#1c4258', '#101c24', 0.62);
-  stage.lamp('#7fccf2', 9, [-2.5, 3.2, -2.85]);
-  stage.lamp('#7cc6ee', 15, [-4.3, 3.75, -3.35]);
-  stage.lamp('#8cc8dc', 7, [-3.6, 1.6, -1.2], false);
-  stage.lamp('#ffb07c', 5.5, [-0.35, 1.2, -2.7]);
-  stage.lamp('#ff9a55', 5, [0.5, 2.55, -4.6]);
-  stage.haze('#123c52', 0.03, 0, 2);
+/** A half round arch of cut wedges facing along z; `keep` says which of them still stand, by their share of the way round from the right. */
+function arch(into: Sculpture, x: number, y: number, z: number, radius: number, thick: number, deep: number, count: number, seed: number, spacing: number, keep: (share: number) => boolean = () => true): void {
+  const random = new Random(seed);
+  for (let index = 0; index < count; index += 1) {
+    const share = (index + 0.5) / count;
+    if (!keep(share)) continue;
+    const angle = share * Math.PI;
+    const middle = radius + thick / 2;
+    const wide = middle * Math.PI / count - 0.012;
+    const pinch = wide / 2 * (thick / 2 / middle);
+    const matrix = new Matrix4().makeRotationZ(angle - Math.PI / 2).setPosition(x + Math.cos(angle) * middle, y + Math.sin(angle) * middle + random.around(0.008), z + random.around(0.012));
+    addBlock(into, matrix, [wide, thick, deep], { ...DRESSED, spacing, chips: random.between(0.015, 0.05) }, seed + index, { corners: [[pinch, 0], [-pinch, 0], [pinch, 0], [-pinch, 0]] });
+  }
+}
+
+/** Rings woven through one another, carved proud of a face that looks along the matrix's +z. */
+function ringKnot(into: Sculpture, at: Matrix4, radius: number, girth: number, seed: number): void {
+  const strand = (centre: readonly [number, number], reach: number, phase: number, waves: number): void => {
+    const path = Array.from({ length: 97 }, (_, index) => {
+      const angle = index / 96 * Math.PI * 2;
+      return new Vector3(centre[0] + Math.cos(angle) * reach, centre[1] + Math.sin(angle) * reach, Math.cos(angle * waves + phase) * girth * 0.45).applyMatrix4(at);
+    });
+    addTube(into, path, () => girth, { around: 10, flat: 1, tone: 0.8, lumps: girth * 0.16, lumpMetres: 0.05 }, seed);
+  };
+  strand([0, 0], radius, 0, 8);
+  strand([0, 0], radius * 0.42, 0.6, 8);
+  for (let loop = 0; loop < 4; loop += 1) {
+    const angle = loop / 4 * Math.PI * 2 + Math.PI / 4;
+    strand([Math.cos(angle) * radius * 0.52, Math.sin(angle) * radius * 0.52], radius * 0.46, loop * 1.3, 6);
+  }
+}
+
+/** Water stands where the floor has sunk. */
+function floorHeight(x: number, z: number): number {
+  const dip = step(3, 0.4, Math.hypot((x + 0.1) * 0.75, z + 2.1)) * 0.05;
+  return 0.034 + fractal(x * 0.5, 3, z * 0.5, 131, 3) * 0.1 + step(2.6, 4.8, Math.abs(x)) * 0.05 - dip;
+}
+
+const TILT = new Quaternion();
+
+/** A fallen piece, lying as it came to rest. */
+function lying(x: number, y: number, z: number, seed: number, wild: number): Matrix4 {
+  const random = new Random(seed);
+  TILT.setFromAxisAngle(new Vector3(random.around(1), random.around(0.6), random.around(1)).normalize(), random.around(wild));
+  return new Matrix4().makeRotationFromQuaternion(TILT).multiply(new Matrix4().makeRotationY(random.between(0, 6))).setPosition(x, y, z);
+}
+
+/** Flat dark water that mirrors the crypt where one looks along it, and shows its bed where one looks down. */
+function pools(stage: SceneStage, shaft: Shaft): void {
+  const mirror = reflector({ resolutionScale: 0.3, bounces: false });
+  // What lies under the water is never in its picture.
+  mirror.reflector.getVirtualCamera(stage.camera).layers.disable(SUBMERGED);
+  mirror.target.rotateX(-Math.PI / 2);
+  stage.scene.add(mirror.target);
+  // Nothing here moves but the eye: while that rests, the last picture in the mirror still holds.
+  const redraw = mirror.reflector.updateBefore.bind(mirror.reflector);
+  const size = new Vector2();
+  let [seen, repeats] = ['', 0];
+  mirror.reflector.updateBefore = (frame) => {
+    const { matrixWorld, projectionMatrix } = stage.camera;
+    const now = [...matrixWorld.elements, ...projectionMatrix.elements, ...stage.renderer.getDrawingBufferSize(size).toArray()].join();
+    repeats = now === seen ? repeats + 1 : 0;
+    seen = now;
+    return repeats > 4 ? undefined : redraw(frame);
+  };
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  // Slow rings and a skin of dust bend the image a little; it smears downwards, as in any still pool.
+  const ripple = vec2(drift(2.3, 5).add(drift(6.1, 9).mul(0.4)), drift(2.3, 15).add(drift(6.1, 19).mul(0.4))) as unknown as Vec2;
+  let image = vec3(0) as unknown as Vec3;
+  for (const [down, weight] of [[-0.006, 0.24], [0, 0.34], [0.007, 0.24], [0.016, 0.18]] as const) {
+    image = image.add((mirror.sample(mirror.uvNode!.add(ripple.mul(vec2(0.007, 0.016))).add(vec2(0, down)) as never).rgb as unknown as Vec3).min(6).mul(weight)) as unknown as Vec3;
+  }
+  const { position } = stage.camera;
+  const sight = normalize(vec3(position.x, position.y, position.z).sub(worldPosition)).toVar();
+  // The mirror's own picture has no air in it, so the beam is worked out again along the reflected ray.
+  const bounced = normalize(vec3(sight.x.negate(), sight.y, sight.z.negate()).add(vec3(ripple.x, 0, ripple.y).mul(0.035)));
+  image = hang({ shafts: [shaft] }, image, worldPosition, bounced as unknown as Vec3, float(9) as unknown as Float);
+  const glance = float(1).sub(dot(sight, vec3(0, 1, 0)).clamp(0, 1)).pow(3.2).mul(0.86).add(0.07).toVar();
+  const scum = smoothstep(float(0.05), float(0.5), cloud(1.3, 27).add(cloud(6, 29).mul(0.3))).mul(0.3);
+  const murk = float(0.34).add(scum).toVar();
+  const share = glance.add(glance.oneMinus().mul(murk)).toVar();
+  material.colorNode = image.mul(glance).mul(scum.oneMinus()).add(vec3(0.004, 0.008, 0.008).add(vec3(0.012, 0.018, 0.012).mul(scum)).mul(glance.oneMinus()).mul(murk)).div(share);
+  material.opacityNode = share;
+  const mesh = new Mesh(new PlaneGeometry(HALF * 2 + 1, 18).rotateX(-Math.PI / 2).translate(0, 0, -5), material);
+  stage.put(mesh, false, false);
+}
+
+/** A sealed crypt: a tomb on its steps under a break in the vault, candles about it and standing water before. */
+export async function dungeon(stage: SceneStage): Promise<void> {
+  const [stone, loam, bark] = [await stage.bake('norse-ashlar', 2048), await stage.bake('norse-loam', 1024), await stage.bake('norse-timber', 1024)];
+  stage.view({ position: [-1.55, 1.42, 2.9], yaw: -9.5, pitch: 6.2, fov: 56 });
+  const random = new Random(23);
+  // What stands in the room is drawn before the walls it hides.
+  const [room, masonry, fine, iron, wax] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
+
+  // Side walls, a blind arch in every bay.
+  wall(masonry, turned(-HALF, -0.1, 3, Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 14, { trim: true, spacing: 0.036 });
+  wall(masonry, turned(HALF, -0.1, BACK, -Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 53, { trim: true, spacing: 0.036 });
+  const door = { x: 0.1, half: 1.32, spring: 2.35 };
+  const inDoor = (x: number, y: number): boolean => Math.hypot(x - HALF - door.x, Math.max(y - 0.1 - door.spring, 0)) < door.half + 0.36;
+  wall(masonry, moved(-HALF, -0.1, BACK), HALF * 2, CEILING + 0.2, 0.42, 0.75, 41, { trim: true, spacing: 0.036, without: inDoor });
+
+  // Ceiling slabs, fallen in over the tomb.
+  const fallen = (x: number, z: number): boolean => Math.hypot((x - HOLE[0]) * 0.9, z - HOLE[2]) < HOLE_RADIUS + 0.3 * fractal(x * 2, 1, z * 2, 77, 2);
+  for (let z = 3; z > BACK; z -= 0.72) {
+    let x = -HALF - random.between(0, 0.8);
+    while (x < HALF) {
+      const run = random.between(0.8, 1.5);
+      const isGone = [0.1, 0.5, 0.9].some((t) => fallen(x + run * t, z - 0.36));
+      if (isGone) {
+        for (let part = 0; part < 4; part += 1) {
+          const px = x + run * (part + 0.5) / 4;
+          if (!fallen(px, z - 0.36)) addBlock(masonry, moved(px, CEILING + 0.2 + random.around(0.02), z - 0.36), [run / 4 - 0.012, 0.42, 0.7], { ...DRESSED, spacing: 0.06, chips: 0.07, chipMetres: 0.16 }, Math.round(px * 100) + 6100);
+        }
+      } else addBlock(masonry, moved(x + run / 2, CEILING + 0.2 + random.around(0.02), z - 0.36), [run - 0.014, 0.42, 0.706], { ...DRESSED, spacing: spaced(0.05, z), bevelSteps: 1, scars: 0.012 }, Math.round(x * 100 - z * 1000) + 6000);
+      x += run;
+    }
+  }
+
+  // Pillars and the arches between them; the nearest on the right came down long ago.
+  for (const [index, z] of ARCHES.entries()) {
+    const close = index === 0 ? 96 : 48;
+    pillar(room, -ROW, z, 5, 700 + index * 40, close);
+    pillar(room, ROW, z, index === 0 ? 2 : 5, 900 + index * 40, close);
+    const spacing = spaced(0.03, z);
+    arch(room, 0, SPRING + 0.38, z, ROW - 0.42, 0.5, 0.74, 17, 1100 + index * 30, spacing, index === 0 ? (share) => share > 0.76 : undefined);
+    for (const side of [-1, 1]) {
+      if (index === 0 && side > 0) continue;
+      addBlock(room, moved(side * (ROW + 1.25), SPRING + 0.62, z), [1.75, 0.46, 0.66], { ...DRESSED, spacing }, 1300 + index * 5 + side);
+    }
+    // Spandrels carry the slabs.
+    for (let row = 0; row < 7; row += 1) {
+      const y = SPRING + 0.62 + row * 0.42;
+      for (let x = -ROW - 0.3; x < ROW + 0.3; x += 0.62) {
+        const clear = Math.hypot(x + 0.31, y - SPRING - 0.38) - (ROW + 0.1);
+        if (clear < 0.12 || y > CEILING || (index === 0 && x > -2.2 + row * 0.16)) continue;
+        addBlock(room, moved(x + 0.31, y, z), [0.606, 0.406, 0.6], { ...DRESSED, spacing: spaced(0.045, z), bevelSteps: 2, scars: 0.012 }, 1400 + index * 90 + row * 12 + Math.round(x * 7));
+      }
+    }
+  }
+
+  sealedDoor(fine, masonry, iron, door);
+  tomb(fine, room);
+
+  // What came down: slabs, wedges and drums, half sunk in soil and water.
+  const strew = (x: number, z: number, size: readonly [number, number, number], seed: number, wild = 0.6, sink = 0.35): void => {
+    addBlock(room, lying(x, floorHeight(x, z) + size[1] * (0.5 - sink * 0.4), z, seed, wild), size, { ...DRESSED, chips: 0.07, chipMetres: 0.16, scars: 0.02 }, seed);
+  };
+  strew(-2.0, -5.95, [0.85, 0.36, 0.62], 2001, 0.5);
+  strew(-1.45, -5.2, [0.52, 0.3, 0.42], 2002, 0.9);
+  strew(-2.25, -6.8, [0.7, 0.4, 0.5], 2003, 0.7);
+  strew(-1.75, -6.4, [0.5, 0.34, 0.46], 2004, 1.1, -0.9);
+  strew(1.75, -1.0, [0.62, 0.42, 0.5], 2005, 0.6);
+  strew(2.35, -2.6, [0.5, 0.36, 0.44], 2006, 0.9);
+  strew(0.62, -2.35, [0.42, 0.26, 0.36], 2007, 0.5);
+  strew(3.7, -1.9, [0.7, 0.4, 0.5], 2008, 0.5);
+  for (const [index, [x, z, yaw, lift]] of ([[1.62, -1.95, 0.5, 0.36], [3.2, -2.9, -0.7, 0.36]] as const).entries()) {
+    const at = new Matrix4().makeRotationY(yaw).multiply(new Matrix4().makeRotationX(Math.PI / 2 + 0.06)).setPosition(x, lift, z);
+    addTurned(room, at, [[0, 0.001], ...drumProfile(0.41, 0.45)], { around: 80, lumps: 0.026, lumpMetres: 0.24 }, 2020 + index);
+  }
+  const rubble = new Sculpture();
+  for (let index = 0; index < 260; index += 1) {
+    const heap = index % 2 === 0;
+    const angle = random.between(0, Math.PI * 2);
+    const away = random.next() ** 0.7 * (heap ? 1.7 : 2);
+    const [x, z] = heap ? [-1.7 + Math.cos(angle) * away * 0.75, -6.1 + Math.sin(angle) * away] : [2.3 + Math.cos(angle) * away, -1.9 + Math.sin(angle) * away * 0.8];
+    const radius = 0.02 + 0.12 * random.next() ** 3;
+    addStone(rubble, [x, soilHeight(x, z) + radius * 0.3, z], radius, radius > 0.06 ? 26 : 9, 2100 + index, random.between(0.5, 0.9));
+  }
+
+  // Grave jars, left in twos and threes.
+  const jars = new Sculpture();
+  const profile = (r: number, h: number): Array<readonly [number, number]> => rounded([[0, 0], [r * 0.5, 0], [r * 0.98, h * 0.38], [r, h * 0.58], [r * 0.72, h * 0.8], [r * 0.42, h * 0.87], [r * 0.42, h * 0.93], [r * 0.56, h], [r * 0.46, h], [r * 0.34, h * 0.9], [0, h * 0.86]], 0.03);
+  for (const [index, [x, z, r, h]] of ([[2.35, -5.35, 0.2, 0.52], [2.72, -5.75, 0.16, 0.38], [2.62, -7.6, 0.21, 0.58], [-1.0, -9.6, 0.2, 0.5], [2.25, -9.9, 0.17, 0.44], [-4.2, -5.7, 0.22, 0.6], [-3.85, -6.15, 0.16, 0.36], [3.95, -4.6, 0.21, 0.55]] as const).entries()) {
+    addTurned(jars, lying(x, floorHeight(x, z), z, 2300 + index, 0.05), profile(r, h), { around: 48, lumps: 0.006, lumpMetres: 0.12 }, 2310 + index);
+  }
+  addTurned(jars, new Matrix4().makeRotationY(0.7).multiply(new Matrix4().makeRotationX(1.5)).setPosition(1.05, 0.135, -3.55), profile(0.16, 0.42), { around: 48, lumps: 0.006, lumpMetres: 0.12 }, 2330);
+
+  // Flagstones, each settled in its own way.
+  const paving = new Sculpture();
+  let z = 3;
+  let row = 0;
+  while (z > BACK) {
+    const deep = random.between(0.62, 0.95);
+    let x = -HALF - random.between(0, 0.9);
+    while (x < HALF) {
+      const wide = random.between(0.6, 1.25);
+      const [cx, cz] = [x + wide / 2, z - deep / 2];
+      const y = floorHeight(cx, cz);
+      const at = new Matrix4().makeRotationFromQuaternion(TILT.setFromAxisAngle(new Vector3(random.around(1), 0, random.around(1)).normalize(), random.around(0.022)))
+        .multiply(new Matrix4().makeRotationX(-Math.PI / 2)).setPosition(cx, y - 0.1, cz);
+      const crack = random.next() < 0.3 ? { crack: { from: [random.around(0.8), 1.05], to: [random.around(0.8), -1.05], width: 0.012, depth: 0.02 } } as const : {};
+      addBlock(paving, at, [wide - random.between(0.012, 0.035), deep - random.between(0.012, 0.035), 0.2], { ...STYLE, spacing: spaced(0.024, cz), bevel: 0.018, lumps: 0.012, lumpMetres: 0.4, chips: 0.035, chipMetres: 0.13 }, 3000 + row * 40 + Math.round(x * 10), crack);
+      x += wide;
+    }
+    z -= deep;
+    row += 1;
+  }
+
+  // Roots have come down through the break and along the vault.
+  const roots = new Sculpture();
+  for (let index = 0; index < 46; index += 1) {
+    const stout = index < 11;
+    const angle = random.between(0, Math.PI * 2);
+    const rim = [HOLE[0] + Math.cos(angle) * (HOLE_RADIUS + 0.15), CEILING + 0.35, HOLE[2] + Math.sin(angle) * (HOLE_RADIUS + 0.15)] as const;
+    const drop = stout ? random.between(1.3, 3.1) : random.between(0.5, 2.1);
+    const [sx, sz] = [random.around(0.35), random.around(0.35)];
+    const points: Triple[] = [[rim[0] + Math.cos(angle) * 0.4, rim[1] + 0.1, rim[2] + Math.sin(angle) * 0.4], [rim[0] - Math.cos(angle) * 0.12, rim[1] - 0.12, rim[2] - Math.sin(angle) * 0.12]];
+    for (let knot = 1; knot <= 5; knot += 1) {
+      const t = knot / 5;
+      points.push([rim[0] - Math.cos(angle) * 0.2 + sx * t + random.around(0.11), CEILING + 0.1 - drop * t, rim[2] - Math.sin(angle) * 0.2 + sz * t + random.around(0.11)]);
+    }
+    const girth = stout ? random.between(0.028, 0.062) : random.between(0.006, 0.015);
+    addTube(roots, curve(points, 7), (share) => girth * (1 - share * 0.86), { around: stout ? 12 : 6, lumps: girth * 0.35, lumpMetres: 0.13, flutes: stout ? 0.09 : 0, pointed: true }, 4000 + index);
+  }
+  for (let index = 0; index < 9; index += 1) {
+    const reach = random.between(1.4, 3);
+    const heading = random.between(0, Math.PI * 2);
+    const points = Array.from({ length: 6 }, (_, knot): Triple => {
+      const t = knot / 5;
+      return [HOLE[0] + Math.cos(heading) * (HOLE_RADIUS - 0.1 + reach * t) + random.around(0.12), CEILING - 0.02 - random.next() * 0.05, HOLE[2] + Math.sin(heading) * (HOLE_RADIUS - 0.1 + reach * t) + random.around(0.12)];
+    });
+    addTube(roots, curve(points, 7), (share) => 0.034 * (1 - share * 0.9), { around: 9, lumps: 0.01, lumpMetres: 0.13, pointed: true }, 4100 + index);
+  }
+
+  const lit = smoothstep(float(3.1), float(0.6), worldPosition.xz.sub(vec2(-0.5, -6.5)).length()).toVar() as unknown as Float;
+  const low = smoothstep(float(0.9), float(0), worldPosition.y);
+  const green = lit.mul(0.5).add(low.mul(0.34)).add(0.02) as unknown as Float;
+  const moss = { layer: 'moss', deep: '#141c0d', body: '#2f401d', tip: '#61753a', dry: '#4c5030', dryness: 0.15 } as const;
+  const body = tinted(cryptStone(carved(stone, 1.3)), vec3(1.12, 1.08, 1) as unknown as Vec3);
+  const dress = await stage.coat(body, [
+    { layer: 'dirt', amount: 0.3 }, { layer: 'damp', amount: 0.55, riseMetres: 0.8 }, { ...moss, amount: green as never }
+  ]);
+  stage.add(room.geometry(), dress);
+  const worked = tinted(carved(stone, 0.8), piece.x.mul(0.25).add(1.2) as unknown as Float);
+  const recess = smoothstep(float(-0.004), float(0.02), piece.z.add(cloud(11, 3).mul(0.008)));
+  stage.add(fine.geometry(), await stage.coat(tinted(worked, recess.mul(0.4).add(0.6) as unknown as Float), [
+    { layer: 'dirt', amount: 0.45 }, { layer: 'wear', amount: 0.4 }, { layer: 'streaks', amount: 0.45 }, { ...moss, amount: lit.mul(0.34).add(0.03) as never }
+  ]));
+
+  stage.add(masonry.geometry(), dress);
+
+  // Stone darkens and shines at the water's edge.
+  let flag = tinted(cryptStone(carved(stone, 1.2)), vec3(1.15, 1.08, 0.98) as unknown as Vec3);
+  const soaked = smoothstep(float(0.05), float(0.006), worldPosition.y.add(cloud(4, 61).mul(0.014))).toVar() as unknown as Float;
+  flag = { ...tinted(flag, soaked.mul(-0.5).add(1) as unknown as Float), roughness: mix(flag.roughness, float(0.16), soaked.mul(0.85)) as unknown as Float };
+  stage.camera.layers.enable(SUBMERGED);
+  const flags = stage.add(paving.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }, { ...moss, amount: lit.mul(0.42).add(smoothstep(float(2.4), float(4.6), abs(worldPosition.x)).mul(0.36)).add(0.06) as never }]));
+  const silt = tinted(wrapped(loam, 1.3), vec3(0.5, 0.55, 0.55) as unknown as Vec3);
+  flags.layers.set(SUBMERGED);
+  const mud = stage.add(terrain({ x: [-HALF - 0.4, HALF + 0.4], z: [BACK - 0.4, 3.2] }, 300, 400, soilHeight, 1.4), await stage.coat(silt, [{ ...moss, amount: lit.mul(0.6).add(0.1) as never }]));
+  mud.layers.set(SUBMERGED);
+  stage.add(rubble.geometry(), await stage.coat(tinted(wrapped(stone, 1.2, 1.4), piece.x.mul(0.6).add(0.75) as unknown as Float), [{ layer: 'dirt', amount: 0.45 }, { ...moss, amount: lit.mul(0.4).add(0.1) as never }]));
+  stage.add(roots.geometry(), raise(tinted(carved(bark, 1.5, 1.5), vec3(0.5, 0.52, 0.52) as unknown as Vec3), drift(1, 5, worldPosition.mul(vec3(60, 9, 60)) as unknown as Vec3).mul(0.003) as unknown as Float));
+
+  const glaze = smoothstep(float(0.4), float(0.52), local.y.add(cloud(9, 77).mul(0.05)));
+  stage.add(jars.geometry(), await stage.coat(tinted(wrapped(loam, 0.5, 2), mix(vec3(2.6, 1.75, 1.2), vec3(1.1, 1, 0.9), glaze) as unknown as Vec3), [{ layer: 'dirt', amount: 0.55 }]));
+
+  // Mortar and dark behind the faces.
+  const backing = new Sculpture();
+  const flat: BlockStyle = { bevel: 0.01, spacing: 0.5, lumps: 0, lumpMetres: 1, chips: 0, chipMetres: 1, bevelSteps: 1 };
+  for (const [x, y, zz, w, h, d] of [[-HALF - 0.26, 3, -4, 0.4, 7, 15], [HALF + 0.26, 3, -4, 0.4, 7, 15], [0, 3, BACK - 0.95, 11, 7, 0.4]] as const) addBlock(backing, moved(x, y, zz), [w, h, d], flat, 3);
+  // The earth above, open only at the break.
+  for (const [x0, x1, z0, z1] of [[-6, HOLE[0] - 0.95, BACK - 1, 12], [HOLE[0] + 0.95, 6, BACK - 1, 12], [HOLE[0] - 1, HOLE[0] + 1, BACK - 1, HOLE[2] - 0.9], [HOLE[0] - 1, HOLE[0] + 1, HOLE[2] + 0.9, 12]] as const) {
+    addBlock(backing, moved((x0 + x1) / 2, CEILING + 0.62, (z0 + z1) / 2), [x1 - x0, 0.4, z1 - z0], { ...flat, spacing: 0.1, lumps: 0.1, lumpMetres: 0.4 }, 4);
+  }
+  stage.add(backing.geometry(), raise(tinted(wrapped(loam, 0.9), cloud(1.6, 40).mul(0.8).add(0.85) as unknown as Float), cloud(13, 44).mul(0.012) as unknown as Float));
+
+  pools(stage, MOONBEAM);
+  greenery(stage);
+  await light(stage, iron, wax);
+  addIron(stage, iron);
+  addWax(stage, wax);
+}
+
+/** Soil under the flags, washed into a heap where the roof came in. */
+function soilHeight(x: number, z: number): number {
+  const heap = step(2.1, 0.1, Math.hypot((x + 1.75) * 1.15, z + 6.2));
+  return -0.03 + heap * (0.36 + fractal(x * 2, 0, z * 2, 91, 4) * 0.22) + fractal(x * 4, 2, z * 4, 93, 3) * 0.015;
+}
+
+/** Two leaves of dressed stone under a carved arch, chained shut. */
+function sealedDoor(fine: Sculpture, masonry: Sculpture, iron: Sculpture, door: { x: number; half: number; spring: number }): void {
+  const { x, half, spring } = door;
+  arch(fine, x, spring, BACK + 0.05, half, 0.42, 0.5, 15, 5000, 0.024);
+  arch(fine, x, spring, BACK + 0.12, half + 0.42, 0.12, 0.46, 23, 5050, 0.03);
+  for (const side of [-1, 1]) {
+    for (let row = 0; row < 6; row += 1) addBlock(fine, moved(x + side * (half + 0.21), 0.2 + row * 0.392, BACK + 0.05), [0.43, 0.38, 0.5], { ...DRESSED, spacing: 0.024 }, 5100 + row * 2 + side);
+    addBlock(fine, moved(x + side * (half + 0.25), spring + 0.02, BACK + 0.1), [0.66, 0.14, 0.62], { ...DRESSED, spacing: 0.024 }, 5130 + side);
+    // Each leaf is cut to the arch, slab by slab.
+    for (let slat = 0; slat < 3; slat += 1) {
+      const from = side * (0.012 + slat * half / 3);
+      const middle = from + side * half / 6;
+      const tall = spring + Math.sqrt(Math.max((half + 0.1) ** 2 - middle * middle, 0));
+      addBlock(fine, moved(x + middle, tall / 2, BACK - 0.36 - slat * 0.012), [half / 3 - 0.008, tall, 0.26], { ...DRESSED, bevel: 0.014, spacing: 0.03 }, 5140 + slat * 2 + side);
+    }
+    for (const y of [0.55, 1.35, 3.1]) {
+      addBlock(iron, moved(x + side * half * 0.5, y, BACK - 0.2), [half * 0.92, 0.1, 0.035], { ...DRESSED, bevel: 0.008, spacing: 0.04, scars: 0 }, 5160 + side);
+      for (const stud of [0.18, 0.5, 0.82]) addStone(iron, [x + side * half * stud, y, BACK - 0.175], 0.026, 8, 5170, 1);
+    }
+  }
+  ringKnot(fine, moved(x, 2.25, BACK - 0.2), 0.62, 0.036, 5200);
+  for (const width of [1.75, 1.5, 1.25]) addBlock(masonry, moved(x, 0.36 - width * 0.17, BACK + 0.2 + (1.75 - width) * -0.8 + 0.55), [width * 2, 0.2, 0.7], { ...DRESSED, spacing: 0.06 }, 5230 + Math.round(width * 10));
+}
+
+/** A stone coffin with a ridged lid pushed askew, on three worn steps. */
+function tomb(fine: Sculpture, masonry: Sculpture): void {
+  const [x, y, z] = TOMB;
+  const turn = 0.16;
+  const frame = turned(x, 0, z, turn);
+  const put = (into: Sculpture, at: Triple, size: Triple, style: BlockStyle, seed: number): void => addBlock(into, frame.clone().multiply(moved(...at)), size, style, seed);
+  for (const [step_, [w, d]] of ([[3.9, 2.9], [3.3, 2.3], [2.75, 1.75]] as const).entries()) {
+    // Long kerbs, their joints staggered.
+    const parts = 4 - (step_ % 2);
+    for (let part = 0; part < parts; part += 1) {
+      for (const side of [-1, 1]) put(masonry, [(-0.5 + (part + 0.5) / parts) * w, 0.085 + step_ * 0.17, side * d / 4], [w / parts - 0.01, 0.175, d / 2 - 0.006], { ...DRESSED, bevel: 0.03, chips: 0.05 }, 5300 + step_ * 20 + part * 2 + side);
+    }
+  }
+  const smooth: BlockStyle = { bevel: 0.018, spacing: 0.02, lumps: 0.005, lumpMetres: 0.3, chips: 0.022, chipMetres: 0.09, bevelSteps: 3 };
+  put(fine, [0, y + 0.08, 0], [2.3, 0.16, 1.08], { ...smooth, bevel: 0.03 }, 5400);
+  put(fine, [0, y + 0.45, 0], [2.08, 0.62, 0.86], smooth, 5401);
+  put(fine, [0, y + 0.8, 0], [2.24, 0.1, 1.02], { ...smooth, bevel: 0.03 }, 5402);
+  // Pilasters and panels round the chest, with a carved ring in each.
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < 5; index += 1) put(fine, [-0.98 + index * 0.49, y + 0.45, side * 0.445], [0.1, 0.6, 0.05], { ...smooth, bevel: 0.012 }, 5410 + index);
+    for (let index = 0; index < 4; index += 1) {
+      const at = frame.clone().multiply(new Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(-0.735 + index * 0.49, y + 0.45, side * 0.437));
+      ringKnot(fine, at, 0.155, 0.013, 5430 + index);
+    }
+  }
+  for (const end of [-1, 1]) {
+    ringKnot(fine, frame.clone().multiply(new Matrix4().makeRotationY(end * Math.PI / 2).setPosition(end * 1.045, y + 0.45, 0)), 0.23, 0.018, 5440);
+  }
+  // The lid: a low hipped roof in two halves, slid out of true.
+  const lid = frame.clone().multiply(new Matrix4().makeRotationY(0.09)).multiply(moved(0.07, y + 0.85, 0.06));
+  addBlock(fine, lid.clone().multiply(moved(0, 0.055, 0)), [2.36, 0.11, 1.1], { ...smooth, bevel: 0.024 }, 5450);
+  for (const side of [-1, 1]) {
+    const slab = lid.clone().multiply(new Matrix4().makeRotationX(side * 0.42).setPosition(0, 0.175, side * 0.255));
+    addBlock(fine, slab, [2.2, 0.13, 0.56], smooth, 5452 + side);
+  }
+  const ridge = [-1.08, -0.6, 0, 0.6, 1.08].map((at) => new Vector3(at, 0.305, 0).applyMatrix4(lid));
+  addTube(fine, ridge, () => 0.05, { around: 12, lumps: 0.006, lumpMetres: 0.1, tone: 0.7 }, 5460);
+  for (const side of [-1, 1]) {
+    const face = lid.clone().multiply(new Matrix4().makeRotationX(side * 0.42).setPosition(0, 0.175, side * 0.255)).multiply(new Matrix4().makeRotationX(side > 0 ? -Math.PI / 2 : -Math.PI / 2)).multiply(moved(0, 0, 0.066));
+    for (const at of [-0.72, 0, 0.72]) ringKnot(fine, face.clone().multiply(moved(at, 0, 0)), 0.17, 0.014, 5470 + side);
+  }
+}
+
+/** Ferns and low leaves in the only light there is. */
+function greenery(stage: SceneStage): void {
+  const random = new Random(57);
+  const [ferns, herbs]: [Plant[], Plant[]] = [[], []];
+  for (let index = 0; index < 90; index += 1) {
+    const angle = random.between(0, Math.PI * 2);
+    const away = random.next() ** 0.6 * 1.75;
+    const [x, z] = [-1.75 + Math.cos(angle) * away, -6.1 + Math.sin(angle) * away];
+    const plant = { at: [x, soilHeight(x, z) - 0.01, z] as Triple, size: random.between(0.45, 1.05), turn: random.between(0, 6), tilt: [random.around(0.25), random.around(0.25)] as const };
+    if (index % 5 === 0) ferns.push(plant);
+    else herbs.push(plant);
+  }
+  plantUndergrowth(stage, 'fern', ferns, { dark: [0.02, 0.05, 0.015], light: [0.1, 0.19, 0.05], through: [0.12, 0.26, 0.05] }, 58);
+  plantUndergrowth(stage, 'herb', herbs, { dark: [0.02, 0.05, 0.02], light: [0.09, 0.17, 0.06], through: [0.1, 0.22, 0.05] }, 59);
+}
+
+async function light(stage: SceneStage, iron: Sculpture, wax: Sculpture): Promise<void> {
+  const glows: Glow[] = [];
+  const cluster = (at: Triple, talls: readonly number[], strength: number, casts: boolean, seed: number, lamp: Triple = [at[0], at[1] + 0.42, at[2] + 0.05]): void => {
+    for (const [index, tall] of talls.entries()) {
+      const angle = index * 2.4 + seed;
+      const out = index === 0 ? 0 : 0.05 + 0.028 * index;
+      candle(stage, wax, [at[0] + Math.cos(angle) * out, at[1], at[2] + Math.sin(angle) * out * 0.8], tall, seed * 20 + index, 0.028);
+    }
+    if (strength > 0) stage.lamp('#ff9d55', strength, lamp, casts);
+    glows.push({ at: [at[0], at[1] + 0.2, at[2]], colour: '#ff9548', strength: 0.014, core: 0.16, reach: 0.9 });
+  };
+  cluster([-0.72, 0.35, -5.35], [0.3, 0.2, 0.14, 0.24, 0.09, 0.17], 5, true, 3);
+  cluster([1.72, 0.18, -5.0], [0.24, 0.13, 0.19, 0.08], 5, false, 7, [1.95, 0.75, -5.4]);
+  cluster([2.0, 0.53, -6.3], [0.26, 0.17, 0.1], 0, false, 11);
+  cluster([-1.62, 0.1, -10.0], [0.3, 0.2, 0.26, 0.12], 0, false, 13);
+  cluster([1.85, 0.1, -10.0], [0.22, 0.28, 0.14], 11, false, 17, [0.1, 0.8, -9.3]);
+
+  // A fire basket on three legs, against the left wall.
+  const brazier = [-3.75, 1.02, -3.3] as const;
+  cresset(stage, brazier, 0.27);
+  for (let leg = 0; leg < 3; leg += 1) {
+    const angle = leg / 3 * Math.PI * 2 + 0.5;
+    addTube(iron, curve([[brazier[0] + Math.cos(angle) * 0.25, 1.05, brazier[2] + Math.sin(angle) * 0.25], [brazier[0] + Math.cos(angle) * 0.13, 0.55, brazier[2] + Math.sin(angle) * 0.13], [brazier[0] + Math.cos(angle) * 0.36, 0.02, brazier[2] + Math.sin(angle) * 0.36]], 6), () => 0.017, { around: 8 }, 5500);
+  }
+  for (const [dx, dz, tall, seed] of [[-0.06, 0, 0.62, 3], [0.09, 0.03, 0.48, 9], [0.02, -0.06, 0.74, 15]] as const) flame(stage, [brazier[0] + dx, brazier[1] - 0.05, brazier[2] + dz], tall, FIRE, seed);
+  stage.lamp('#ff9850', 15, [brazier[0] + 0.1, brazier[1] + 0.4, brazier[2] + 0.05]);
+  glows.push({ at: [brazier[0], brazier[1] + 0.25, brazier[2]], colour: '#ff8c40', strength: 0.06, core: 0.3, reach: 1.7 });
+
+  // Moonlight through the break.
+  const towards = [HOLE[0] - AIM[0], HOLE[1] - AIM[1], HOLE[2] - AIM[2]] as const;
+  stage.sky('#5b92b8', '#335a74', '#1a2c36', 0.72);
+  stage.sun('#b7dcff', 9.5, towards, [AIM[0], 2, AIM[2]], 12, 2);
+  stage.lamp('#8ec4e6', 7, [HOLE[0] + 0.4, 3.4, HOLE[2] + 0.4], false);
+  stage.lamp('#86c2ea', 11, [0.2, 2.3, 2.2], false);
+  stage.lamp('#7fbce6', 8, [3.4, 2.7, -0.4], false);
+  stage.haze('#16303c', 0.022, 0.02, 3);
+  flakes(stage, 90, 3, 10, 0.006, [0.6, 0.8, 1], 7);
   stage.compose({
-    exposure: 0.95, shadows: [0.74, 1, 1.04], highlights: [0.98, 1, 1.03], lift: [0.004, 0.018, 0.032], contrast: 1.08, saturation: 1.05,
-    bloom: 0.26, bloomThreshold: 0.9, occlusionMetres: 0.2, occlusion: 0.9
+    exposure: 1.24, occlusionSamples: 8, shadows: [0.9, 1, 1.05], highlights: [1, 1, 1], lift: [0.004, 0.011, 0.018], contrast: 1.08, saturation: 1.05,
+    bloom: 0.1, bloomThreshold: 1.2, occlusionMetres: 0.35, occlusion: 0.9, vignette: 0.32
+  }, {
+    glows, mist: { colour: '#5d8191', density: 0.09, height: 0.34, banks: 0.55 },
+    shafts: [MOONBEAM]
   });
 }

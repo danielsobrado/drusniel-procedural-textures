@@ -1,4 +1,4 @@
-import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, type MeshStandardNodeMaterial } from 'three/webgpu';
+import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshSSSNodeMaterial, type MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, cameraViewMatrix, cos, cross, float, mix, normalize, positionLocal, sin, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
 import { drift } from './layers';
@@ -23,6 +23,8 @@ export interface GrassColours {
   dryness: number;
   /** Sunlight coming through the blade. */
   glow: number;
+  /** Colour that sun behind a blade shines through it with; left out, blades are opaque. */
+  through?: Triple;
 }
 
 const ROWS = 7;
@@ -51,7 +53,7 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
   geometry.setAttribute('form', new InstancedBufferAttribute(forms, 4));
   geometry.instanceCount = blades.length;
 
-  stage.add(geometry, (material: MeshStandardNodeMaterial) => {
+  const dress = (material: MeshStandardNodeMaterial): void => {
     const root = attribute('root', 'vec4') as unknown as Vec4;
     const form = attribute('form', 'vec4') as unknown as Vec4;
     const t = positionLocal.y as unknown as Float;
@@ -81,5 +83,18 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
     material.aoNode = smoothstep(float(-0.1), float(0.6), along).mul(0.6).add(0.4);
     material.roughness = 0.62;
     material.side = DoubleSide;
-  }, casts);
+  };
+  if (colours.through === undefined) {
+    stage.add(geometry, dress, casts);
+    return;
+  }
+  const thin = new MeshSSSNodeMaterial();
+  dress(thin);
+  thin.thicknessColorNode = vec3(...colours.through).mul(smoothstep(float(0), float(0.8), varying(positionLocal.y as unknown as Float))) as never;
+  thin.thicknessDistortionNode = float(0.2) as never;
+  thin.thicknessAmbientNode = float(0.06) as never;
+  thin.thicknessAttenuationNode = float(1) as never;
+  thin.thicknessPowerNode = float(3) as never;
+  thin.thicknessScaleNode = float(1.6) as never;
+  stage.put(new Mesh(geometry, thin), casts);
 }

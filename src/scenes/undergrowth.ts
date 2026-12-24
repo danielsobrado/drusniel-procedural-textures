@@ -1,0 +1,166 @@
+import { BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, Matrix4, MeshSSSNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { attribute, cameraViewMatrix, float, instanceIndex, mix, normalWorldGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
+import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
+import { cloud } from './layers';
+import { Random } from './noise';
+import type { SceneStage, Triple } from './stage';
+
+/** A leaf's material: lit from either side, and glowing with the sun behind it. */
+export function leafMaterial(colour: Vec3, through: Vec3, strength: number, occlusion: Float = float(1) as unknown as Float): MeshSSSNodeMaterial {
+  const material = new MeshSSSNodeMaterial();
+  material.colorNode = colour;
+  material.roughness = 0.75;
+  material.side = DoubleSide;
+  material.aoNode = occlusion;
+  material.thicknessColorNode = through.mul(occlusion) as never;
+  material.thicknessDistortionNode = float(0.25) as never;
+  material.thicknessAmbientNode = float(0.12) as never;
+  material.thicknessAttenuationNode = float(1) as never;
+  material.thicknessPowerNode = float(2.5) as never;
+  material.thicknessScaleNode = float(strength) as never;
+  return material;
+}
+
+/** Collects bare triangles with a tint: [tone, how far out from the stem]. */
+class Leaves {
+  private readonly points: number[] = [];
+  private readonly tints: number[] = [];
+  private readonly indices: number[] = [];
+
+  public point(at: Vector3, tone: number, out: number): number {
+    this.points.push(at.x, at.y, at.z);
+    this.tints.push(tone, out);
+    return this.points.length / 3 - 1;
+  }
+
+  public face(...corners: readonly number[]): void {
+    for (let index = 1; index < corners.length - 1; index += 1) this.indices.push(corners[0]!, corners[index]!, corners[index + 1]!);
+  }
+
+  public geometry(): BufferGeometry {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(this.points), 3));
+    geometry.setAttribute('tint', new BufferAttribute(new Float32Array(this.tints), 2));
+    geometry.setIndex(this.indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+}
+
+const UP = new Vector3(0, 1, 0);
+
+/** A fern half a metre tall: arching fronds, each a double row of tapering leaflets. */
+function fern(seed: number): BufferGeometry {
+  const random = new Random(seed);
+  const leaves = new Leaves();
+  const fronds = 9;
+  for (let frond = 0; frond < fronds; frond += 1) {
+    const heading = (frond + random.around(0.3)) / fronds * Math.PI * 2;
+    const [reach, rise, tone] = [random.between(0.36, 0.62), random.between(0.32, 0.6), random.next()];
+    const out = new Vector3(Math.cos(heading), 0, Math.sin(heading));
+    const side = new Vector3(-out.z, 0, out.x);
+    const spine = (t: number): Vector3 => out.clone().multiplyScalar(reach * t).addScaledVector(UP, rise * (1.9 * t - 1.45 * t * t));
+    const pairs = 19;
+    for (let pair = 1; pair <= pairs; pair += 1) {
+      const t = pair / pairs;
+      const centre = spine(t);
+      const ahead = spine(Math.min(t + 0.03, 1.03)).sub(centre).normalize();
+      const length = 0.135 * Math.sin(Math.min(t * 1.15 + 0.12, 1) * Math.PI) ** 0.8 + 0.012;
+      for (const hand of [-1, 1]) {
+        const away = side.clone().multiplyScalar(hand).addScaledVector(ahead, 0.42).addScaledVector(UP, -0.12).normalize();
+        const root = leaves.point(centre, tone, t);
+        const bulge = centre.clone().addScaledVector(away, length * 0.4);
+        const wide = 0.021;
+        const a = leaves.point(bulge.clone().addScaledVector(ahead, wide * 0.62), tone, t);
+        const b = leaves.point(bulge.clone().addScaledVector(ahead, -wide * 0.62), tone, t);
+        const tip = leaves.point(centre.clone().addScaledVector(away, length).addScaledVector(UP, -length * 0.22), tone, t);
+        leaves.face(root, a, tip, b);
+      }
+    }
+  }
+  return leaves.geometry();
+}
+
+/** A tuft of broad low leaves. */
+function herb(seed: number): BufferGeometry {
+  const random = new Random(seed);
+  const leaves = new Leaves();
+  for (let leaf = 0; leaf < 15; leaf += 1) {
+    const heading = leaf * 2.4 + random.around(0.4);
+    const [length, tone, steep] = [random.between(0.1, 0.24), random.next(), random.between(0.35, 1.2)];
+    const out = new Vector3(Math.cos(heading), 0, Math.sin(heading));
+    const side = new Vector3(-out.z, 0, out.x);
+    const spine = (t: number): Vector3 => out.clone().multiplyScalar(length * t).addScaledVector(UP, length * (steep * t - 0.75 * t * t));
+    let before: readonly number[] | null = null;
+    for (const [t, wide] of [[0, 0.06], [0.3, 0.17], [0.6, 0.24], [0.85, 0.15], [1, 0.01]] as const) {
+      const centre = spine(t);
+      const row = [-1, 0, 1].map((hand) => leaves.point(centre.clone().addScaledVector(side, hand * wide * length).addScaledVector(UP, Math.abs(hand) * wide * length * 0.5), tone, t));
+      if (before !== null) for (const column of [0, 1]) leaves.face(before[column]!, before[column + 1]!, row[column + 1]!, row[column]!);
+      before = row;
+    }
+  }
+  return leaves.geometry();
+}
+
+/** A flower head a unit across facing up, on a stem a unit tall. The tint's second part is 1 on petals, 0 on the eye, 2 on the stem. */
+function flower(petals: number, cup: number): BufferGeometry {
+  const leaves = new Leaves();
+  const rim = (angle: number, out: number, high: number): Vector3 => new Vector3(Math.cos(angle) * out, 1 + high, Math.sin(angle) * out);
+  const eye = leaves.point(new Vector3(0, 1.03, 0), 0, 0);
+  const ring = Array.from({ length: 6 }, (_, index) => leaves.point(rim(index / 6 * Math.PI * 2, 0.15, 0.0), 0, 0));
+  for (let index = 0; index < 6; index += 1) leaves.face(eye, ring[(index + 1) % 6]!, ring[index]!);
+  for (let petal = 0; petal < petals; petal += 1) {
+    const angle = petal / petals * Math.PI * 2;
+    const half = Math.PI / petals * 0.86;
+    const [a, b, c, d, e] = [
+      rim(angle, 0.1, -0.01), rim(angle - half * 0.8, 0.34, cup * 0.12), rim(angle - half * 0.5, 0.5, cup * 0.3), rim(angle + half * 0.5, 0.5, cup * 0.3), rim(angle + half * 0.8, 0.34, cup * 0.12)
+    ].map((at) => leaves.point(at, petal / petals, 1));
+    leaves.face(a!, e!, d!, c!, b!);
+  }
+  const stem = [-0.03, 0.03].flatMap((x) => [leaves.point(new Vector3(x, 0, 0), 0, 2), leaves.point(new Vector3(x, 1, 0), 0, 2)]);
+  leaves.face(stem[0]!, stem[2]!, stem[3]!, stem[1]!);
+  return leaves.geometry();
+}
+
+export type PlantKind = 'fern' | 'herb' | 'daisy' | 'bell';
+
+export interface Plant { at: Triple; size: number; turn: number; tilt?: readonly [number, number] }
+
+export interface PlantColours {
+  dark: Triple;
+  light: Triple;
+  through: Triple;
+  /** Petals of a flower, and its eye. */
+  petal?: Triple;
+  eye?: Triple;
+  strength?: number;
+}
+
+/** Plants many small things at once. A flower's `size` is its height; its head is a sixth of that, or `head` metres. */
+export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: readonly Plant[], colours: PlantColours, seed: number, head = 0.035): void {
+  const own = float(instanceIndex).mul(0.618).fract() as unknown as Float;
+  const tint = varying(attribute('tint', 'vec2')) as unknown as Vec4;
+  const isFlower = kind === 'daisy' || kind === 'bell';
+  let colour = mix(vec3(...colours.dark), vec3(...colours.light), tint.y.mul(0.55).add(own.mul(0.3)).add(tint.x.mul(0.25)).add(cloud(1.7, 7).mul(0.2)).clamp(0, 1)) as unknown as Vec3;
+  let through = vec3(...colours.through) as unknown as Vec3;
+  let shade = smoothstep(float(-0.15), float(0.35), positionGeometry.y).mul(0.75).add(0.25) as unknown as Float;
+  if (isFlower) {
+    const isStem = smoothstep(float(1.4), float(1.6), tint.y);
+    const petal = mix(vec3(...(colours.eye ?? [0.5, 0.3, 0.03])), vec3(...(colours.petal ?? [0.8, 0.8, 0.75])), smoothstep(float(0.2), float(0.8), tint.y));
+    colour = mix(petal, vec3(...colours.dark), isStem) as unknown as Vec3;
+    through = mix(petal, vec3(...colours.through), isStem) as unknown as Vec3;
+    shade = float(1) as unknown as Float;
+  }
+  const material = leafMaterial(colour, through, colours.strength ?? 1.4, shade);
+  const upward = normalize(normalWorldGeometry.mul(normalWorldGeometry.y.sign()).add(vec3(0, 0.7, 0)));
+  material.normalNode = normalize(cameraViewMatrix.transformDirection(upward)) as never;
+  const geometry = kind === 'fern' ? fern(seed) : kind === 'herb' ? herb(seed) : kind === 'daisy' ? flower(9, 0.12) : flower(5, 0.1);
+  const mesh = new InstancedMesh(geometry, material, plants.length);
+  for (const [index, { at, size, turn, tilt = [0, 0] }] of plants.entries()) {
+    const lean = new Quaternion().setFromUnitVectors(UP, new Vector3(tilt[0], 1, tilt[1]).normalize());
+    const spin = new Quaternion().setFromAxisAngle(UP, turn);
+    const wide = isFlower ? head * (0.8 + 0.4 * ((index * 0.618) % 1)) : size;
+    mesh.setMatrixAt(index, new Matrix4().compose(new Vector3(...at), lean.multiply(spin), new Vector3(wide, size, wide)));
+  }
+  stage.put(mesh);
+}
