@@ -3,6 +3,29 @@ import { Random, facets, fractal, noise, smoothstep } from './noise';
 
 export type Point = readonly [number, number, number];
 
+/** Numbers added one after another, kept as they will be sent, so that millions of them take little room. */
+class Growing<Kind extends Float32Array | Uint32Array> {
+  public length = 0;
+
+  public constructor(public values: Kind) {}
+
+  public push(...added: readonly number[]): void {
+    if (this.length + added.length > this.values.length) {
+      const wider = new (this.values.constructor as new (size: number) => Kind)(Math.max(this.values.length * 1.6, 3072) | 0);
+      wider.set(this.values);
+      this.values = wider;
+    }
+    for (const value of added) {
+      this.values[this.length] = value;
+      this.length += 1;
+    }
+  }
+
+  public taken(): Kind {
+    return this.values.slice(0, this.length) as Kind;
+  }
+}
+
 /**
  * Collects many modelled pieces into one mesh, in world space.
  *
@@ -11,14 +34,14 @@ export type Point = readonly [number, number, number];
  * surface stands there, about -1 to 1], and `local` = [x, y, half width, half height] of the face.
  */
 export class Sculpture {
-  private readonly positions: number[] = [];
-  private readonly normals: number[] = [];
-  private readonly uvs: number[] = [];
-  private readonly along: number[] = [];
-  private readonly across: number[] = [];
-  private readonly pieces: number[] = [];
-  private readonly locals: number[] = [];
-  private readonly indices: number[] = [];
+  private readonly positions = new Growing(new Float32Array(0));
+  private readonly normals = new Growing(new Float32Array(0));
+  private readonly uvs = new Growing(new Float32Array(0));
+  private readonly along = new Growing(new Float32Array(0));
+  private readonly across = new Growing(new Float32Array(0));
+  private readonly pieces = new Growing(new Float32Array(0));
+  private readonly locals = new Growing(new Float32Array(0));
+  private readonly indices = new Growing(new Uint32Array(0));
 
   public get vertexCount(): number {
     return this.positions.length / 3;
@@ -44,7 +67,7 @@ export class Sculpture {
   }
 
   public position(index: number): Point {
-    return [this.positions[index * 3]!, this.positions[index * 3 + 1]!, this.positions[index * 3 + 2]!];
+    return [this.positions.values[index * 3]!, this.positions.values[index * 3 + 1]!, this.positions.values[index * 3 + 2]!];
   }
 
   /**
@@ -52,7 +75,7 @@ export class Sculpture {
    * that share a `weld` key share a normal, so a box is smooth over the seams between its faces.
    */
   public smooth(firstVertex: number, firstIndex: number, weld?: readonly number[]): void {
-    const { positions: p, normals: n, indices } = this;
+    const [p, n, indices, count] = [this.positions.values, this.normals.values, this.indices.values, this.indices.length];
     const keyed = new Map<number, number>();
     const owner = (vertex: number): number => {
       if (weld === undefined) return vertex;
@@ -63,7 +86,7 @@ export class Sculpture {
       return vertex;
     };
     const owners = Array.from({ length: this.vertexCount - firstVertex }, (_, index) => owner(index + firstVertex));
-    for (let index = firstIndex; index < indices.length; index += 3) {
+    for (let index = firstIndex; index < count; index += 3) {
       const [a, b, c] = [indices[index]! * 3, indices[index + 1]! * 3, indices[index + 2]! * 3];
       const [ux, uy, uz] = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!];
       const [vx, vy, vz] = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
@@ -91,8 +114,8 @@ export class Sculpture {
 
   public geometry(): BufferGeometry {
     const geometry = new BufferGeometry();
-    const add = (name: string, values: number[], size: number): void => {
-      geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), size));
+    const add = (name: string, values: Growing<Float32Array>, size: number): void => {
+      geometry.setAttribute(name, new BufferAttribute(values.taken(), size));
     };
     add('position', this.positions, 3);
     add('normal', this.normals, 3);
@@ -101,7 +124,7 @@ export class Sculpture {
     add('across', this.across, 3);
     add('piece', this.pieces, 4);
     add('local', this.locals, 4);
-    geometry.setIndex(new BufferAttribute(new Uint32Array(this.indices), 1));
+    geometry.setIndex(new BufferAttribute(this.indices.taken(), 1));
     return geometry;
   }
 }
@@ -243,6 +266,8 @@ export function addBlock(into: Sculpture, matrix: Matrix4, size: Point, style: B
 }
 
 export interface FlagstoneStyle {
+  /** How sharp its corners are; 9 rounds them well, 20 hardly. */
+  squareness?: number;
   bevel: number;
   thickness: number;
   lumps: number;
@@ -269,7 +294,7 @@ export function addFlagstone(
   const place = random.between(0, 90);
   const firstVertex = into.vertexCount;
   const firstIndex = into.indexCount;
-  const roundness = 9;
+  const roundness = style.squareness ?? 9;
   const point = new Vector3();
   for (let ring = 0; ring <= style.rings; ring += 1) {
     // Rings crowd towards the rim, where the shape turns.
@@ -390,13 +415,14 @@ export function addSnowCap(into: Sculpture, at: Point, radius: number, detail: n
   }, seed + 5);
 }
 
-/** Ground as a grid of `columns` by `rows` over the given spans, near rows closer together. */
+/** Ground as a grid of `columns` by `rows` over the given spans. Rows crowd towards the second z, which may be the lesser; columns crowd towards the middle by `gather`. */
 export function terrain(
   spans: { x: readonly [number, number]; z: readonly [number, number] },
   columns: number, rows: number,
   height: (x: number, z: number) => number,
   crowd = 1,
-  masks?: (x: number, z: number) => readonly [number, number, number, number]
+  masks?: (x: number, z: number) => readonly [number, number, number, number],
+  gather = 1
 ): BufferGeometry {
   const count = (columns + 1) * (rows + 1);
   const positions = new Float32Array(count * 3);
@@ -404,7 +430,8 @@ export function terrain(
   for (let row = 0; row <= rows; row += 1) {
     const z = spans.z[0] + (spans.z[1] - spans.z[0]) * (1 - (1 - row / rows) ** crowd);
     for (let column = 0; column <= columns; column += 1) {
-      const x = spans.x[0] + (spans.x[1] - spans.x[0]) * column / columns;
+      const s = column / columns * 2 - 1;
+      const x = (spans.x[0] + spans.x[1]) / 2 + (spans.x[1] - spans.x[0]) / 2 * Math.sign(s) * Math.abs(s) ** gather;
       const index = row * (columns + 1) + column;
       positions.set([x, height(x, z), z], index * 3);
       if (masks !== undefined) paints!.set(masks(x, z), index * 4);
@@ -416,7 +443,7 @@ export function terrain(
     for (let column = 0; column < columns; column += 1) {
       const a = row * (columns + 1) + column;
       const d = a + columns + 1;
-      indices.set([a, d, d + 1, a, d + 1, a + 1], at);
+      indices.set(spans.z[1] > spans.z[0] ? [a, d, d + 1, a, d + 1, a + 1] : [a, d + 1, d, a, a + 1, d + 1], at);
       at += 6;
     }
   }

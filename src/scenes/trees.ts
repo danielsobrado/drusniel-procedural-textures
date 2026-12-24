@@ -25,6 +25,8 @@ export interface TreeForm {
   limbMetres: number;
   boughMetres: number;
   twigMetres: number;
+  /** Share of the trunk, from its top, that bears limbs; the lower ones reach further. */
+  crown?: number;
   /** How crooked the wood grows. */
   gnarl: number;
   /** Leaves in one spray, how far a spray reaches, and the length of a leaf. */
@@ -100,7 +102,8 @@ export function growTree(form: TreeForm, seed: number): Tree {
     const isLeader = limb === 0;
     const angle = (limb + random.around(0.28)) / form.limbs * Math.PI * 2;
     const rise = isLeader ? 1.1 : random.between(0.22, 0.75);
-    const from = bole[bole.length - 1 - (isLeader ? 0 : Math.floor(random.next() * rings * 0.22))]!.clone().lerp(crotch, 0.3);
+    const from = bole[bole.length - 1 - (isLeader ? 0 : Math.floor(random.next() * rings * (form.crown ?? 0.22)))]!.clone();
+    if (form.crown === undefined) from.lerp(crotch, 0.3);
     const heading = new Vector3(Math.cos(angle), rise, Math.sin(angle)).normalize();
     const length = form.limbMetres * random.between(0.78, 1.2) * (isLeader ? 0.68 : 1);
     const path = walk(from, heading, length, 11, 0.2 * form.gnarl, isLeader ? 0.02 : 0.035);

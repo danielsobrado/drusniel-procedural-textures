@@ -6,10 +6,10 @@ import { BEAM, moved, timberBetween, turned } from './carpentry';
 import { addTube, addTurned } from './forms';
 import { plantGrass, type Blade } from './grass';
 import { Yard, buildHouse, lantern, raiseYard, slopes, type House } from './homestead';
-import { plantConifers, raiseHills } from './horizon';
-import { calmed, cloud, drift, ground, raise, tinted, worldNormal, wrapped } from './layers';
+import { plantConifers, raiseHills, shadeOf } from './horizon';
+import { calmed, cloud, drift, ground, paint, raise, tinted, worldNormal, wrapped } from './layers';
 import { Random, fractal, smoothstep as step } from './noise';
-import { Sculpture, addBlock, addSnowCap, addStone, groundAndPatch, type BlockStyle } from './shapes';
+import { Sculpture, addBlock, addSnowCap, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
 import type { SceneStage, Triple } from './stage';
 import { woodpile } from './stores';
 
@@ -23,9 +23,11 @@ interface Rock { x: number; z: number; radius: number; flatness: number }
 
 const ROCKS: readonly Rock[] = [
   { x: 2.75, z: -2.6, radius: 0.52, flatness: 0.72 }, { x: 3.45, z: -2.95, radius: 0.27, flatness: 0.85 }, { x: 2.15, z: -2.25, radius: 0.13, flatness: 0.8 },
+  { x: -3.1, z: 8.4, radius: 0.75, flatness: 0.75 }, { x: -2.1, z: 9.1, radius: 0.32, flatness: 0.8 }, { x: 5.4, z: 12.6, radius: 1, flatness: 0.7 },
   { x: -5.6, z: -9.6, radius: 0.7, flatness: 0.8 }, { x: 8.6, z: -9.5, radius: 0.85, flatness: 0.75 }, { x: 9.6, z: -8.7, radius: 0.4, flatness: 0.7 }, { x: -1.4, z: -15.5, radius: 0.5, flatness: 0.7 }
 ];
-const POSTS = [[-1.75, -4.6, 0.8], [-1.6, -6.1, 0.95], [-1.15, -7.7, 0.62], [-0.75, -9.4, 0.9]] as const;
+/** A fence from the edge of the wood to the corner of the hut. */
+const POSTS = [[-6.9, -5.1, 0.85], [-5.6, -6, 0.9], [-4.3, -6.9, 0.8], [-3.1, -7.8, 0.95], [-2, -8.8, 0.78], [-0.95, -9.8, 0.95], [-0.05, -10.75, 0.9]] as const;
 
 /** The way someone walked from here to the door. */
 function trail(share: number): readonly [number, number] {
@@ -33,7 +35,9 @@ function trail(share: number): readonly [number, number] {
   return [0.45 - 0.75 * Math.sin(share * 3.3) * (1 - share * 0.4) + 1.35 * Math.max(share, 0) ** 2.2, z];
 }
 
-const PRINTS = Array.from({ length: 30 }, (_, index) => {
+/** They came from beyond where the viewer stands. */
+const PRINTS = Array.from({ length: 78 }, (_, step) => {
+  const index = step - 48;
   const share = (index + 0.5) / 30;
   const [x, z] = trail(share);
   const [ax, az] = trail(share + 0.01);
@@ -45,7 +49,7 @@ const PRINTS = Array.from({ length: 30 }, (_, index) => {
 
 /** The lie of the snow before anything stood in it: a rise to the hut, long swells, and ridges the wind has cut. */
 function swell(x: number, z: number): number {
-  let height = 0.85 * step(-4, -11.5, z) * step(-5, 1.5, x) + fractal(x * 0.17, 0, z * 0.2, 71, 3, 0.45) * 0.55 + Math.max(-z - 16, 0) * 0.03;
+  let height = 0.85 * step(-4, -11.5, z) * step(-5, 1.5, x) + fractal(x * 0.17, 0, z * 0.2, 71, 3, 0.45) * 0.55 + Math.max(-z - 16, 0) * 0.03 + Math.max(z - 9, 0) * 0.05;
   // Steep on the lee side, long on the other, and broken into lenses.
   const run = (x * 0.75 + z * 0.55) * 0.62 + fractal(x * 0.4, 1, z * 0.4, 73, 3) * 1.5;
   const wave = run - Math.floor(run);
@@ -88,7 +92,7 @@ function lie(x: number, z: number): number {
 /** A snowbound watch hut at the end of a winter's day: a lit window, a laden spruce, and one line of tracks to the door. */
 export async function snow(stage: SceneStage): Promise<void> {
   const [drifted, crag, timber, loam] = [await stage.bake('norse-drift', 2048), await stage.bake('norse-crag', 1024), await stage.bake('norse-timber', 2048), await stage.bake('norse-loam', 512)];
-  stage.view({ position: [0.2, 1.75, 3], yaw: -1, pitch: 1.5, fov: 58 });
+  stage.view({ position: [0.2, 1.75, 3], yaw: -1, pitch: 1.5, fov: 58, orbit: { ahead: 3.2, far: 1.2 } });
   const random = new Random(88);
 
   // Wind has carved some reaches into ripples and left others smooth as poured cream.
@@ -98,6 +102,18 @@ export async function snow(stage: SceneStage): Promise<void> {
   const grain = drift(160, 5).mul(0.0003).add(drift(330, 9).mul(0.0002)).add(cloud(2.2, 21).mul(0.01));
   white = raise({ ...white, occlusion: mix(float(1), white.occlusion, 0.5) as unknown as Float }, grain as unknown as Float);
   for (const part of groundAndPatch({ x: [-60, 60], z: [-75, 3.2] }, [1000, 760], 2.4, { x: [-4.5, 5], z: [-8, 3.2] }, [900, 1060], lie)) stage.add(part, white);
+  const plant = (list: ReadonlyArray<readonly [number, number, number]>): Array<readonly [number, number, number, number]> => list.map(([x, z, tall]) => [x, lie(x, z) - 0.2, z, tall] as const);
+  // The wood the walker came out of: left of the viewer, behind, and to the right.
+  const wood = [
+    plant([[-13.5, 1.5, 9], [-11.2, -3.6, 6.2], [-17, -2.5, 11.5], [-19.5, 5, 10], [-15.5, 8, 7.5], [-24, 0, 12.5], [-23, 10, 11], [-9.6, 5.4, 2.1]]),
+    plant([[-5.6, 13.5, 7.8], [-9.5, 17, 10.5], [-3.4, 19.5, 9.4], [6.2, 16.5, 8.8], [9.6, 21, 11.5], [3.4, 25, 10], [-12.5, 23, 12], [-1.4, 28, 11.5], [2.7, 12.4, 1.4], [14, 15, 9.6]]),
+    plant([[14.2, 2.6, 8.6], [12.4, -3.4, 5.2], [18.5, -1.5, 11], [17, 7.5, 9.8], [22.5, 3.5, 12.4], [20, -8, 9], [25, -5, 11.5], [11.6, 6.8, 1.9]])
+  ];
+  const shade = shadeOf(wood.flat(), SUN);
+  const shaded = tinted(white, mix(vec3(1), vec3(0.62, 0.7, 0.82), paint.x) as unknown as Vec3);
+  const masks = (x: number, z: number): readonly [number, number, number, number] => [shade(x, z), 0, 0, 0];
+  stage.add(terrain({ x: [-75, 75], z: [80, 2.9] }, 420, 300, (x, z) => lie(x, z) - (Math.abs(x - 0.5) < 3.2 && z < 18.4 && z > 3.4 ? 0.4 : 0), 2.4, masks, 2.2), shaded, false);
+  stage.add(terrain({ x: [-3, 4], z: [18.8, 3.1] }, 300, 620, lie, 1, masks), shaded, false);
 
   const [stones, caps, ice] = [new Sculpture(), new Sculpture(), new Sculpture()];
   for (const [index, rock] of ROCKS.entries()) {
@@ -152,11 +168,11 @@ export async function snow(stage: SceneStage): Promise<void> {
     addTube(yard.wood, [-0.2, 0.4, 1].map((t) => new Vector3(x + lean * t, y + tall * t, z + lean * 0.4 * t)), () => 0.062, { around: 18, sawn: true, lumps: 0.012, lumpMetres: 0.16, flutes: 0.04, fluteCount: 5 }, 270 + index);
     addBlock(caps, turned(x + lean, y + tall + 0.05, z + lean * 0.4, index), [0.17, 0.15, 0.16], { ...PILLOW, bevel: 0.066, spacing: 0.02, lumps: 0.02, lumpMetres: 0.15 }, 280 + index);
   }
-  for (const [from, to, high] of [[0, 1, 0.55], [2, 3, 0.42]] as const) {
+  for (const [from, to, high] of [[0, 1, 0.3], [0, 1, 0.62], [1, 2, 0.32], [1, 2, 0.64], [2, 3, 0.6], [3, 4, 0.3], [3, 4, 0.58], [4, 5, 0.33], [5, 6, 0.3], [5, 6, 0.65]] as const) {
     const [a, b] = [POSTS[from], POSTS[to]];
-    const [start, end] = [[a[0], swell(a[0], a[1]) + high, a[1]], [b[0], swell(b[0], b[1]) + high * (from === 0 ? 1 : 0.55), b[1]]] as const;
-    timberBetween(yard.wood, start, end, 0.06, 0.09, 290 + from, { ...BEAM, spacing: 0.04, bevel: 0.02 });
-    timberBetween(caps, [start[0], start[1] + 0.07, start[2]], [end[0], end[1] + 0.07, end[2]], 0.085, 0.07, 292 + from, { ...PILLOW, bevel: 0.03, spacing: 0.03, lumps: 0.02, lumpMetres: 0.25 });
+    const [start, end] = [[a[0], swell(a[0], a[1]) + high, a[1]], [b[0], swell(b[0], b[1]) + high * (from === 4 || from === 2 ? 0.45 : 1), b[1]]] as const;
+    timberBetween(yard.wood, start, end, 0.06, 0.09, 290 + from * 7 + Math.round(high * 10), { ...BEAM, spacing: 0.04, bevel: 0.02 });
+    timberBetween(caps, [start[0], start[1] + 0.07, start[2]], [end[0], end[1] + 0.07, end[2]], 0.085, 0.07, 292 + from * 7 + Math.round(high * 10), { ...PILLOW, bevel: 0.03, spacing: 0.03, lumps: 0.02, lumpMetres: 0.25 });
   }
   await raiseYard(stage, yard, { timber, stone: crag, loam }, {
     wood: [{ layer: 'snow', amount: smoothstep(float(-0.3), float(0.5), cloud(1.6, 93)).mul(0.4) as never }, { layer: 'frost', amount: 0.3 }], stone: [{ layer: 'snow', amount: 0.5 }], woodTint: [0.72, 0.68, 0.66]
@@ -170,7 +186,7 @@ export async function snow(stage: SceneStage): Promise<void> {
 
   // Last summer's grass stands through the crust in the lee of things.
   const straws: Blade[] = [];
-  for (const [cx, cz, spread, count] of [[2.1, -3.0, 0.45, 60], [-1.55, -4.4, 0.3, 40], [-1.0, -7.4, 0.4, 36], [-2.2, -1.6, 0.35, 46], [3.6, -4.6, 0.5, 34], [1.5, -0.9, 0.2, 22], [8, -9, 0.7, 40]] as const) {
+  for (const [cx, cz, spread, count] of [[2.1, -3.0, 0.45, 60], [-3.2, -7.6, 0.4, 40], [-1.1, -9.6, 0.4, 36], [-2.2, -1.6, 0.35, 46], [3.6, -4.6, 0.5, 34], [1.5, -0.9, 0.2, 22], [8, -9, 0.7, 40], [-2.6, 7.9, 0.6, 60], [4.6, 11.7, 0.7, 60], [2.4, 6.4, 0.4, 36]] as const) {
     for (let index = 0; index < count; index += 1) {
       const [angle, out] = [random.between(0, 6.28), spread * random.next() ** 0.8];
       const [x, z] = [cx + Math.cos(angle) * out, cz + Math.sin(angle) * out * 0.7];
@@ -179,9 +195,9 @@ export async function snow(stage: SceneStage): Promise<void> {
   }
   plantGrass(stage, straws, { root: [0.16, 0.11, 0.06], middle: [0.3, 0.21, 0.11], tip: [0.45, 0.33, 0.18], dry: [0.5, 0.38, 0.22], dryness: 0.6, glow: 0.02, through: [0.4, 0.26, 0.1] });
 
-  const plant = (list: ReadonlyArray<readonly [number, number, number]>): Array<readonly [number, number, number, number]> => list.map(([x, z, tall]) => [x, lie(x, z) - 0.2, z, tall] as const);
-  plantConifers(stage, plant([[-3.75, -4.6, 6.4]]), '#22352f', 61, true, 0.7, true);
-  plantConifers(stage, plant([[-7.4, -11, 7.6], [-9.8, -15, 9.4], [-5.2, -17.5, 5.4], [9.6, -15.5, 8.6], [12.4, -18, 11], [7.8, -21.5, 9.6], [-12.5, -20, 11.5], [-2.7, -23, 6.6], [15.5, -22, 8.4], [1.2, -26, 8], [-6.2, -9.1, 1.5], [7.6, -11.4, 1.9]]), '#263a35', 71, true, 0.7, true);
+  plantConifers(stage, plant([[-3.75, -4.6, 6.4]]), '#3a5145', 60, true, 0.7, true, undefined, 1);
+  for (const [index, part] of wood.entries()) plantConifers(stage, part, '#38504a', 91 + index * 7, false, 0.7, true);
+  plantConifers(stage, plant([[-7.4, -11, 7.6], [-9.8, -15, 9.4], [-5.2, -17.5, 5.4], [9.6, -15.5, 8.6], [12.4, -18, 11], [7.8, -21.5, 9.6], [-12.5, -20, 11.5], [-2.7, -23, 6.6], [15.5, -22, 8.4], [1.2, -26, 8], [-6.2, -9.1, 1.5], [7.6, -11.4, 1.9]]), '#38504a', 71, true, 0.7, true);
 
   stage.sky('#2f5f9e', '#e9b58e', '#8f9bb0', 0.62, { colour: '#ffc27e', direction: SUN, strength: 0.95, tightness: 11, veils: true }, { colour: '#ffd9bb', shade: '#7284a6', amount: 0.85, seed: 12 });
   raiseHills(stage, { near: 48, far: 95, foot: 0, rise: 13, hills: 0.12, from: 65, to: -65, low: '#9fb0c8', high: '#d9dfe8', trees: 420, treeMetres: 8, leaf: '#1f2e34', seed: 51, snow: 0.3 });

@@ -4,8 +4,8 @@ import type { Float, Vec3 } from '../surface/nodes/types';
 import { hummocks, plume } from './air';
 import { BEAM, HEWN, PLAIN, barrel, braid, moved, timberBetween, turned } from './carpentry';
 import { addTube, curve } from './forms';
-import { plantGrass, type Blade } from './grass';
-import { Yard, buildHouse, lantern, layShingles, raiseYard, slopes, wattle, type House } from './homestead';
+import { plantGrass, strewn, type Blade } from './grass';
+import { Yard, buildHouse, lantern, layShingles, raiseYard, slopes, wattle, type House, type Stuffs } from './homestead';
 import { plantConifers, raiseHills } from './horizon';
 import { calmed, carved, cloud, cover, drift, ground, mixLayers, piece, raise, tinted, worldNormal, worldPosition, wrapped } from './layers';
 import { Random, fractal, smoothstep as step } from './noise';
@@ -19,7 +19,7 @@ import { SUBMERGED, layWater } from './water';
 const WELL = [1.75, -7.4] as const;
 const GATE = [0.7, -25] as const;
 /** Where rain stands in the lane: [x, z, reach along x, along z, depth]. */
-const HOLLOWS = [[-1.05, -1.75, 1.15, 0.75, 0.125], [0.95, -3.15, 0.8, 0.6, 0.095], [-1.35, -5.2, 0.7, 1.15, 0.1], [-0.35, -8.2, 0.6, 1.3, 0.06]] as const;
+const HOLLOWS = [[-1.7, -1.95, 0.75, 0.6, 0.13], [1.15, -3.2, 0.65, 0.45, 0.115], [-1.95, -5.1, 0.55, 0.9, 0.11], [0.75, -6.1, 0.5, 0.55, 0.11], [-2.1, -8.6, 0.45, 0.9, 0.09]] as const;
 const RAIN = -0.022;
 
 /** The middle of the lane: in past the viewer, round the well, and up to the gate. */
@@ -34,17 +34,22 @@ function reach(z: number): number {
 function lie(x: number, z: number): number {
   const climb = Math.max(-z - 9, 0) * 0.052;
   const out = Math.abs(x - lane(z));
-  const camber = -0.03 * Math.min(out / 2.6, 1) ** 2 + step(reach(z), reach(z) + 0.7, out) * 0.075;
+  // Laid to a crown, so that rain runs to the sides and stands only where the bed has sunk.
+  const camber = 0.075 * (1 - Math.min(out / 2.4, 1) ** 2) - 0.012 + step(reach(z), reach(z) + 0.7, out) * 0.075;
   const wheels = Math.exp(-(((out - 0.72) / 0.17) ** 2)) * 0.03 * (0.6 + 0.6 * fractal(z * 0.6, x > lane(z) ? 1 : 2, 0, 71, 2));
   let height = climb + camber - wheels + fractal(x * 0.5, 0, z * 0.5, 5, 3) * 0.05;
-  for (const [cx, cz, rx, rz, deep] of HOLLOWS) height -= deep * 1.35 * Math.exp(-((((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2) ** 1.6));
+  for (const [cx, cz, rx, rz, deep] of HOLLOWS) {
+    if (Math.abs(x - cx) > rx * 2.5 || Math.abs(z - cz) > rz * 2.5) continue;
+    const ragged = 1 + fractal(x * 1.5, 7, z * 1.5, 73, 3) * 0.9;
+    height -= deep * 1.35 * Math.exp(-(((((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2) * ragged) ** 1.6));
+  }
   return height;
 }
 
 interface Site { x: number; z: number; radius: number }
 
-/** Sizes stones as they came off the cart: broad slabs first, then setts between them, then what fills the gaps. */
-function setOut(random: Random): Site[] {
+/** Sizes stones as they came off the cart: broad slabs first, then setts between them, then what fills the gaps. They run `long` metres from `from`. */
+function setOut(random: Random, from: number, long: number, share: number): Site[] {
   const cell = 0.4;
   const sites: Site[] = [];
   const grid = new Map<number, Site[]>();
@@ -54,17 +59,17 @@ function setOut(random: Random): Site[] {
     for (let i = -span; i <= span; i += 1) for (let k = -span; k <= span; k += 1) found.push(...grid.get(key(x + i * cell, z + k * cell)) ?? []);
     return found;
   };
-  for (const [tries, low, high] of [[900, 0.25, 0.36], [6500, 0.15, 0.22], [16000, 0.095, 0.14], [22000, 0.06, 0.085]] as const) {
-    for (let index = 0; index < tries; index += 1) {
-      const z = 1 - 26.5 * random.next();
+  for (const [tries, low, high] of [[350, 0.21, 0.27], [7500, 0.15, 0.22], [22000, 0.1, 0.145], [34000, 0.062, 0.09], [30000, 0.042, 0.055]] as const) {
+    for (let index = 0; index < tries * share; index += 1) {
+      const z = from + long * random.next();
       const across = random.around(1) * (reach(z) + 0.35);
       const x = lane(z) + across;
       const radius = random.between(low, high);
       // Slabs keep to the walked middle and to the well; the edges have lost half their stones.
       if (low > 0.2 && fractal(x * 0.5, 3, z * 0.4, 81, 2) + step(2.6, 1.2, Math.hypot(x - WELL[0], z - WELL[1])) * 0.5 < 0.02) continue;
       if (Math.abs(across) > reach(z) - 0.35 && fractal(x * 1.1, 0, z * 1.1, 83, 3) < 0.02 + (Math.abs(across) - reach(z)) * 0.5) continue;
-      if (fractal(x * 0.8, 5, z * 0.8, 87, 3) < -0.36) continue;
-      if (nearby(x, z).some((site) => Math.hypot(site.x - x, site.z - z) < (site.radius + radius) * 0.93)) continue;
+      if (fractal(x * 0.8, 5, z * 0.8, 87, 3) < -0.46) continue;
+      if (nearby(x, z).some((site) => Math.hypot(site.x - x, site.z - z) < (site.radius + radius) * 0.87)) continue;
       const site = { x, z, radius };
       sites.push(site);
       const bucket = grid.get(key(x, z));
@@ -73,6 +78,37 @@ function setOut(random: Random): Site[] {
     }
   }
   return sites;
+}
+
+/** Cuts each stone to fit between its neighbours and lays it. */
+function pave(into: (site: Site) => Sculpture, sites: readonly Site[], random: Random, detail: number): void {
+  const buckets = new Map<string, Site[]>();
+  for (const site of sites) {
+    const id = `${Math.floor(site.x)},${Math.floor(site.z)}`;
+    buckets.set(id, [...buckets.get(id) ?? [], site]);
+  }
+  for (const [index, site] of sites.entries()) {
+    const sides: Array<[number, number]> = [];
+    for (let i = -1; i <= 1; i += 1) {
+      for (let k = -1; k <= 1; k += 1) {
+        for (const other of buckets.get(`${Math.floor(site.x) + i},${Math.floor(site.z) + k}`) ?? []) {
+          if (other === site) continue;
+          const [dx, dz] = [other.x - site.x, other.z - site.z];
+          const span = Math.hypot(dx, dz);
+          if (span > site.radius + other.radius + 0.42) continue;
+          sides.push([Math.atan2(dz, dx), Math.max((span * span + site.radius ** 2 - other.radius ** 2) / (2 * span) - random.between(0.002, 0.011), 0.035)]);
+        }
+      }
+    }
+    // A stone with a gap beside it still ends somewhere.
+    const isEdge = Math.abs(site.x - lane(site.z)) > reach(site.z) - 0.5;
+    for (let side = 0; side < 6; side += 1) sides.push([side / 6 * 6.28 + random.around(0.5), site.radius * (isEdge ? random.between(1.05, 1.5) : random.between(1.45, 2.1))]);
+    const away = Math.hypot(site.x + 0.35, site.z - 1.7);
+    const fine = detail * Math.min(Math.max(3.6 / away, 0.3), 1.1) * Math.min(Math.max(site.radius / 0.17, 0.65), 1.4);
+    addFlagstone(into(site), [site.x, lie(site.x, site.z) + 0.03 + random.around(0.007) + site.radius * 0.025, site.z], sides, {
+      squareness: random.between(12, 24), bevel: random.between(0.014, 0.034), thickness: 0.07, lumps: random.between(0.005, 0.017), lumpMetres: random.between(0.12, 0.34), chips: random.between(0.01, 0.05), around: Math.max(14, Math.round(46 * fine)), rings: Math.max(4, Math.round(11 * fine))
+    }, index + 7);
+  }
 }
 
 const HOUSES: readonly House[] = [
@@ -105,43 +141,21 @@ export async function cobble(stage: SceneStage): Promise<void> {
   const [stone, loam, turf, timber, hewn] = [
     await stage.bake('norse-flagstone', 2048), await stage.bake('norse-loam', 1024), await stage.bake('norse-turf', 512), await stage.bake('norse-timber', 2048), await stage.bake('norse-hewn', 1024)
   ];
-  stage.view({ position: [-0.35, 1.55, 1.7], yaw: -1.5, pitch: 2.2, fov: 58 });
+  stage.view({ position: [-0.35, 1.55, 1.7], yaw: -1.5, pitch: 2.2, fov: 58, orbit: { ahead: 3, far: 1.15 } });
   const random = new Random(41);
 
-  const sites = setOut(random);
   const paving = new Sculpture();
-  const buckets = new Map<string, Site[]>();
-  for (const site of sites) {
-    const id = `${Math.floor(site.x)},${Math.floor(site.z)}`;
-    buckets.set(id, [...buckets.get(id) ?? [], site]);
-  }
-  for (const [index, site] of sites.entries()) {
-    const sides: Array<[number, number]> = [];
-    for (let i = -1; i <= 1; i += 1) {
-      for (let k = -1; k <= 1; k += 1) {
-        for (const other of buckets.get(`${Math.floor(site.x) + i},${Math.floor(site.z) + k}`) ?? []) {
-          if (other === site) continue;
-          const [dx, dz] = [other.x - site.x, other.z - site.z];
-          const span = Math.hypot(dx, dz);
-          if (span > site.radius + other.radius + 0.22) continue;
-          sides.push([Math.atan2(dz, dx), Math.max((span * span + site.radius ** 2 - other.radius ** 2) / (2 * span) - random.between(0.002, 0.013), 0.035)]);
-        }
-      }
-    }
-    // A stone with a gap beside it still ends somewhere.
-    for (let side = 0; side < 7; side += 1) sides.push([side / 7 * 6.28 + random.around(0.4), site.radius * random.between(1.4, 1.95)]);
-    const away = Math.hypot(site.x + 0.35, site.z - 1.7);
-    const fine = Math.min(Math.max(3.6 / away, 0.3), 1.1) * Math.min(Math.max(site.radius / 0.17, 0.65), 1.4);
-    addFlagstone(paving, [site.x, lie(site.x, site.z) + 0.034 + random.around(0.011) + site.radius * 0.03, site.z], sides, {
-      bevel: random.between(0.018, 0.05), thickness: 0.07, lumps: random.between(0.005, 0.017), lumpMetres: random.between(0.12, 0.34), chips: random.between(0.01, 0.05), around: Math.max(14, Math.round(64 * fine)), rings: Math.max(4, Math.round(15 * fine))
-    }, index + 7);
-  }
+  const [onward, beyond] = [new Sculpture(), new Sculpture()];
+  pave(() => paving, setOut(random, 1, -26.5, 1), random, 1);
+  // Behind the viewer the lane goes on out of the village.
+  const hind = new Random(43);
+  pave((site) => site.z < 4.5 ? onward : beyond, setOut(hind, 0.95, 21, 0.72), hind, 0.72);
 
   const damp = cloud(0.42, 19).add(cloud(1.9, 23).mul(0.3)).toVar();
   const wayward = abs(worldPosition.x.add(0.4)).toVar();
   const edge = smoothstep(float(1.3), float(3), wayward).toVar();
   const mossy = ground(turf, 1);
-  const green = mix(vec3(0.03, 0.05, 0.012), vec3(0.12, 0.155, 0.035), smoothstep(float(-0.3), float(0.4), cloud(7, 29))) as unknown as Vec3;
+  const green = mix(vec3(0.045, 0.075, 0.018), vec3(0.17, 0.22, 0.05), smoothstep(float(-0.3), float(0.4), cloud(7, 29))) as unknown as Vec3;
   mossy.colour = mix(mossy.colour, green, 0.7) as unknown as Vec3;
   const soaked = smoothstep(float(0.03), float(-0.006), worldPosition.y.sub(RAIN).add(cloud(4, 61).mul(0.02))).toVar() as unknown as Float;
 
@@ -166,18 +180,33 @@ export async function cobble(stage: SceneStage): Promise<void> {
   laid = { ...tinted(laid, soaked.mul(-0.45).add(1) as unknown as Float), roughness: mix(laid.roughness, float(0.14), soaked.mul(0.9)) as unknown as Float };
   const stones = stage.add(paving.geometry(), await stage.coat(laid, [{ layer: 'wet', amount: smoothstep(float(-0.3), float(0.5), cloud(0.6, 57)).mul(0.34).add(0.14) as never }]));
   stones.layers.set(SUBMERGED);
+  for (const part of [onward, beyond]) stage.add(part.geometry(), laid, false).layers.set(SUBMERGED);
 
   let bed = tinted(ground(loam, 1.6), drift(0.8, 5).mul(0.3).add(0.72) as unknown as Float);
   const grown = smoothstep(float(-0.05), float(0.35), damp.add(edge.mul(0.55)).sub(0.1).add(drift(9, 31).mul(0.16))).toVar() as unknown as Float;
   bed = raise(mixLayers(bed, mossy, grown), hummocks(12, 33, grown).mul(0.014) as unknown as Float);
   bed = { ...tinted(bed, soaked.mul(-0.4).add(1) as unknown as Float), roughness: mix(bed.roughness, float(0.2), soaked.mul(0.8)) as unknown as Float };
-  stage.add(terrain({ x: [-75, 75], z: [-90, 2.4] }, 1100, 800, (x, z) => lie(x, z) + fractal(x * 6, 2, z * 6, 9, 3) * 0.012, 3), bed).layers.set(SUBMERGED);
+  // Earth and grit are trodden in between the stones, almost to their shoulders.
+  const rough = (x: number, z: number): number => lie(x, z) + 0.017 * step(reach(z) + 0.4, reach(z) - 0.3, Math.abs(x - lane(z))) + fractal(x * 6, 2, z * 6, 9, 3) * 0.012;
+  stage.add(terrain({ x: [-90, 90], z: [-90, 2.4] }, 640, 460, rough, 3, undefined, 1.3), bed).layers.set(SUBMERGED);
+  stage.add(terrain({ x: [-90, 90], z: [90, 2.3] }, 360, 250, rough, 2.8, undefined, 2.2), bed).layers.set(SUBMERGED);
+
+  const gravel = new Sculpture();
+  for (let index = 0; index < 5200; index += 1) {
+    const z = 0.9 - 9.5 * random.next() ** 1.4;
+    const x = lane(z) + random.around(1) * (reach(z) + 0.5);
+    if (random.next() > 0.45 + fractal(x * 1.4, 3, z * 1.4, 89, 2) * 1.6) continue;
+    const radius = 0.006 + 0.016 * random.next() ** 2;
+    addStone(gravel, [x, rough(x, z) + radius * 0.3, z], radius, 2, index + 9000, 0.7);
+  }
+  stage.add(gravel.geometry(), tinted(wrapped(stone, 1), piece.x.mul(0.8).add(0.5) as unknown as Float), false).layers.set(SUBMERGED);
 
   const yard = new Yard();
   for (const house of HOUSES) buildHouse(yard, house);
   well(stage, yard);
   gate(stage, yard);
   wattle(yard, [[4.75, -2.2], [5.6, -3.7], [8.2, -5], [12, -5.6]], lie, 1.05, 1, 6800);
+  await onwards(stage, { timber, stone: hewn, loam });
   plume(stage, [-6.9, 5.1, -8.1], 5.5, 2.6, [0.24, 0.26, 0.31], 0.34, 5);
   plume(stage, [8.3, 6.2, -14.8], 6, 2.4, [0.24, 0.26, 0.31], 0.3, 9);
   clutter(stage, yard, random);
@@ -187,18 +216,20 @@ export async function cobble(stage: SceneStage): Promise<void> {
   });
   verge(stage, random);
 
-  layWater(stage, { level: RAIN, centre: [-0.2, -5], size: [7, 12], sharpness: 0.5, ripples: 1.6, bend: 0.006, body: [0.012, 0.013, 0.014], murk: 0.5, least: 0.2 });
+  layWater(stage, { level: RAIN, centre: [-0.2, -5], size: [7, 12], sharpness: 0.5, ripples: 2.3, bend: 0.02, body: [0.012, 0.013, 0.014], murk: 0.5, least: 0.2,
+    // The strip of bright sky between the roofs would lie in a puddle like a sheet of paper.
+    finish: (image) => image.div(image.r.max(image.g).max(image.b).mul(1.1).add(1)) as unknown as Vec3 });
 
   stage.sky('#17386b', '#8f9aa0', '#1b1d22', 0.6, { colour: '#ffb468', direction: [-0.12, 0.05, -1], strength: 0.95, tightness: 9, veils: true }, { colour: '#d9a987', shade: '#2f4260', amount: 0.8, seed: 23 });
-  raiseHills(stage, { near: 60, far: 120, foot: 1, rise: 13, hills: 0.12, from: 65, to: -65, low: '#2a3324', high: '#4c4a36', trees: 420, treeMetres: 8, leaf: '#141f1b', seed: 31 });
+  raiseHills(stage, { near: 60, far: 120, foot: -0.8, rise: 14.8, hills: 0.12, from: 65, to: -65, low: '#2a3324', high: '#4c4a36', trees: 420, treeMetres: 8, leaf: '#141f1b', seed: 31 });
   raiseHills(stage, { near: 150, far: 260, foot: 4, rise: 50, hills: 0.15, from: 65, to: -65, low: '#38403a', high: '#5b5550', trees: 500, treeMetres: 11, leaf: '#18221f', seed: 37 });
   stage.sun('#ffae74', 1.3, [-0.34, 0.3, -1], [0, 0, -9], 15, 3);
   // The near window throws its light on the firewood and the stones below it.
-  stage.lamp('#ffa050', 4.5, [-2.72, 1.3, -3.9], false);
+  stage.lamp('#ffa050', 3.6, [-2.2, 1.35, -2.3], false);
   stage.fill('#6d97c8', '#3c3a36', 1.05);
   stage.haze('#5d6c80', 0.009, 0.03, 8, 0.45);
   stage.compose({
-    exposure: 1.24, shadows: [0.9, 0.98, 1.08], highlights: [1.03, 0.99, 0.95], lift: [0.008, 0.013, 0.024], contrast: 1.08, saturation: 1.02, occlusion: 0.9, occlusionMetres: 0.22, bloom: 0.12, bloomThreshold: 1.2, occlusionSamples: 8, occlusionScale: 0.6, vignette: 0.3
+    exposure: 1.24, shadows: [0.9, 0.98, 1.08], highlights: [1.03, 0.99, 0.95], lift: [0.008, 0.013, 0.024], contrast: 1.08, saturation: 1.02, occlusion: 0.9, occlusionMetres: 0.22, bloom: 0.12, bloomThreshold: 1.2, occlusionSamples: 6, occlusionScale: 0.5, vignette: 0.3
   }, { glows: yard.glows, mist: { colour: '#6b7088', density: 0.014, height: 0.8, level: 0, banks: 0.2 } });
 }
 
@@ -234,7 +265,7 @@ function well(stage: SceneStage, yard: Yard): void {
   braid(yard.wood, frame.clone().multiply(moved(-0.85, 2.12, 0.085)), 1.7, 0.13, 6230, 40);
   // The little roof: its ridge runs from post to post.
   for (const [index, { matrix, run, long }] of slopes(frame.clone().multiply(new Matrix4().makeRotationY(Math.PI / 2)), { width: 1.7, depth: 2.3, wall: 2.02, rise: 0.92, over: [0.22, 0.24] }).entries()) {
-    layShingles(yard.shingle, yard.dark, matrix, run, long, 0.8, 6240 + index);
+    layShingles(yard.shingle, yard.dark, matrix, run, long, 0.4, 6240 + index);
     for (const end of [-1, 1]) {
       const [a, b] = [new Vector3(end * (long / 2 - 0.02), -0.05, 0.03).applyMatrix4(matrix), new Vector3(end * (long / 2 - 0.02 - index * 0.05), run + 0.24, 0.03).applyMatrix4(matrix)];
       timberBetween(yard.wood, [a.x, a.y, a.z], [b.x, b.y, b.z], 0.045, 0.14, 6250 + index * 2 + end, { ...BEAM, spacing: 0.05, bevel: 0.012 });
@@ -248,6 +279,38 @@ function well(stage: SceneStage, yard: Yard): void {
   pail(yard, frame.clone().multiply(new Matrix4().makeRotationZ(1.45).setPosition(-1.35, 0.17, 0.75)), 0.3, 6280);
   const hook = spot(-0.62, 2.03, 0.12);
   lantern(stage, yard, hook, 0.17, 7, 6290, true);
+}
+
+/** The village behind the viewer: a house on either hand, and the garth whose fence shows ahead. */
+async function onwards(stage: SceneStage, stuffs: Stuffs): Promise<void> {
+  const yard = new Yard();
+  const homes: readonly House[] = [
+    {
+      at: [-6.6, lie(-6.6, 9.4), 9.4], yaw: 2.2, width: 4.8, depth: 6.4, wall: 2.3, rise: 2.9, plinth: 0.42, walls: 'planks', roof: 'shingle', over: [0.55, 0.5], coarse: 1.3, carved: true, seed: 1011,
+      openings: [
+        { face: 'front', x: -0.6, y: 0.4, width: 0.95, height: 1.75, isDoor: true }, { face: 'front', x: 1.15, y: 1.05, width: 0.7, height: 0.78, light: 1, shutters: true },
+        { face: 'front', x: 0, y: 3.05, width: 0.5, height: 0.55, light: 1 }, { face: 'right', x: 0.8, y: 1.05, width: 0.62, height: 0.7, light: 1 }, { face: 'left', x: 0.8, y: 1.05, width: 0.62, height: 0.7, light: 1 }
+      ]
+    },
+    {
+      at: [7.6, lie(7.6, 7.2), 7.2], yaw: -2.05, width: 4.6, depth: 6, wall: 2.15, rise: 2.7, plinth: 0.38, walls: 'daub', roof: 'thatch', over: [0.6, 0.5], coarse: 1.4, seed: 1023,
+      openings: [
+        { face: 'front', x: 0.7, y: 0.34, width: 0.95, height: 1.7, isDoor: true }, { face: 'front', x: -1.1, y: 0.95, width: 0.7, height: 0.75, light: 1, shutters: true },
+        { face: 'right', x: 0.6, y: 1, width: 0.6, height: 0.66, light: 1 }, { face: 'left', x: -0.4, y: 1, width: 0.6, height: 0.66, light: 1 }
+      ]
+    },
+    {
+      at: [-3.9, lie(-3.9, 22.5), 22.5], yaw: 2.75, width: 4.4, depth: 5.6, wall: 2.2, rise: 2.5, plinth: 0.35, walls: 'logs', roof: 'shingle', over: [0.45, 0.45], coarse: 2, seed: 1037,
+      openings: [{ face: 'front', x: 0.8, y: 1, width: 0.62, height: 0.66, light: 1 }, { face: 'front', x: -0.7, y: 0.33, width: 0.9, height: 1.7, isDoor: true }]
+    }
+  ];
+  for (const home of homes) buildHouse(yard, home);
+  wattle(yard, [[4.75, -2.2], [4.5, -0.4], [4.4, 1.7], [4.9, 3.6]], lie, 1.05, 1.2, 1101);
+  wattle(yard, [[12, -5.6], [14.6, -4.4], [15.6, -0.6], [14.4, 3.4], [11.2, 5.4]], lie, 1.05, 1.6, 1103);
+  woodpile(yard, turned(-3.35, lie(-3.35, 5.7), 5.7, 2.2), 1.6, 0.9, 0.42, 1110);
+  barrel(yard, [4.1, lie(4.1, 7.9), 7.9], 0.85, 1120);
+  basket(yard, moved(7.6, lie(7.6, 0.4), 0.4), 0.26, 0.26, 1130);
+  await raiseYard(stage, yard, stuffs, { wood: [{ layer: 'dirt', amount: 0.3 }, { layer: 'damp', amount: 0.35, riseMetres: 0.6 }], woodTint: [0.86, 0.84, 0.86] });
 }
 
 /** Two tall posts and a carved lintel, roofed, with a palisade running out on either hand. */
@@ -304,13 +367,15 @@ function clutter(stage: SceneStage, yard: Yard, random: Random): void {
   wheel(yard, turned(-2.52, lie(-2.5, -4.55) + 0.43, -4.55, 0.98).multiply(new Matrix4().makeRotationX(-0.22)), 0.46, 6720);
   barrel(yard, [-2.05, lie(-2.05, -8.9), -8.9], 0.8, 6730);
   sack(wares, turned(-1.62, lie(-1.62, -9.1), -9.1, 1), 0.52, 6735);
-  woodpile(yard, turned(4.55, lie(4.55, -9.3), -9.3, -0.82), 1.5, 0.8, 0.45, 6740);
+  woodpile(yard, turned(4.02, lie(4.02, -8.78), -8.78, -0.82), 1.5, 0.8, 0.45, 6740);
   stage.add(wares.geometry(), (material) => {
     const weave = drift(1, 3, worldPosition.mul(vec3(130, 130, 130)) as unknown as Vec3).mul(0.18).add(1);
     material.colorNode = mix(vec3(0.24, 0.185, 0.115), vec3(0.33, 0.28, 0.2), piece.x).mul(weave).mul(cloud(3, 9).mul(0.4).add(0.9));
     material.roughness = 0.95;
   });
 }
+
+const VERGE = { root: [0.075, 0.12, 0.04], middle: [0.28, 0.42, 0.12], tip: [0.52, 0.6, 0.22], dry: [0.45, 0.35, 0.16], dryness: 0.26, glow: 0.05, through: [0.38, 0.45, 0.09] } as const;
 
 /** Grass and weeds hold the foot of every wall; two ash trees stand behind the roofs. */
 function verge(stage: SceneStage, random: Random): void {
@@ -324,7 +389,18 @@ function verge(stage: SceneStage, random: Random): void {
     const thick = fractal(x * 0.5, 4, z * 0.5, 65, 2);
     blades.push({ root: [x, lie(x, z) - 0.01, z], height: random.between(0.07, 0.25) * (1 + thick * 1.4), heading: random.between(0, 6.28), lean: random.between(0.2, 0.85), width: 0.0055 + Math.max(-z, 0) * 0.0005, tone: random.next() });
   }
-  plantGrass(stage, blades, { root: [0.04, 0.07, 0.025], middle: [0.17, 0.26, 0.075], tip: [0.34, 0.4, 0.14], dry: [0.3, 0.22, 0.1], dryness: 0.28, glow: 0.02, through: [0.25, 0.3, 0.06] });
+  plantGrass(stage, blades, VERGE);
+  // Beyond the verges the ground is all rough grass.
+  const round: Blade[] = [];
+  for (const [count, near, far] of [[95000, 0, 12], [115000, 9, 58]] as const) {
+    for (const [x, z, away] of strewn(random, count, [-0.35, 1.7], near, far, 1.1)) {
+      const out = Math.abs(x - lane(z)) - reach(z);
+      const thick = fractal(x * 0.4, 4, z * 0.4, 65, 3);
+      if (out < 0.1 || (out < 3 && z < 0.9 && z > -26) || random.next() > (0.65 + thick * 1.6 + out * 0.05) * step(60, 24, away)) continue;
+      round.push({ root: [x, lie(x, z) - 0.01, z], height: random.between(0.1, 0.28) * (1 + thick * 1.4) * step(64, 26, away), heading: thick * 5 + random.around(1.2), lean: random.between(0.2, 0.8), width: 0.008 + away * 0.0008, tone: random.next() });
+    }
+  }
+  plantGrass(stage, round, VERGE, false, [-0.35, 1.7]);
   const herbs: Plant[] = [];
   const ferns: Plant[] = [];
   for (const [x, z, spread, count, isFern] of [[2.6, -3.1, 0.4, 9, 0], [-2.75, -2.6, 0.5, 14, 0], [3, -7.9, 0.6, 9, 1], [-2.9, -5.6, 0.5, 8, 1], [-2.9, -10.6, 0.6, 12, 0], [3.5, -10.4, 0.7, 10, 1], [2.55, -6.6, 0.35, 8, 0]] as const) {
@@ -340,5 +416,8 @@ function verge(stage: SceneStage, random: Random): void {
 
   const ash = growTree({ trunk: 3.4, girth: 0.34, lean: [0.5, 0.2], limbs: 7, boughs: 5, twigs: 4, limbMetres: 3.4, boughMetres: 1.6, twigMetres: 0.8, gnarl: 0.9, leaves: 60, spray: 0.5, leafMetres: 0.13, around: 14, roots: 4 }, 97);
   plantTrees(stage, ash, [[-9.5, 0.3, -14, 1.25, 1], [9.8, 1, -20, 1.35, 3.1], [11.5, 0.1, -10.5, 1.05, 5.2], [-3.2, 1.2, -29.5, 1.15, 4.4]], { dark: [0.015, 0.03, 0.012], light: [0.06, 0.085, 0.022], through: [0.11, 0.085, 0.02], strength: 0.8 }, null, false);
+  const [shady, dusky] = [{ dark: [0.015, 0.03, 0.012], light: [0.06, 0.085, 0.022], through: [0.11, 0.085, 0.02], strength: 0.8 } as const, '#1c2b22'];
+  for (const places of [[[12.5, 0, 0.5, 1.1, 2], [17.5, 0, -6, 1.3, 4], [18.5, 0, 5.5, 1.2, 0.7]], [[-11.5, 0, 15, 1.2, 3], [5.6, 0, 17, 1.3, 1.2], [1.5, 0, 31, 1.35, 5]], [[-13.5, 0, 0.5, 1.3, 2.4], [-16, 0, -8, 1.2, 0.2]]] as const) plantTrees(stage, ash, places, shady, null, false);
+  for (const [index, places] of ([[[24, 0, -12, 11], [27, 0, -3, 13], [25, 0, 9, 10], [31, 0, 3, 14]], [[-13, 0, 27, 11], [8.5, 0, 28, 10], [13, 0, 24, 12.5], [-6, 0, 36, 13], [17, 0, 17, 11]], [[-21, 0, -3, 12], [-24, 0, 6, 11], [-19, 0, 14, 10]]] as const).entries()) plantConifers(stage, places, dusky, 45 + index, false, 0, true);
   plantConifers(stage, [[4.6, 1.4, -34, 9], [7.4, 1.6, -38, 11.5], [-7.5, 1.4, -36, 10], [-11, 1.4, -33, 8], [12, 1.5, -36, 10]], '#1c2b22', 31, false, 0, true);
 }

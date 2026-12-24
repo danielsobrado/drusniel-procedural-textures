@@ -24,9 +24,7 @@ export function flame(stage: SceneStage, at: Triple, height: number, colours: Fl
   material.colorNode = mix(colour, vec3(...colours.core), smoothstep(float(0.35), float(0.95), heat)).mul(smoothstep(float(0), float(0.12), depth));
   const mesh = new Mesh(new PlaneGeometry(height * 0.8, height), material);
   mesh.position.set(at[0], at[1] + height * 0.45, at[2]);
-  mesh.rotation.y = Math.atan2(stage.camera.position.x - at[0], stage.camera.position.z - at[2]);
-  mesh.frustumCulled = false;
-  stage.scene.add(mesh);
+  stage.face(mesh);
 }
 
 /** An iron basket of coals: hoops, bars and a dish, `radius` across its rim. */
