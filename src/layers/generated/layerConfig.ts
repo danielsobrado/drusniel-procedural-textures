@@ -157,16 +157,13 @@ export const LAYER_SETS = {
     "label": "Mossy ruin",
     "layers": [
       {
-        "layer": "dirt",
-        "amount": 0.5
+        "layer": "dirt"
       },
       {
-        "layer": "streaks",
-        "amount": 0.5
+        "layer": "streaks"
       },
       {
-        "layer": "damp",
-        "amount": 0.5
+        "layer": "damp"
       },
       {
         "layer": "lichen",
@@ -253,8 +250,7 @@ export const LAYER_SETS = {
         "amount": 0.35
       },
       {
-        "layer": "litter",
-        "amount": 0.5
+        "layer": "litter"
       }
     ]
   },
@@ -266,8 +262,7 @@ export const LAYER_SETS = {
         "amount": 0.55
       },
       {
-        "layer": "wear",
-        "amount": 0.5
+        "layer": "wear"
       },
       {
         "layer": "sand",
@@ -279,15 +274,13 @@ export const LAYER_SETS = {
     "label": "Ashfall",
     "layers": [
       {
-        "layer": "soot",
-        "amount": 0.5
+        "layer": "soot"
       },
       {
         "layer": "sand",
-        "amount": 0.5,
+        "ripple": 0.0005,
         "dark": "#3b3937",
-        "light": "#8b8883",
-        "ripple": 0.0005
+        "light": "#8b8883"
       }
     ]
   }

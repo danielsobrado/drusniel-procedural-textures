@@ -13,7 +13,11 @@ export default defineConfig({
     },
     rollupOptions: {
       external: (id) => id === 'three' || id.startsWith('three/'),
-      output: { chunkFileNames: 'chunks/[name].js' }
+      output: {
+        chunkFileNames: 'chunks/[name].js',
+        // Library builds keep their whitespace by default; it was a sixth of what consumers download.
+        minify: { compress: true, mangle: true, codegen: { removeWhitespace: true } }
+      }
     }
   }
 });
