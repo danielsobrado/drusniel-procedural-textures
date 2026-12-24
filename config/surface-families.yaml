@@ -30,6 +30,29 @@ weather:
   porosity: 0.5
   # Light given off where a surface's glow mask is set. Black for none.
   glowColour: '#000000'
+  # A coat that belongs to the material itself, such as slime, rime, soot or tight moss: how much
+  # of the surface it covers. 0 for none. Weather that comes and goes belongs in the layers.
+  coat: 0
+  coatDepth: 0.002
+  # How far a thick coat levels what it lies on.
+  coatBury: 0
+  # 1 settles in hollows, -1 on crests; coatUpward adds faces that look up a wall.
+  coatHollow: 0.5
+  coatUpward: 0
+  coatWander: 0
+  coatPatch: 5
+  coatPatchiness: 0.75
+  # How many times longer than wide patches are, down V.
+  coatRun: 1
+  coatEdge: 0.15
+  coatGrain: 40
+  coatRelief: 0.0005
+  # 1 gathers the grain into cushions.
+  coatBillow: 0
+  coatDark: '#22301a'
+  coatLight: '#5c7038'
+  coatRoughness: 0.8
+  coatGlint: 0
 
 families:
   masonry:
@@ -72,6 +95,26 @@ families:
     roughness: 0.84
     jointRoughness: 0.93
     courseVariation: 0.1
+    # Metal lines let into dressed blocks: 0 for none, 1 for all in place.
+    inlay: 0
+    inlayWidth: 0.004
+    inlaySet: 0.03
+    inlayDepth: 0.0012
+    # Shares of blocks with a figure and of courses with a braid.
+    figures: 0.3
+    braids: 0.3
+    braidCount: 12
+    inlayDark: '#5c4a2a'
+    inlayLight: '#d9bd7c'
+    inlayRoughness: 0.32
+    # Heat cracks that run on through blocks and joints; fissureHeat lights them.
+    fissures: 0
+    fissureScale: 6
+    fissureWidth: 0.012
+    fissureDepth: 0.014
+    fissureHeat: 0
+    fissureColour: '#f0661c'
+    charColour: '#0e0b0b'
   roof:
     reliefMetres: 0.03
     profile: flat
@@ -173,6 +216,13 @@ families:
     tint: '#ffffff'
     tinting: 0
     glow: 0
+    # How far each board laps over the one below it, in metres. 0 lays them flush.
+    lap: 0
+    rivets: 6
+    rivetSize: 0.009
+    bead: 0.0015
+    ironDark: '#26211e'
+    ironRust: '#7a4526'
   rock:
     reliefMetres: 0.06
     massScale: 3
@@ -213,6 +263,32 @@ families:
     veinColour: '#d9d6cf'
     veinGlow: 0
     roughness: 0.86
+    # Native metal in veins, and the crust its salts leave around it.
+    ore: 0
+    oreScale: 3
+    oreWidth: 0.03
+    oreRelief: 0.004
+    oreDark: '#8a4326'
+    oreLight: '#f0a070'
+    patina: '#3f8f7c'
+    patinaReach: 0.09
+    oreRoughness: 0.3
+    barnacles: 0
+    barnacleCount: 26
+    barnaclePale: '#d6cfc0'
+    barnacleDark: '#4a463f'
+    # Leafy moss rooted on the rock: how much of it is covered. 0 for none.
+    growth: 0
+    growthPatch: 4
+    growthDepth: 0.02
+    growthUpward: 0.5
+    growthCount: 64
+    growthTuft: 0.004
+    growthDark: '#1c2c0e'
+    growthMiddle: '#4c6a22'
+    growthLight: '#98ad48'
+    growthDry: '#8b7a3d'
+    growthDryness: 0.2
   ground:
     reliefMetres: 0.03
     soilRelief: 0.012
@@ -252,6 +328,33 @@ families:
     accentShare: 0.3
     soilRoughness: 0.95
     pieceRoughness: 0.8
+    # Surfaced roots, up to six.
+    roots: 0
+    rootSize: 0.02
+    rootDark: '#2a1d14'
+    rootLight: '#8a6a4c'
+    # 1 floods hollows up to waterLevel, in metres about the middle of the relief.
+    flooded: 0
+    waterLevel: 0
+    waterColour: '#1a1c12'
+    waterClarity: 0.01
+    waterRoughness: 0.06
+    # How much of the water loose pieces leave clear. 0 spreads them evenly.
+    openWater: 0
+    scum: 0
+    scumColour: '#4a5a24'
+    shore: 0.006
+    shells: 0
+    shellCount: 12
+    shellPale: '#e8dfd0'
+    shellWarm: '#c99a78'
+    shellDark: '#5a5260'
+    # Used by shape scrap.
+    rustDark: '#2f1810'
+    rustMiddle: '#7f3d1b'
+    rustLight: '#c4722f'
+    scaleColour: '#35302e'
+    rustRelief: 0.0015
   snow:
     reliefMetres: 0.03
     drift: 0.032
@@ -330,3 +433,259 @@ families:
     ageColour: '#a5752c'
     ageEdge: '#5a3518'
     roughness: 0.58
+  bark:
+    reliefMetres: 0.03
+    # Furrow spacing across and along the trunk, in counts per tile.
+    columns: 7
+    rows: 2
+    wander: 1
+    furrowDepth: 0.022
+    furrowWidth: 0.12
+    furrowShare: 1
+    swell: 0.006
+    crossCuts: 0.5
+    crossDepth: 0.006
+    crossRows: 14
+    flakes: 5
+    flakeDepth: 0.014
+    flakeColumns: 9
+    flakeRows: 6
+    fibreRelief: 0.0012
+    fibreCount: 70
+    lenticels: 0
+    lenticelRows: 44
+    dark: '#3a2d26'
+    middle: '#6f594b'
+    light: '#a38b78'
+    inner: '#a85a30'
+    innerShare: 0.6
+    furrowColour: '#1c1410'
+    lenticelColour: '#2a2523'
+    # Charcoal still alight in the furrows.
+    ember: 0
+    emberColour: '#e0561c'
+    roughness: 0.88
+    furrowRoughness: 0.95
+  blades:
+    reliefMetres: 0.04
+    bladeCount: 26
+    # Length and half width in cells of the count's lattice. Length may not pass 1.5.
+    bladeLength: 1.45
+    bladeWidth: 0.05
+    bladeHeight: 0.03
+    # 0 tapers to a point, 1 keeps its width to a rounded end.
+    bladeBlunt: 0
+    # Directions are in turns.
+    lean: 0.2
+    leanSpread: 0.35
+    leanSway: 0.5
+    curl: 0.8
+    ruffle: 0
+    tussockScale: 4
+    tussockHeight: 0.02
+    swayScale: 4
+    bare: 0
+    dark: '#5a4420'
+    middle: '#a8863f'
+    light: '#e2c777'
+    accent: '#7d8a3c'
+    accentShare: 0.06
+    patchColour: '#8a6a3a'
+    patches: 0.2
+    soil: '#3a2a1a'
+    midrib: 0
+    depthShade: 0.8
+    roughness: 0.82
+  cloth:
+    reliefMetres: 0.012
+    weave: plain
+    # A whole number of weave repeats: even for plain, a multiple of four for twill.
+    threads: 96
+    threadDepth: 0.0016
+    slack: 0.35
+    twist: 0.12
+    nap: 0.0003
+    folds: 0.01
+    foldScale: 2
+    seams: 0
+    seamHeight: 0.0015
+    stripes: 0
+    stripeShare: 0.5
+    pinstripe: 0
+    ground: '#cbbd9f'
+    stripe: '#7c2a24'
+    trim: '#d8c9a4'
+    motif: 0
+    motifColumns: 6
+    motifRows: 6
+    motifRings: 5
+    weft: '#a8987a'
+    weftMix: 0.35
+    fading: 0.25
+    fadeColour: '#c2b49a'
+    stains: 0.25
+    stainColour: '#5a4a36'
+    roughness: 0.92
+  rope:
+    reliefMetres: 0.03
+    ropes: 8
+    strands: 3
+    # Turns of a strand round its rope in one tile. A whole number.
+    turns: 5
+    yarns: 7
+    strandDepth: 0.012
+    yarnDepth: 0.0022
+    wander: 0.12
+    frayDepth: 0.0015
+    gap: 0.02
+    dark: '#5a452b'
+    middle: '#957a52'
+    light: '#cdb688'
+    deep: '#1f170f'
+    tar: 0
+    tarColour: '#1c1612'
+    roughness: 0.9
+  lava:
+    reliefMetres: 0.05
+    form: crust
+    plateScale: 4
+    plateBend: 0.08
+    plateRelief: 0.02
+    tears: 1
+    tearWidth: 0.07
+    tearDepth: 0.02
+    ropes: 7
+    ropeRelief: 0.008
+    blisters: 0.15
+    blisterScale: 22
+    clinker: 0.004
+    clinkerScale: 26
+    # Used by form flow.
+    flowColumns: 4
+    flowRows: 2
+    dark: '#151214'
+    middle: '#2c282a'
+    light: '#575052'
+    hotDark: '#5c1206'
+    hotMiddle: '#e2500f'
+    hotLight: '#ffd873'
+    glow: 1
+    dust: 0.2
+    dustColour: '#6a6162'
+    roughness: 0.82
+    tearRoughness: 0.6
+    sheen: 0.2
+  facet:
+    reliefMetres: 0.06
+    form: slab
+    bedScale: 3
+    bedRelief: 0.03
+    slabCount: 5
+    slabSize: 0.95
+    slabStretch: 1.7
+    dip: 0.22
+    dipTurn: 0.2
+    dipSpread: 0.18
+    slabDepth: 0.1
+    slabRagged: 0.06
+    faceRelief: 0.004
+    faceScale: 9
+    laminae: 0.004
+    edgeChip: 0.006
+    # Used by form scoop.
+    scoopScale: 3
+    scoopDepth: 0.05
+    scoopSoft: 0.01
+    scoopStretch: 1
+    scoopSpread: 0.6
+    # 1 slices scoops through one another instead of adding them up: flat planes, sharp edges.
+    scoopCut: 0
+    ripples: 5
+    rippleRelief: 0.0012
+    dark: '#15181b'
+    middle: '#33393d'
+    light: '#6d7679'
+    edgeTint: '#9aa3a4'
+    edgeTinting: 0.3
+    faceVariation: 0.35
+    depthTone: 0.5
+    cloudTone: 0.3
+    stain: '#4a4436'
+    staining: 0.2
+    bands: 0
+    bandColour: '#dfeaf0'
+    bandBend: 1.5
+    flaws: 0
+    flawScale: 3
+    flawColour: '#dcecf2'
+    roughness: 0.6
+    roughVariation: 0.12
+    # Leafy moss rooted on the rock: how much of it is covered. 0 for none.
+    growth: 0
+    growthPatch: 4
+    growthDepth: 0.02
+    growthUpward: 0.5
+    growthCount: 64
+    growthTuft: 0.004
+    growthDark: '#1c2c0e'
+    growthMiddle: '#4c6a22'
+    growthLight: '#98ad48'
+    growthDry: '#8b7a3d'
+    growthDryness: 0.2
+  bone:
+    reliefMetres: 0.02
+    swell: 0.018
+    swellScale: 2
+    grainRows: 90
+    grainStretch: 14
+    grainRelief: 0.0006
+    pores: 0.35
+    poreRows: 60
+    poreDepth: 0.0025
+    splits: 0.35
+    splitRows: 16
+    splitDepth: 0.005
+    sponge: 0.35
+    spongeScale: 48
+    spongeDepth: 0.007
+    sutures: 2
+    sutureDepth: 0.003
+    dark: '#9c8f74'
+    middle: '#cfc4a8'
+    light: '#efe8d4'
+    stain: '#8a7350'
+    staining: 0.45
+    hollowColour: '#3a2f20'
+    spongeColour: '#a08a64'
+    roughness: 0.66
+    polish: 0.25
+  chitin:
+    reliefMetres: 0.05
+    # Bands down the body, and blunt points across each.
+    bands: 4
+    points: 3
+    pointDepth: 0.5
+    thickness: 0.016
+    dome: 0.03
+    ribs: 4
+    ribRelief: 0.003
+    # Spacing of growth rings, in metres.
+    rings: 0.016
+    ringRelief: 0.0014
+    lip: 0.003
+    lipWidth: 0.014
+    knobs: 0.6
+    knobScale: 34
+    pits: 0.0008
+    pitScale: 90
+    dark: '#0f1214'
+    middle: '#1f2b30'
+    light: '#41545a'
+    sheen: '#2a6a5c'
+    sheenShare: 0.5
+    lipColour: '#8a6a42'
+    lipTinting: 0.5
+    unitVariation: 0.3
+    roughness: 0.22
+    edgeRoughness: 0.5
+    gloss: 0

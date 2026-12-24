@@ -1,7 +1,8 @@
-import { SURFACE_FAMILIES, SURFACE_PRESETS, SURFACE_WEATHER_DEFAULTS } from './generated/surfaceConfig';
+import { SURFACE_FAMILIES, SURFACE_GROUPS, SURFACE_PRESETS, SURFACE_WEATHER_DEFAULTS } from './generated/surfaceConfig';
 
 export type SurfaceFamilyId = keyof typeof SURFACE_FAMILIES;
 export type SurfacePresetId = keyof typeof SURFACE_PRESETS;
+export type SurfaceGroupId = keyof typeof SURFACE_GROUPS;
 export type SurfaceValue = number | string;
 export type SurfaceValues = Readonly<Record<string, SurfaceValue>>;
 
@@ -13,6 +14,19 @@ export interface SurfaceRecipe {
   tileMetres: number;
   shape?: SurfaceValues;
   weather?: SurfaceValues;
+}
+
+/** A shipped recipe with the name and the group a picker shows it under. */
+export interface SurfacePreset extends SurfaceRecipe {
+  label: string;
+  group: SurfaceGroupId;
+}
+
+/** Presets that belong together, in the order a picker shows them. */
+export interface SurfacePresetGroup {
+  id: SurfaceGroupId;
+  label: string;
+  presets: readonly SurfacePresetId[];
 }
 
 /** A recipe with every parameter present and every colour in linear Rec. 709. */
@@ -78,8 +92,16 @@ export function resolveSurfaceRecipe(recipe: Readonly<SurfaceRecipe>): ResolvedS
 
 export const SURFACE_PRESET_IDS = Object.freeze(Object.keys(SURFACE_PRESETS)) as readonly SurfacePresetId[];
 
-export function surfacePreset(id: string): SurfaceRecipe & { label: string } {
-  const preset = SURFACE_PRESETS[id as SurfacePresetId] as (SurfaceRecipe & { label: string }) | undefined;
+export const SURFACE_PRESET_GROUPS: readonly SurfacePresetGroup[] = Object.freeze(
+  (Object.entries(SURFACE_GROUPS) as [SurfaceGroupId, string][]).map(([id, label]) => Object.freeze({
+    id,
+    label,
+    presets: Object.freeze(SURFACE_PRESET_IDS.filter((preset) => SURFACE_PRESETS[preset].group === id))
+  }))
+);
+
+export function surfacePreset(id: string): SurfacePreset {
+  const preset = SURFACE_PRESETS[id as SurfacePresetId] as SurfacePreset | undefined;
   if (preset === undefined) throw new Error(`Unknown surface preset: ${id}.`);
   return structuredClone(preset);
 }

@@ -35,7 +35,7 @@ nothing wears it, and the baker when no more bakes are due.
 Maps are 8 bits a channel with mipmaps: about 22 MB for all four at 1024, 5.6 MB at 512.
 `heightRange` is the relief in metres. `glowColour` is what the glow mask emits.
 
-Snow, moss and wetness are never baked in. The masks say where they would settle; the host
+Snow, moss and wetness are not baked in unless a recipe asks for them. The masks say where they would settle; the host
 decides whether they do, with its own shaders or the layers below.
 
 ## Layers
@@ -95,10 +95,48 @@ through `Site`, which shares every texture read between layers.
 | `snow`, `ice` | Drifts, sastrugi, crust, melt; buried cracks and bubbles |
 | `moss` | Hummocks that melt together, covered in leafy shoots |
 | `leaf` | A sheet of separate leaves with veins and a cutout |
+| `bark` | Furrowed plates, flaking scales or smooth peeling bark, charred and alight if asked |
+| `blades` | Combed, overlapping blades: turf, hide or kelp |
+| `cloth`, `rope` | Woven threads with stripes, seams and folds; laid strands |
+| `lava` | Broken crust over a glow, or ropy flows |
+| `facet` | Rock broken into flat slabs or shell-shaped scoops |
+| `bone`, `chitin` | Porous or carved bone; overlapping ridged plates |
 
 Add a material as a preset in `config/surface-presets.yaml`; every parameter and its default
 is in `config/surface-families.yaml`. Run `npm run generate:surface-config` after editing
 either. A preset needs code only when it needs a new layout.
+
+Some families take extra passes, each skipped at 0, its default:
+
+| Parameter | Adds |
+| --- | --- |
+| `masonry` `inlay`, `fissures` | Carved figures and braids, plain or metal; cracks that can glow |
+| `wood` `lap` | Clinker lap with rivets |
+| `rock` `ore`, `barnacles` | Metal nuggets with patina; shells on wet stone |
+| `rock` and `facet` `growth` | Leafy moss rooted in hollows and on ledges |
+| `ground` `roots`, `flooded`, `shells` | Roots over the soil; standing water with scum; seashells |
+| `weather` `coat` | A baked covering on any family: tar, slime, ash, lichen or rime |
+
+`coat` and `growth` are part of the material. Coverings that come and go still belong to the
+host or the layers.
+
+## Preset groups
+
+Every preset names a `group` from the list at the top of `config/surface-presets.yaml`.
+`SURFACE_PRESET_GROUPS` returns them in order as `{ id, label, presets }`, and
+`surfacePreset(id).group` is a preset's own. The lab lists presets under these headings.
+
+Seven groups each cover one kind of land:
+
+| Group | Presets |
+| --- | --- |
+| Pinewood | `pinewood-bark`, `pinewood-floor`, `pinewood-outcrop`, `pinewood-ore`, `pinewood-barrow` |
+| Swamp | `swamp-bark`, `swamp-peat`, `swamp-duckweed`, `swamp-planks`, `swamp-masonry`, `swamp-scrap` |
+| Steppe | `steppe-turf`, `steppe-earth`, `steppe-boards`, `steppe-monolith`, `steppe-tar`, `steppe-hide`, `steppe-cloth` |
+| Mist isles | `mist-slab`, `mist-moss`, `mist-carved`, `mist-bone`, `mist-chitin`, `mist-turf` |
+| Cinder land | `cinder-crust`, `cinder-flow`, `cinder-ash`, `cinder-bark`, `cinder-fortress`, `cinder-obsidian` |
+| Open sea | `sea-rock`, `sea-hull`, `sea-sail`, `sea-shingle`, `sea-rope`, `sea-kelp` |
+| Frozen north | `aurora-ice`, `aurora-bark`, `aurora-crust`, `aurora-turf`, `aurora-stone`, `aurora-shingle` |
 
 A surface can be drained of hue for a host that tints it: `weather: { fade: 1, exposure: 1.4 }`.
 

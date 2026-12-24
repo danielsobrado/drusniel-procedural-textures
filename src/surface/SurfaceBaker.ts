@@ -1,8 +1,9 @@
 import type { RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
 import { KernelRunner, createSurfaceTarget } from './KernelRunner';
-import { SurfaceStage } from './SurfaceStage';
+import { SurfaceStage, surfaceFields } from './SurfaceStage';
 import { resolveSurfaceRecipe, type SurfaceRecipe } from './SurfaceRecipe';
 import { SURFACE_FAMILY_BUILDERS } from './families/index';
+import { coatKernel } from './kernels/dress';
 import { curvatureKernel, occlusionKernel, painterlyKernel, streakKernel } from './kernels/filters';
 import { finishKernel, weatherSeedKernel } from './kernels/finish';
 
@@ -97,12 +98,17 @@ export class SurfaceBaker {
   private async finish(stage: SurfaceStage, target: RenderTarget): Promise<BakedSurface> {
     const { recipe } = stage;
     const reliefMetres = stage.number('reliefMetres');
-    const { height, material, traits } = await SURFACE_FAMILY_BUILDERS[recipe.family](stage);
     const weather = <Name extends string>(name: Name): number => {
       const value = recipe.weather[name];
       if (typeof value !== 'number') throw new Error(`Surface weather needs a numeric ${name}.`);
       return value;
     };
+    let fields = await SURFACE_FAMILY_BUILDERS[recipe.family](stage);
+    if (weather('coat') > 0) {
+      const settled = await stage.blur(fields.height, weather('broadMetres'));
+      fields = surfaceFields(await stage.pass(coatKernel, { ...fields, broad: settled }, { reliefMetres }, recipe.weather));
+    }
+    const { height, material, traits } = fields;
 
     const fine = await stage.blur(height, weather('fineMetres'));
     const broad = await stage.blur(height, weather('broadMetres'));

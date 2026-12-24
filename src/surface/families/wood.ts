@@ -1,6 +1,7 @@
+import { lapKernel } from '../kernels/dress';
 import { MASONRY_BONDS, coursedCellsKernel } from '../kernels/masonry';
 import { WOOD_CUTS, woodColourKernel, woodKernel } from '../kernels/wood';
-import type { SurfaceFamily } from '../SurfaceStage';
+import { surfaceFields, type SurfaceFamily } from '../SurfaceStage';
 
 export const wood: SurfaceFamily = async (stage) => {
   const [cells, units] = await stage.pass(coursedCellsKernel, {}, {
@@ -10,5 +11,7 @@ export const wood: SurfaceFamily = async (stage) => {
     cut: stage.choice('cut', WOOD_CUTS)
   });
   const [material, traits] = await stage.pass(woodColourKernel, { relief: relief!, figure: figure! });
-  return { height: relief!, material: material!, traits: traits! };
+  const fields = { height: relief!, material: material!, traits: traits! };
+  if (stage.number('lap') === 0) return fields;
+  return surfaceFields(await stage.pass(lapKernel, { ...fields, cells: cells!, units: units! }));
 };

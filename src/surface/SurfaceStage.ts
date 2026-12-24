@@ -20,11 +20,12 @@ export class SurfaceStage {
   public async pass<Inputs extends string, Schema extends ParameterSchema>(
     kernel: Kernel<Inputs, Schema>,
     inputs: Readonly<Record<Inputs, Texture>>,
-    explicit: Partial<ParameterValues<Schema>> = {}
+    explicit: Partial<ParameterValues<Schema>> = {},
+    source: ResolvedSurfaceRecipe['shape'] = this.recipe.shape
   ): Promise<Texture[]> {
     const target = createFieldTarget(this.size, kernel.outputs);
     this.targets.push(target);
-    await this.passInto(kernel, target, inputs, explicit);
+    await this.passInto(kernel, target, inputs, explicit, source);
     return target.textures;
   }
 
@@ -89,3 +90,8 @@ export interface SurfaceFields {
 }
 
 export type SurfaceFamily = (stage: SurfaceStage) => Promise<SurfaceFields>;
+
+/** Names the three textures of a pass that hands back height, material and traits. */
+export function surfaceFields([height, material, traits]: readonly Texture[]): SurfaceFields {
+  return { height: height!, material: material!, traits: traits! };
+}

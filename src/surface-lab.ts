@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { float, positionLocal, texture, uv, vec3 } from 'three/tsl';
 import { runNumericChecks, type NumericCheck } from './surface-lab-checks';
 import { LayerStage, type LayerView } from './surface-lab-layers';
-import { SURFACE_PRESET_IDS, SurfaceBaker, surfacePreset, type BakedSurface } from './surface';
+import { SURFACE_PRESET_GROUPS, SURFACE_PRESET_IDS, SurfaceBaker, surfacePreset, type BakedSurface } from './surface';
 
 const REPEATS = 2;
 const SEGMENTS = 384;
@@ -179,7 +179,12 @@ const preset = element<HTMLSelectElement>('preset');
 const seed = element<HTMLInputElement>('seed');
 const light = element<HTMLInputElement>('light');
 const status = element<HTMLOutputElement>('status');
-for (const id of SURFACE_PRESET_IDS) preset.add(new Option(surfacePreset(id).label, id));
+for (const group of SURFACE_PRESET_GROUPS) {
+  const options = document.createElement('optgroup');
+  options.label = group.label;
+  options.append(...group.presets.map((id) => new Option(surfacePreset(id).label, id)));
+  preset.append(options);
+}
 
 async function refresh(resetSeed: boolean): Promise<void> {
   if (resetSeed) seed.value = String(surfacePreset(preset.value).seed);

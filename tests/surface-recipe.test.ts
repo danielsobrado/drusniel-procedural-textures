@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SURFACE_PRESET_IDS, resolveSurfaceRecipe, surfacePreset } from '../src/surface/SurfaceRecipe';
+import { SURFACE_PRESET_GROUPS, SURFACE_PRESET_IDS, resolveSurfaceRecipe, surfacePreset, type SurfaceRecipe } from '../src/surface/SurfaceRecipe';
 import { SURFACE_FAMILY_BUILDERS } from '../src/surface/families';
 
 describe('surface recipes', () => {
@@ -8,6 +8,27 @@ describe('surface recipes', () => {
       const recipe = resolveSurfaceRecipe(surfacePreset(id));
       expect(SURFACE_FAMILY_BUILDERS[recipe.family], id).toBeTypeOf('function');
       expect(recipe.shape.reliefMetres, id).toBeTypeOf('number');
+    }
+  });
+
+  it('shows every preset in exactly one group that is not empty', () => {
+    const grouped = SURFACE_PRESET_GROUPS.flatMap((group) => group.presets);
+    expect([...grouped].sort()).toEqual([...SURFACE_PRESET_IDS].sort());
+    for (const group of SURFACE_PRESET_GROUPS) {
+      expect(group.presets.length, group.id).toBeGreaterThan(0);
+      for (const id of group.presets) expect(surfacePreset(id).group, id).toBe(group.id);
+    }
+  });
+
+  it('leaves optional dressing off unless a recipe asks for it', () => {
+    const optional = {
+      masonry: ['inlay', 'fissures'], wood: ['lap'], rock: ['ore', 'barnacles', 'growth'],
+      ground: ['roots', 'flooded', 'shells'], facet: ['growth']
+    };
+    for (const [family, names] of Object.entries(optional)) {
+      const { shape, weather } = resolveSurfaceRecipe({ family, seed: 1, tileMetres: 1 } as SurfaceRecipe);
+      for (const name of names) expect(shape[name], `${family} ${name}`).toBe(0);
+      expect(weather.coat).toBe(0);
     }
   });
 

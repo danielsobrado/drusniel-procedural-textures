@@ -4,7 +4,7 @@ import { mixColour, ramp } from '../nodes/colour';
 import { cellHash, fractalNoise, gradientNoise, idHash, powerCells } from '../nodes/noise';
 import { forRange } from '../nodes/types';
 
-export const PIECE_SHAPES = ['stone', 'leaf', 'needle'] as const;
+export const PIECE_SHAPES = ['stone', 'leaf', 'needle', 'scrap'] as const;
 
 /** Bare ground: soil, sand ripples or drying mud. [height in metres, 0, crack mask, crumb tone]. */
 export const soilKernel = defineKernel({

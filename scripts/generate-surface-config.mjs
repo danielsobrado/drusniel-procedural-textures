@@ -18,10 +18,11 @@ function assertOverrides(label, defaults, overrides = {}) {
 }
 
 const { weather, families } = await load('config/surface-families.yaml');
-const { presets } = await load('config/surface-presets.yaml');
+const { groups, presets } = await load('config/surface-presets.yaml');
 
 for (const [id, preset] of Object.entries(presets)) {
   if (families[preset.family] === undefined) throw new Error(`Surface preset ${id} names unknown family ${preset.family}.`);
+  if (groups[preset.group] === undefined) throw new Error(`Surface preset ${id} names unknown group ${preset.group}.`);
   assertOverrides(`Surface preset ${id}`, families[preset.family], preset.shape);
   assertOverrides(`Surface preset ${id} weather`, weather, preset.weather);
 }
@@ -41,7 +42,7 @@ function moduleOf(values) {
 }
 
 const outputs = new Map([
-  [surfacePath, moduleOf({ SURFACE_WEATHER_DEFAULTS: weather, SURFACE_FAMILIES: families, SURFACE_PRESETS: presets })],
+  [surfacePath, moduleOf({ SURFACE_WEATHER_DEFAULTS: weather, SURFACE_FAMILIES: families, SURFACE_GROUPS: groups, SURFACE_PRESETS: presets })],
   [layerPath, moduleOf({ LAYER_TEXTURES: textures, LAYER_BLEND: blend, LAYER_DEFAULTS: layers, LAYER_SETS: sets })]
 ]);
 

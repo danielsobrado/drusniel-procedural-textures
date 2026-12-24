@@ -41,6 +41,11 @@ export const idHash = shaderFunction<[Float, Float], Vec3>(
   (id, seed) => vec3(pcg3d(uvec3(uint(id.mul(65535)), uint(seed), uint(7919)))).mul(UINT_TO_UNIT)
 );
 
+/** An identifier that a half-float field stores exactly, so every GPU hashes it alike. */
+export function storedId(random: Float): Float {
+  return floor(random.mul(1000)).add(8).div(1024);
+}
+
 /** Periodic gradient noise: x is the value in about [-1, 1], yz its analytic derivative. */
 export const gradientNoise = shaderFunction<[Vec2, Vec2, Float], Vec3>(
   'gradient_noise', 'vec3', [['p', 'vec2'], ['period', 'vec2'], ['seed', 'float']],

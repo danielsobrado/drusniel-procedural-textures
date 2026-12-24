@@ -1,13 +1,35 @@
 # Named surfaces. See surface-families.yaml for what each parameter means.
+# Groups in the order a picker shows them.
+groups:
+  masonry: Masonry
+  roofs: Roofs
+  wood: Wood
+  rock: Rock
+  ground: Ground
+  snow: Snow and ice
+  plants: Moss and leaves
+  elenoria: Elenoria
+  umbrakor: "Umbra'kor"
+  norse: Norse homestead
+  pinewood: Pinewood
+  swamp: Swamp
+  steppe: Steppe
+  mist: Mist isles
+  cinder: Cinder land
+  sea: Open sea
+  aurora: Frozen north
+
 presets:
   brick-stretcher:
     label: Old brick, stretcher bond
+    group: masonry
     family: masonry
     seed: 11
     tileMetres: 1.35
     shape: {}
   brick-english:
     label: Weathered brick, English bond
+    group: masonry
     family: masonry
     seed: 23
     tileMetres: 1.35
@@ -15,12 +37,14 @@ presets:
     weather: { bloom: 0.5, dirt: 0.6, streak: 0.35 }
   brick-flemish:
     label: Town brick, Flemish bond
+    group: masonry
     family: masonry
     seed: 31
     tileMetres: 1.35
     shape: { bond: flemish, columns: 4, dark: '#5e2f27', middle: '#8a4433', light: '#a9604a', accentChance: 0.3 }
   ashlar-limestone:
     label: Coursed limestone ashlar
+    group: masonry
     family: masonry
     seed: 5
     tileMetres: 2.4
@@ -52,6 +76,7 @@ presets:
     weather: { edgeWear: 0.4, lichen: 0.35, streak: 0.35 }
   rubble-fieldstone:
     label: Random rubble
+    group: masonry
     family: masonry
     seed: 17
     tileMetres: 2.4
@@ -87,6 +112,7 @@ presets:
 
   roof-slate:
     label: Slate
+    group: roofs
     family: roof
     seed: 41
     tileMetres: 1.8
@@ -94,6 +120,7 @@ presets:
     weather: { fineMetres: 0.008, occlusionMetres: 0.05, lichen: 0.35, streak: 0.4, edgeWear: 0.25, edgeColour: '#8d9396' }
   roof-clay:
     label: Plain clay tile
+    group: roofs
     family: roof
     seed: 43
     tileMetres: 1.5
@@ -117,6 +144,7 @@ presets:
     weather: { lichen: 0.4, streak: 0.35, dirt: 0.55 }
   roof-pantile:
     label: Clay pantile
+    group: roofs
     family: roof
     seed: 47
     tileMetres: 1.8
@@ -141,6 +169,7 @@ presets:
     weather: { broadMetres: 0.08, occlusionMetres: 0.09, lichen: 0.35, streak: 0.4 }
   roof-shingle:
     label: Split wood shingle
+    group: roofs
     family: roof
     seed: 53
     tileMetres: 1.6
@@ -171,6 +200,7 @@ presets:
     weather: { lichen: 0.35, streak: 0.4, dirt: 0.5 }
   thatch-reed:
     label: Reed thatch
+    group: roofs
     family: thatch
     seed: 59
     tileMetres: 1.4
@@ -178,6 +208,7 @@ presets:
     weather: { fineMetres: 0.006, broadMetres: 0.06, edgeWear: 0.15, dirt: 0.5, painterlyTexels: 1 }
   wood-planks:
     label: Oak planks
+    group: wood
     family: wood
     seed: 61
     tileMetres: 1.6
@@ -185,6 +216,7 @@ presets:
     weather: { edgeWear: 0.2, dirt: 0.35, streak: 0.05 }
   wood-weathered:
     label: Silvered boards
+    group: wood
     family: wood
     seed: 67
     tileMetres: 1.6
@@ -192,6 +224,7 @@ presets:
     weather: { edgeWear: 0.25, edgeColour: '#b5afa3', dirt: 0.5, streak: 0.3 }
   wood-beam:
     label: Hewn timber, unjointed
+    group: wood
     family: wood
     seed: 71
     tileMetres: 1.2
@@ -199,6 +232,7 @@ presets:
     weather: { edgeWear: 0.3, dirt: 0.4 }
   wood-end-grain:
     label: End-grain blocks
+    group: wood
     family: wood
     seed: 73
     tileMetres: 0.9
@@ -207,6 +241,7 @@ presets:
 
   cobble-setts:
     label: Worn street setts
+    group: masonry
     family: masonry
     seed: 79
     tileMetres: 1.8
@@ -240,6 +275,7 @@ presets:
     weather: { fineMetres: 0.01, edgeWear: 0.2, dirt: 0.5, streak: 0 }
   rock-limestone:
     label: Weathered limestone
+    group: rock
     family: rock
     seed: 83
     tileMetres: 2.5
@@ -247,6 +283,7 @@ presets:
     weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, lichen: 0.18, lichenAccent: '#a39050', streak: 0.4 }
   rock-sandstone:
     label: Cross-bedded sandstone
+    group: rock
     family: rock
     seed: 89
     tileMetres: 3
@@ -268,6 +305,7 @@ presets:
     weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, streak: 0.3, dirtColour: '#4c3322' }
   rock-granite:
     label: Granite
+    group: rock
     family: rock
     seed: 97
     tileMetres: 1.6
@@ -275,6 +313,7 @@ presets:
     weather: { lichen: 0.2, lichenAccent: '#a39050', dirt: 0.45, painterlyTexels: 1 }
   rock-slate-cliff:
     label: Slaty cliff
+    group: rock
     family: rock
     seed: 101
     tileMetres: 2.5
@@ -282,6 +321,7 @@ presets:
     weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, lichen: 0.2, lichenAccent: '#a39050', edgeColour: '#a3a7a8' }
   ground-gravel:
     label: Mixed gravel
+    group: ground
     family: ground
     seed: 103
     tileMetres: 1.2
@@ -289,6 +329,7 @@ presets:
     weather: { dirt: 0.5, edgeWear: 0.15, streak: 0, occlusionMetres: 0.04 }
   ground-river-pebbles:
     label: River pebbles
+    group: ground
     family: ground
     seed: 107
     tileMetres: 1.4
@@ -296,6 +337,7 @@ presets:
     weather: { dirt: 0.4, edgeWear: 0.05, streak: 0, occlusionMetres: 0.05 }
   ground-soil:
     label: Trodden earth
+    group: ground
     family: ground
     seed: 109
     tileMetres: 2
@@ -303,6 +345,7 @@ presets:
     weather: { dirt: 0.35, edgeWear: 0.1, streak: 0 }
   ground-mud:
     label: Dried mud
+    group: ground
     family: ground
     seed: 113
     tileMetres: 1.6
@@ -310,6 +353,7 @@ presets:
     weather: { dirt: 0.3, edgeWear: 0.3, edgeColour: '#b7a58c', streak: 0 }
   ground-sand:
     label: Wind-rippled sand
+    group: ground
     family: ground
     seed: 127
     tileMetres: 2
@@ -317,6 +361,7 @@ presets:
     weather: { dirt: 0.12, dirtColour: '#8a6d48', edgeWear: 0.1, edgeColour: '#efdcb8', streak: 0 }
   ground-dune:
     label: Smooth dune sand
+    group: ground
     family: ground
     seed: 193
     tileMetres: 3
@@ -324,6 +369,7 @@ presets:
     weather: { dirt: 0.2, dirtColour: '#8a6d48', edgeWear: 0.08, edgeColour: '#efdcb8', streak: 0 }
   ground-desert-pavement:
     label: Stony desert
+    group: ground
     family: ground
     seed: 197
     tileMetres: 1.6
@@ -331,6 +377,7 @@ presets:
     weather: { dirt: 0.3, dirtColour: '#8a6540', edgeWear: 0.12, edgeColour: '#d8bf98', streak: 0, occlusionMetres: 0.03 }
   ground-salt-flat:
     label: Salt flat
+    group: ground
     family: ground
     seed: 199
     tileMetres: 3
@@ -338,6 +385,7 @@ presets:
     weather: { dirt: 0.2, dirtColour: '#ab987c', edgeWear: 0.5, edgeColour: '#f6f3ed', streak: 0 }
   ground-leaf-litter:
     label: Leaf litter
+    group: ground
     family: ground
     seed: 131
     tileMetres: 1.4
@@ -345,6 +393,7 @@ presets:
     weather: { dirt: 0.55, dirtColour: '#22180f', edgeWear: 0.1, streak: 0, occlusionMetres: 0.04 }
   ground-needle-litter:
     label: Needle floor
+    group: ground
     family: ground
     seed: 137
     tileMetres: 0.9
@@ -352,6 +401,7 @@ presets:
     weather: { dirt: 0.4, dirtColour: '#1d150d', edgeWear: 0.05, streak: 0, painterlyTexels: 1, occlusionMetres: 0.02 }
   snow-fresh:
     label: Fresh snow
+    group: snow
     family: snow
     seed: 139
     tileMetres: 2
@@ -359,6 +409,7 @@ presets:
     weather: &clean { dirt: 0, streak: 0, edgeWear: 0, occlusionStrength: 0.7 }
   snow-windpacked:
     label: Wind-packed snow
+    group: snow
     family: snow
     seed: 149
     tileMetres: 2.5
@@ -366,6 +417,7 @@ presets:
     weather: *clean
   snow-crust:
     label: Broken snow crust
+    group: snow
     family: snow
     seed: 151
     tileMetres: 1.8
@@ -373,6 +425,7 @@ presets:
     weather: *clean
   snow-melting:
     label: Melting snow
+    group: snow
     family: snow
     seed: 157
     tileMetres: 1.8
@@ -380,6 +433,7 @@ presets:
     weather: { dirt: 0.12, streak: 0, edgeWear: 0, occlusionStrength: 0.7 }
   ice-lake:
     label: Lake ice
+    group: snow
     family: ice
     seed: 163
     tileMetres: 2.5
@@ -388,6 +442,7 @@ presets:
 
   moss-cushion:
     label: Cushion moss
+    group: plants
     family: moss
     seed: 167
     tileMetres: 0.9
@@ -395,6 +450,7 @@ presets:
     weather: &growth { dirt: 0.45, dirtColour: '#161c08', streak: 0, edgeWear: 0.1, edgeColour: '#a9b65a', occlusionMetres: 0.04 }
   moss-carpet:
     label: Moss carpet
+    group: plants
     family: moss
     seed: 173
     tileMetres: 1.2
@@ -402,6 +458,7 @@ presets:
     weather: *growth
   leaf-beech:
     label: Beech leaves
+    group: plants
     family: leaf
     seed: 179
     tileMetres: 0.2
@@ -409,6 +466,7 @@ presets:
     weather: &foliage { dirt: 0.15, streak: 0, edgeWear: 0, fineMetres: 0.001, broadMetres: 0.004, occlusionMetres: 0.004, occlusionStrength: 0.6, painterlyTexels: 1, porosity: 0.1 }
   leaf-oak:
     label: Oak leaves
+    group: plants
     family: leaf
     seed: 181
     tileMetres: 0.24
@@ -416,6 +474,7 @@ presets:
     weather: *foliage
   leaf-autumn:
     label: Autumn leaves
+    group: plants
     family: leaf
     seed: 191
     tileMetres: 0.2
@@ -425,6 +484,7 @@ presets:
   # Elenoria: grown and polished rather than built.
   elven-ashlar:
     label: Elenoria, pale dressed stone
+    group: elenoria
     family: masonry
     seed: 193
     tileMetres: 2.4
@@ -458,6 +518,7 @@ presets:
     weather: { edgeWear: 0.1, dirt: 0.15, dirtColour: '#6d7a5c', streak: 0.08 }
   elven-livingwood:
     label: Elenoria, living wood
+    group: elenoria
     family: wood
     seed: 197
     tileMetres: 1.4
@@ -467,6 +528,7 @@ presets:
   # Umbra'kor: basalt, chitin and cold light.
   umbral-basalt:
     label: Umbra'kor, basalt columns
+    group: umbrakor
     family: masonry
     seed: 199
     tileMetres: 2.2
@@ -497,6 +559,7 @@ presets:
     weather: { edgeWear: 0.3, edgeColour: '#6f7480', dirtColour: '#0d0d12', streak: 0.1 }
   umbral-veined:
     label: Umbra'kor, glowing veined rock
+    group: umbrakor
     family: rock
     seed: 211
     tileMetres: 2.4
@@ -504,6 +567,7 @@ presets:
     weather: { fineMetres: 0.014, broadMetres: 0.1, occlusionMetres: 0.14, dirt: 0.2, dirtColour: '#0c0b12', edgeColour: '#6b6880', streak: 0, glowColour: '#2fd6c8' }
   umbral-chitin:
     label: Umbra'kor, chitin plates
+    group: umbrakor
     family: masonry
     seed: 223
     tileMetres: 1.2
@@ -542,6 +606,7 @@ presets:
   # Norse: broad clear shapes, worn pale edges and warm restrained colour.
   norse-flagstone:
     label: Norse, trodden flagstone
+    group: norse
     family: rock
     seed: 311
     tileMetres: 1.6
@@ -549,6 +614,7 @@ presets:
     weather: { fineMetres: 0.008, broadMetres: 0.05, occlusionMetres: 0.05, edgeWear: 0.5, edgeColour: '#d8cdc8', dirt: 0.6, dirtColour: '#33281f', streak: 0, painterlyTexels: 4 }
   norse-loam:
     label: Norse, dark packed earth
+    group: norse
     family: ground
     seed: 313
     tileMetres: 1.8
@@ -556,6 +622,7 @@ presets:
     weather: { dirt: 0.5, dirtColour: '#1d1610', edgeWear: 0.2, edgeColour: '#8f7a62', streak: 0, painterlyTexels: 3 }
   norse-tilled:
     label: Norse, turned earth
+    group: norse
     family: ground
     seed: 317
     tileMetres: 2.2
@@ -563,6 +630,7 @@ presets:
     weather: { dirt: 0.6, dirtColour: '#2a1c12', edgeWear: 0.3, edgeColour: '#dba468', streak: 0, painterlyTexels: 3 }
   norse-ashlar:
     label: Norse, cold crypt stone
+    group: norse
     family: rock
     seed: 331
     tileMetres: 1.8
@@ -570,6 +638,7 @@ presets:
     weather: { fineMetres: 0.007, broadMetres: 0.05, occlusionMetres: 0.04, edgeWear: 0.4, edgeColour: '#aab4ba', dirt: 0.45, dirtColour: '#1b1f22', streak: 0.15, painterlyTexels: 4 }
   norse-hewn:
     label: Norse, rough hewn wall stone
+    group: norse
     family: rock
     seed: 337
     tileMetres: 1.5
@@ -577,6 +646,7 @@ presets:
     weather: { fineMetres: 0.01, broadMetres: 0.07, occlusionMetres: 0.07, edgeWear: 0.45, edgeColour: '#c9c5bb', dirt: 0.55, dirtColour: '#24211f', streak: 0, painterlyTexels: 4 }
   norse-plank:
     label: Norse, sun-warmed deck board
+    group: norse
     family: wood
     seed: 347
     tileMetres: 2.4
@@ -584,6 +654,7 @@ presets:
     weather: { fineMetres: 0.004, edgeWear: 0.3, edgeColour: '#e0b48a', dirt: 0.5, dirtColour: '#2c1b10', streak: 0, painterlyTexels: 2 }
   norse-timber:
     label: Norse, dark hall timber
+    group: norse
     family: wood
     seed: 349
     tileMetres: 1.2
@@ -591,6 +662,7 @@ presets:
     weather: { edgeWear: 0.35, edgeColour: '#d3a477', dirt: 0.5, dirtColour: '#24160c', streak: 0, painterlyTexels: 2 }
   norse-drift:
     label: Norse, high mountain snow
+    group: norse
     family: snow
     seed: 353
     tileMetres: 3.2
@@ -598,6 +670,7 @@ presets:
     weather: { dirt: 0, streak: 0, edgeWear: 0, occlusionStrength: 0.8 }
   norse-crag:
     label: Norse, dark mountain stone
+    group: norse
     family: rock
     seed: 359
     tileMetres: 1.4
@@ -605,6 +678,7 @@ presets:
     weather: { fineMetres: 0.01, broadMetres: 0.07, occlusionMetres: 0.09, edgeWear: 0.5, edgeColour: '#b5ae9f', dirt: 0.5, dirtColour: '#24221e', lichen: 0.25, lichenColour: '#8c9170', lichenAccent: '#a8923f', streak: 0, painterlyTexels: 3 }
   norse-boulder:
     label: Norse, pale meadow boulder
+    group: norse
     family: rock
     seed: 367
     tileMetres: 1.8
@@ -612,6 +686,7 @@ presets:
     weather: { fineMetres: 0.009, broadMetres: 0.06, occlusionMetres: 0.07, edgeWear: 0.4, edgeColour: '#e6dac8', dirt: 0.55, dirtColour: '#403428', streak: 0.1, painterlyTexels: 3 }
   norse-lichen:
     label: Norse, golden crust lichen
+    group: norse
     family: rock
     seed: 373
     tileMetres: 1.2
@@ -619,8 +694,359 @@ presets:
     weather: { fineMetres: 0.005, broadMetres: 0.03, occlusionMetres: 0.025, edgeWear: 0.45, edgeColour: '#f0de8c', dirt: 0.65, dirtColour: '#4d3a16', streak: 0, painterlyTexels: 2 }
   norse-turf:
     label: Norse, meadow turf
+    group: norse
     family: moss
     seed: 379
     tileMetres: 1.4
     shape: { cushionCount: 6, cushionHeight: 0.022, tuftCount: 64, tuftHeight: 0.003, bare: 0.1, dryness: 0.25, dark: '#16290c', middle: '#33591a', light: '#6f8f33', dry: '#8a7436', soil: '#33261a' }
     weather: { dirt: 0.5, dirtColour: '#10180a', streak: 0, edgeWear: 0.1, edgeColour: '#a9b65a', occlusionMetres: 0.04 }
+
+  # Pinewood: deep old conifers over rust-brown needles and mossed stone.
+  pinewood-bark:
+    label: Pinewood, flaking pine bark
+    group: pinewood
+    family: bark
+    seed: 401
+    tileMetres: 1.1
+    shape: { columns: 6, rows: 2, furrowDepth: 0.026, furrowWidth: 0.11, flakes: 6, flakeDepth: 0.018, dark: '#3d2c23', middle: '#7a5a49', light: '#b8977f', inner: '#c2662e', innerShare: 0.85, furrowColour: '#1a110c' }
+    weather: { fineMetres: 0.005, broadMetres: 0.03, occlusionMetres: 0.04, edgeWear: 0.3, edgeColour: '#b9a08a', dirt: 0.4, dirtColour: '#1d140e', streak: 0, painterlyTexels: 1 }
+  pinewood-floor:
+    label: Pinewood, roots under needles
+    group: pinewood
+    family: ground
+    seed: 409
+    tileMetres: 1.5
+    shape: { shape: needle, roots: 4, rootSize: 0.06, reliefMetres: 0.05, soilRelief: 0.03, fineCount: 34, fineCover: 1, mediumCount: 28, mediumCover: 1, coarseCount: 22, coarseCover: 0.8, pieceSize: 1, pieceVariation: 0.3, pieceAspect: 1, pieceHeight: 0.06, pieceBurial: 0, pieceDark: '#4a2a18', pieceMiddle: '#87512b', pieceLight: '#b98246', pieceAccent: '#5a6330', accentShare: 0.12, soilDark: '#1c130c', soilMiddle: '#352416', soilLight: '#523a25', rootLight: '#a08060', rootDark: '#2c1d13' }
+    weather: { dirt: 0.45, dirtColour: '#1a1009', edgeWear: 0.1, edgeColour: '#a9835c', streak: 0, painterlyTexels: 1, occlusionMetres: 0.05 }
+  pinewood-outcrop:
+    label: Pinewood, mossed outcrop
+    group: pinewood
+    family: rock
+    seed: 419
+    tileMetres: 2.2
+    shape: { massScale: 3, massRelief: 0.09, ridgeRelief: 0.05, layers: 5, layerRelief: 0.03, fractureScale: 2, fractureDepth: 0.02, reliefMetres: 0.11, dark: '#3c3a36', middle: '#6d6a62', light: '#a39d8f', stain: '#5a4a36', staining: 0.3, massDamping: 0.7, growth: 0.5, growthCount: 110, growthDepth: 0.05, growthTuft: 0.006, growthUpward: 0.6 }
+    weather: { fineMetres: 0.012, broadMetres: 0.09, occlusionMetres: 0.12, edgeWear: 0.4, dirt: 0.4, streak: 0, edgeColour: '#b5ae9f' }
+  pinewood-ore:
+    label: Pinewood, copper-veined rock
+    group: pinewood
+    family: rock
+    seed: 421
+    tileMetres: 1.5
+    shape: { massScale: 3, massRelief: 0.05, ridgeRelief: 0.03, fractureScale: 2, fractureDepth: 0.014, reliefMetres: 0.055, dark: '#2a2829', middle: '#4f4a48', light: '#857d76', stain: '#5a3a28', staining: 0.4, ore: 1, oreRelief: 0.008, oreScale: 2, oreWidth: 0.045, patinaReach: 0.07 }
+    weather: { fineMetres: 0.008, broadMetres: 0.07, occlusionMetres: 0.08, edgeWear: 0.2, dirt: 0.35, dirtColour: '#1c1815', streak: 0, painterlyTexels: 1 }
+  pinewood-barrow:
+    label: Pinewood, dry-laid barrow stone
+    group: pinewood
+    family: masonry
+    seed: 431
+    tileMetres: 2
+    shape: { bond: random, columns: 4, courses: 12, wobble: 0.05, joint: 0.014, corner: 0.022, bevel: 0.02, chip: 0.012, chipScale: 34, proud: 0.026, tilt: 0.012, faceRelief: 0.018, faceScale: 10, jointDepth: 0.05, erosion: 0, erosionReach: 0.012, reliefMetres: 0.06, dark: '#3b3a38', middle: '#6c6962', light: '#9c968a', accent: '#6a5742', accentChance: 0.25, jointColour: '#1f1a15', lengthJitter: 0.95, courseJitter: 0.8 }
+    weather: { fineMetres: 0.01, broadMetres: 0.06, occlusionMetres: 0.09, edgeWear: 0.35, dirt: 0.55, dirtColour: '#201a14', streak: 0.1, coat: 0.42, coatDepth: 0.008, coatHollow: 0.5, coatUpward: 0.6, coatPatch: 5, coatGrain: 36, coatRelief: 0.005, coatDark: '#2c3813', coatLight: '#7d8c3a', coatRoughness: 0.95, coatBillow: 1 }
+
+  # Swamp: drowned black wood, standing water and rot.
+  swamp-bark:
+    label: Swamp, slimed bog bark
+    group: swamp
+    family: bark
+    seed: 433
+    tileMetres: 1.2
+    shape: { columns: 8, rows: 1, wander: 1.8, furrowDepth: 0.03, furrowWidth: 0.1, swell: 0.014, crossCuts: 0.15, flakes: 2, flakeDepth: 0.004, fibreRelief: 0.0026, dark: '#14140f', middle: '#2b2a20', light: '#4d4a38', innerShare: 0, furrowColour: '#0c0c09', roughness: 0.42, furrowRoughness: 0.25 }
+    weather: { fineMetres: 0.006, broadMetres: 0.04, occlusionMetres: 0.05, edgeWear: 0.2, edgeColour: '#5f5b45', dirt: 0.3, dirtColour: '#0a0b07', streak: 0, painterlyTexels: 1, coat: 0.38, coatDepth: 0.003, coatHollow: 0.4, coatPatch: 3, coatRun: 5, coatGrain: 30, coatRelief: 0.001, coatDark: '#1c2a10', coatLight: '#5d7a2c', coatRoughness: 0.22 }
+  swamp-peat:
+    label: Swamp, peat mud and pools
+    group: swamp
+    family: ground
+    seed: 439
+    tileMetres: 2.2
+    shape: { fineCover: 0.4, mediumCover: 0.18, coarseCover: 0, clods: 0.01, clodScale: 24, soilRelief: 0.05, soilScale: 5, grain: 0.001, reliefMetres: 0.05, flooded: 1, waterLevel: 0.001, waterColour: '#0f1209', waterClarity: 0.014, scum: 0.35, scumColour: '#5b6a35', pieceDark: '#33281b', pieceMiddle: '#5a4930', pieceLight: '#8c7650', soilDark: '#1c130c', soilMiddle: '#4a3622', soilLight: '#80623f', soilRoughness: 0.5, shape: needle, fineCount: 34, mediumCount: 22, pieceSize: 1, pieceAspect: 1, pieceHeight: 0.05, pieceBurial: 0, pieceVariation: 0.5 }
+    weather: { dirt: 0.3, dirtColour: '#0e0b07', edgeWear: 0.2, edgeColour: '#6b5a42', streak: 0 }
+  swamp-duckweed:
+    label: Swamp, duckweed on black water
+    group: swamp
+    family: ground
+    seed: 443
+    tileMetres: 0.8
+    shape: { shape: stone, fineCount: 60, fineCover: 1, mediumCount: 50, mediumCover: 1, coarseCount: 40, coarseCover: 0.9, pieceSize: 0.62, pieceAspect: 1.15, pieceSquareness: 0, pieceHeight: 0.11, pieceBurial: 0, clods: 0, soilRelief: 0.02, flooded: 1, waterLevel: 0.03, waterColour: '#0c110a', waterClarity: 0.01, scum: 0.3, reliefMetres: 0.035, pieceDark: '#54781f', pieceMiddle: '#7da32e', pieceLight: '#b5cf55', pieceAccent: '#8a8a3a', accentShare: 0.1, pieceRoughness: 0.5, openWater: 0.4, scumColour: '#22301a' }
+    weather: { dirt: 0.2, dirtColour: '#12200a', edgeWear: 0.1, edgeColour: '#c5d56a', streak: 0, painterlyTexels: 1, fineMetres: 0.002, broadMetres: 0.01, occlusionMetres: 0.008 }
+  swamp-planks:
+    label: Swamp, rotten walkway planks
+    group: swamp
+    family: wood
+    seed: 449
+    tileMetres: 1.6
+    shape: { courses: 7, joint: 0.018, courseJitter: 0.35, silvering: 0.35, silver: '#75755f', weatherRelief: 0.0024, fibreRelief: 0.0014, cracks: 0.6, crackDepth: 0.012, chip: 0.026, bevel: 0.006, tilt: 0.004, jointDepth: 0.02, reliefMetres: 0.02, sawDepth: 0, early: '#5c4c36', middle: '#40321f', late: '#1f1710', knotColour: '#120d09', roughness: 0.55, wobble: 0.02, contrast: 0.95 }
+    weather: { edgeWear: 0.35, edgeColour: '#7d745c', dirt: 0.55, dirtColour: '#0f0d08', streak: 0.2, coat: 0.44, coatDepth: 0.003, coatHollow: 0.9, coatPatch: 2, coatGrain: 40, coatRelief: 0.002, coatDark: '#1f2c10', coatLight: '#58702c', coatRoughness: 0.4, coatBillow: 1, coatRun: 2, coatWander: 0.25 }
+  swamp-masonry:
+    label: Swamp, slimed sunken masonry
+    group: swamp
+    family: masonry
+    seed: 457
+    tileMetres: 2.4
+    shape: { bond: random, columns: 3, courses: 6, lengthJitter: 0.6, courseJitter: 0.4, wobble: 0.035, joint: 0.014, corner: 0.02, bevel: 0.022, chip: 0.02, chipScale: 18, proud: 0.016, tilt: 0.014, faceRelief: 0.018, faceScale: 9, pits: 0.003, jointDepth: 0.024, reliefMetres: 0.035, dark: '#2a2d27', middle: '#4b4f44', light: '#757765', accent: '#3a3a2e', accentChance: 0.3, jointColour: '#14150f', roughness: 0.5, erosion: 0.15, erosionReach: 0.004 }
+    weather: { fineMetres: 0.01, broadMetres: 0.06, occlusionMetres: 0.08, edgeWear: 0.25, edgeColour: '#8d8f79', dirt: 0.6, dirtColour: '#0f110b', streak: 0.5, streakColour: '#12160c', streakMetres: 0.6, coat: 0.53, coatDepth: 0.004, coatHollow: 0.35, coatUpward: 0.4, coatPatch: 2, coatRun: 4, coatGrain: 22, coatRelief: 0.0012, coatDark: '#141d0a', coatLight: '#48602a', coatRoughness: 0.24, coatEdge: 0.3, coatBillow: 0.5 }
+  swamp-scrap:
+    label: Swamp, rusted iron in the mud
+    group: swamp
+    family: ground
+    seed: 461
+    tileMetres: 1.6
+    shape: { shape: scrap, fineCount: 17, fineCover: 0.6, mediumCount: 11, mediumCover: 0.7, coarseCount: 7, coarseCover: 0.75, pieceSize: 0.6, pieceVariation: 0.45, pieceAspect: 1.8, pieceHeight: 0.16, pieceBurial: 0.4, clods: 0.008, clodScale: 26, soilRelief: 0.03, reliefMetres: 0.045, soilDark: '#17110b', soilMiddle: '#33261a', soilLight: '#59442e', soilRoughness: 0.7 }
+    weather: { dirt: 0.5, dirtColour: '#150f09', edgeWear: 0.25, edgeColour: '#b8703a', streak: 0, painterlyTexels: 1, occlusionMetres: 0.06 }
+
+  # Steppe: gold grass, ochre dust, tar and wool.
+  steppe-turf:
+    label: Steppe, sun-dried golden grass
+    group: steppe
+    family: blades
+    seed: 463
+    tileMetres: 1.4
+    shape: { bladeCount: 26, bladeWidth: 0.09, bladeHeight: 0.016, reliefMetres: 0.03, depthShade: 0.7, tussockHeight: 0.018, leanSpread: 0.25, dark: '#7a5a26', middle: '#d0a850', light: '#fbe2a0', accent: '#a8913c', accentShare: 0.04, soil: '#4a341c' }
+    weather: { dirt: 0.2, dirtColour: '#38260f', edgeWear: 0.1, edgeColour: '#f0dc9a', streak: 0, painterlyTexels: 1, occlusionMetres: 0.03, broadMetres: 0.03 }
+  steppe-earth:
+    label: Steppe, cracked ochre earth
+    group: steppe
+    family: lava
+    seed: 467
+    tileMetres: 2.2
+    shape: { plateScale: 5, plateBend: 0.09, plateRelief: 0.01, tears: 1, tearWidth: 0.05, tearDepth: 0.022, ropes: 1, ropeRelief: 0, blisters: 0, clinker: 0.006, clinkerScale: 20, reliefMetres: 0.03, dark: '#7a4c22', middle: '#b97f3e', light: '#e3bb78', hotDark: '#24140a', hotMiddle: '#3a2412', hotLight: '#4f331b', glow: 0, dust: 0.55, dustColour: '#dcb67c', roughness: 0.9, tearRoughness: 0.96, sheen: 0 }
+    weather: { dirt: 0.35, dirtColour: '#5e3a1a', edgeWear: 0.45, edgeColour: '#efd09c', streak: 0 }
+  steppe-boards:
+    label: Steppe, bleached boards streaked with tar
+    group: steppe
+    family: wood
+    seed: 479
+    tileMetres: 1.6
+    shape: { courses: 7, joint: 0.006, silvering: 0.5, silver: '#cbbfa6', weatherRelief: 0.0022, fibreRelief: 0.0008, cracks: 0.4, crackDepth: 0.006, chip: 0.004, sawDepth: 0, early: '#d3ae7c', middle: '#b58a58', late: '#8a5e38', roughness: 0.84 }
+    weather: { edgeWear: 0.3, edgeColour: '#e6d4b2', dirt: 0.4, dirtColour: '#3a2817', streak: 0, coat: 0.4, coatDepth: 0.0016, coatHollow: 0, coatPatch: 2, coatRun: 7, coatEdge: 0.03, coatGrain: 14, coatRelief: 0.0004, coatDark: '#100c0a', coatLight: '#2e2118', coatRoughness: 0.24 }
+  steppe-monolith:
+    label: Steppe, lichened standing stone
+    group: steppe
+    family: rock
+    seed: 487
+    tileMetres: 2
+    shape: { massScale: 3, massRelief: 0.04, ridgeRelief: 0.012, fractures: 0.5, fractureScale: 2, pits: 0.012, pitScale: 24, reliefMetres: 0.05, dark: '#8d8474', middle: '#b9ae99', light: '#ddd3bd', stain: '#9a8462', staining: 0.25 }
+    weather: { fineMetres: 0.01, broadMetres: 0.08, occlusionMetres: 0.08, edgeWear: 0.35, edgeColour: '#ece3cf', dirt: 0.4, dirtColour: '#4a3a26', streak: 0.2, lichen: 0.25, lichenColour: '#c9c4a8', lichenAccent: '#d08a2c', coat: 0.46, coatDepth: 0.0012, coatHollow: -0.2, coatPatch: 6, coatEdge: 0.07, coatGrain: 36, coatRelief: 0.003, coatDark: '#7a2412', coatLight: '#e07a3a', coatRoughness: 0.95, coatBillow: 1 }
+  steppe-tar:
+    label: Steppe, tar pool skin
+    group: steppe
+    family: lava
+    seed: 491
+    tileMetres: 1.6
+    shape: { plateScale: 3, plateBend: 0.12, plateRelief: 0.012, tears: 0.5, tearWidth: 0.05, tearDepth: 0.004, ropes: 9, ropeRelief: 0.006, blisters: 0.35, blisterScale: 16, clinker: 0.0006, reliefMetres: 0.025, dark: '#0f0c0a', middle: '#1c1612', light: '#362a20', hotDark: '#0d0a08', hotMiddle: '#120e0b', hotLight: '#1a1410', glow: 0, dust: 0.45, dustColour: '#8a6c46', roughness: 0.3, tearRoughness: 0.07, sheen: 0.18 }
+    weather: { dirt: 0, edgeWear: 0.1, edgeColour: '#5a4632', streak: 0 }
+  steppe-hide:
+    label: Steppe, shaggy hide
+    group: steppe
+    family: blades
+    seed: 499
+    tileMetres: 0.7
+    shape: { bladeCount: 22, bladeWidth: 0.15, bladeHeight: 0.007, lean: 0.75, leanSpread: 0.09, leanSway: 0.18, curl: 1.2, reliefMetres: 0.015, dark: '#4a2410', middle: '#9c5423', light: '#e0a05a', accent: '#e0b27a', accentShare: 0.06, patchColour: '#4a2814', soil: '#2a180d', tussockHeight: 0.006, depthShade: 0.7 }
+    weather: { dirt: 0.2, dirtColour: '#1c0e06', edgeWear: 0.05, streak: 0, painterlyTexels: 1, fineMetres: 0.003, broadMetres: 0.012, occlusionMetres: 0.015 }
+  steppe-cloth:
+    label: Steppe, lozenge-woven hanging
+    group: steppe
+    family: cloth
+    seed: 503
+    tileMetres: 0.9
+    shape: { threads: 128, motif: 1, motifColumns: 4, motifRows: 4, motifRings: 5, ground: '#8e2f1f', stripe: '#d8a748', trim: '#d9c49a', weft: '#5a2016', weftMix: 0.45, fading: 0.2, folds: 0.012 }
+    weather: { dirt: 0.35, dirtColour: '#2c1a10', edgeWear: 0.05, streak: 0, painterlyTexels: 0, fineMetres: 0.002, broadMetres: 0.02, occlusionMetres: 0.012 }
+
+  # Mist isles: black slab rock, bone, chitin and precise old masonry.
+  mist-slab:
+    label: Mist isles, jagged black slab rock
+    group: mist
+    family: facet
+    seed: 509
+    tileMetres: 2.4
+    shape: { dip: 0.45, slabStretch: 2.2, slabDepth: 0.2, bedRelief: 0.05, reliefMetres: 0.09, dark: '#0f1214', middle: '#262c30', light: '#59636a', dipSpread: 0.12 }
+    weather: { fineMetres: 0.01, broadMetres: 0.08, occlusionMetres: 0.12, edgeWear: 0.3, edgeColour: '#8f9a9a', dirt: 0.35, dirtColour: '#0c0e0d', streak: 0, painterlyTexels: 1 }
+  mist-moss:
+    label: Mist isles, deep moss on black rock
+    group: mist
+    family: facet
+    seed: 521
+    tileMetres: 2.2
+    shape: { slabCount: 4, faceVariation: 0.25, dip: 0.3, laminae: 0.002, edgeChip: 0, edgeTinting: 0, growth: 0.6, growthPatch: 4, growthCount: 110, growthDepth: 0.05, growthTuft: 0.006, growthDark: '#0c2620', growthMiddle: '#2c6650', growthLight: '#86b88a', growthDry: '#6f8a5a', growthDryness: 0.35, growthUpward: 0.2, light: '#3a4348', middle: '#262c30' }
+    weather: { fineMetres: 0.012, broadMetres: 0.09, occlusionMetres: 0.12, edgeWear: 0.05, edgeColour: '#8f9a9a', dirt: 0.35, dirtColour: '#0a0e0c', streak: 0, painterlyTexels: 1 }
+  mist-carved:
+    label: Mist isles, dark masonry with bronze inlay
+    group: mist
+    family: masonry
+    seed: 523
+    tileMetres: 2.4
+    shape: { bond: random, columns: 3, courses: 5, lengthJitter: 0.3, courseJitter: 0, wobble: 0, joint: 0.003, corner: 0.002, bevel: 0.005, chip: 0.002, proud: 0.001, tilt: 0.0004, faceRelief: 0.0008, faceScale: 12, pits: 0.0004, jointDepth: 0.005, erosion: 0, reliefMetres: 0.01, dark: '#1c2124', middle: '#30373a', light: '#4b5456', accent: '#283430', jointColour: '#0e1011', unitVariation: 0.5, roughness: 0.44, inlay: 1, inlayWidth: 0.007, inlaySet: 0.034, braidCount: 7 }
+    weather: { fineMetres: 0.004, broadMetres: 0.03, occlusionMetres: 0.03, edgeWear: 0.15, edgeColour: '#7d8a8a', dirt: 0.25, dirtColour: '#0e1210', streak: 0.1, painterlyTexels: 0 }
+  mist-bone:
+    label: Mist isles, giant old bone
+    group: mist
+    family: bone
+    seed: 541
+    tileMetres: 1.4
+    shape: { swell: 0.032, splits: 0.5, staining: 0.6, reliefMetres: 0.03, sutures: 2 }
+    weather: { fineMetres: 0.004, broadMetres: 0.05, occlusionMetres: 0.03, edgeWear: 0.25, edgeColour: '#f4eedc', dirt: 0.45, dirtColour: '#4a3d28', streak: 0, painterlyTexels: 1 }
+  mist-chitin:
+    label: Mist isles, glossy chitin
+    group: mist
+    family: chitin
+    seed: 547
+    tileMetres: 1.6
+    shape: { dark: '#120d0b', middle: '#2c211c', light: '#6a5540', sheen: '#1f6a5c', sheenShare: 0.6, lipColour: '#b58545' }
+    weather: { fineMetres: 0.004, broadMetres: 0.03, occlusionMetres: 0.06, edgeWear: 0.1, edgeColour: '#9fb0a4', dirt: 0.3, dirtColour: '#060808', streak: 0, painterlyTexels: 1 }
+  mist-turf:
+    label: Mist isles, wet grey-green turf
+    group: mist
+    family: blades
+    seed: 557
+    tileMetres: 1.2
+    shape: { bladeCount: 24, bladeWidth: 0.1, bladeHeight: 0.016, leanSpread: 1, leanSway: 0.8, dark: '#1f3a27', middle: '#4d7550', light: '#a3c08c', accent: '#a9a878', accentShare: 0.05, patchColour: '#4f7a68', patches: 0.35, soil: '#18160f', roughness: 0.6, reliefMetres: 0.03, depthShade: 0.7, tussockHeight: 0.014 }
+    weather: { dirt: 0.2, dirtColour: '#0b140d', edgeWear: 0.05, streak: 0, painterlyTexels: 1, occlusionMetres: 0.03 }
+
+  # Cinder land: rock that has not finished cooling.
+  cinder-crust:
+    label: Cinder land, lava crust over fire
+    group: cinder
+    family: lava
+    seed: 563
+    tileMetres: 2.4
+    shape: {}
+    weather: { fineMetres: 0.012, broadMetres: 0.08, occlusionMetres: 0.08, dirt: 0, edgeWear: 0.15, edgeColour: '#7d7376', streak: 0, painterlyTexels: 1, glowColour: '#ff5a12' }
+  cinder-flow:
+    label: Cinder land, running lava
+    group: cinder
+    family: lava
+    seed: 569
+    tileMetres: 2.4
+    shape: { form: flow, plateBend: 0.14, plateRelief: 0.014, ropeRelief: 0.006, reliefMetres: 0.04, tears: 0.6 }
+    weather: { fineMetres: 0.012, broadMetres: 0.08, occlusionMetres: 0.06, dirt: 0, edgeWear: 0, streak: 0, painterlyTexels: 1, glowColour: '#ff6a16' }
+  cinder-ash:
+    label: Cinder land, ash drift over clinker
+    group: cinder
+    family: ground
+    seed: 571
+    tileMetres: 2
+    shape: { fineCover: 0.35, mediumCover: 0.3, coarseCover: 0.35, coarseCount: 6, mediumCount: 18, fineCount: 40, pieceSize: 0.55, pieceSquareness: 0.4, pieceHeight: 0.5, pieceBurial: 0.6, clods: 0.001, soilRelief: 0.03, soilScale: 3, ripples: 0.016, rippleCount: 9, rippleBend: 2, grain: 0.0008, reliefMetres: 0.045, pieceDark: '#141113', pieceMiddle: '#2a2527', pieceLight: '#4a4244', pieceAccent: '#4a2418', soilDark: '#4a4546', soilMiddle: '#78716f', soilLight: '#a59d98' }
+    weather: { dirt: 0.2, dirtColour: '#2a2526', edgeWear: 0.1, edgeColour: '#b8b0aa', streak: 0 }
+  cinder-bark:
+    label: Cinder land, charred trunk
+    group: cinder
+    family: bark
+    seed: 577
+    tileMetres: 1.1
+    shape: { columns: 7, rows: 3, wander: 0.8, furrowDepth: 0.022, furrowWidth: 0.07, crossCuts: 0.95, crossDepth: 0.016, crossRows: 16, flakes: 2, flakeDepth: 0.004, fibreRelief: 0.0014, dark: '#0f0d0d', middle: '#2b2625', light: '#6a6462', innerShare: 0, furrowColour: '#0b0909', ember: 0.12, emberColour: '#d8440f', roughness: 0.62 }
+    weather: { fineMetres: 0.005, broadMetres: 0.03, occlusionMetres: 0.04, edgeWear: 0.35, edgeColour: '#8d8784', dirt: 0.2, dirtColour: '#0a0808', streak: 0, painterlyTexels: 1, glowColour: '#ff4a0c' }
+  cinder-fortress:
+    label: Cinder land, scorched fortress stone
+    group: cinder
+    family: masonry
+    seed: 587
+    tileMetres: 2.6
+    shape: { bond: random, columns: 3, courses: 5, lengthJitter: 0.5, courseJitter: 0.3, wobble: 0.008, joint: 0.01, corner: 0.01, bevel: 0.045, chip: 0.016, chipScale: 22, proud: 0.014, tilt: 0.004, faceRelief: 0.024, faceScale: 8, pits: 0.003, jointDepth: 0.02, reliefMetres: 0.06, dark: '#322a29', middle: '#5c4d49', light: '#94827a', accent: '#4c302b', accentChance: 0.2, jointColour: '#1f1817', erosion: 0, crown: 0.03, fissures: 0.55, fissureHeat: 1, fissureScale: 6, fissureWidth: 0.012 }
+    weather: { fineMetres: 0.01, broadMetres: 0.07, occlusionMetres: 0.08, edgeWear: 0.55, edgeColour: '#a3928a', dirt: 0.6, dirtColour: '#120d0d', streak: 0.4, streakColour: '#151010', streakMetres: 0.5, coat: 0.42, coatDepth: 0.0006, coatHollow: 0.4, coatPatch: 2, coatRun: 2, coatEdge: 0.45, coatGrain: 50, coatRelief: 0.0004, coatDark: '#0e0b0b', coatLight: '#2c2523', coatRoughness: 0.8, glowColour: '#ff4a0c' }
+  cinder-obsidian:
+    label: Cinder land, obsidian
+    group: cinder
+    family: facet
+    seed: 593
+    tileMetres: 1.2
+    shape: { form: scoop, scoopScale: 3, scoopDepth: 0.19, scoopSoft: 0.02, ripples: 6, rippleRelief: 0.0007, bedRelief: 0.03, faceRelief: 0.0003, faceScale: 12, reliefMetres: 0.09, dark: '#0b0b0d', middle: '#17171b', light: '#62606c', edgeTint: '#7d7a86', edgeTinting: 0.45, stain: '#3a1a14', staining: 0, faceVariation: 0.95, bands: 0, bandColour: '#3a343c', roughness: 0.14, roughVariation: 0.08, scoopSpread: 0.9, scoopCut: 1 }
+    weather: { fineMetres: 0.005, broadMetres: 0.05, occlusionMetres: 0.05, edgeWear: 0.15, edgeColour: '#a79ea8', dirt: 0.2, dirtColour: '#080708', streak: 0, painterlyTexels: 0 }
+
+  # Open sea: hull, sail, rope, and the shore they put in at.
+  sea-rock:
+    label: Open sea, barnacled tide rock
+    group: sea
+    family: rock
+    seed: 599
+    tileMetres: 1.6
+    shape: { massScale: 3, massRelief: 0.045, ridgeRelief: 0.022, fractureScale: 3, fractureDepth: 0.016, reliefMetres: 0.055, pits: 0.006, dark: '#121719', middle: '#283034', light: '#4d585a', stain: '#2c3324', staining: 0.4, roughness: 0.3, barnacles: 0.55, barnacleCount: 34 }
+    weather: { fineMetres: 0.007, broadMetres: 0.06, occlusionMetres: 0.05, edgeWear: 0.15, edgeColour: '#7f8a88', dirt: 0.35, dirtColour: '#0a0d0c', streak: 0, painterlyTexels: 1 }
+  sea-hull:
+    label: Open sea, tarred clinker hull
+    group: sea
+    family: wood
+    seed: 601
+    tileMetres: 1.6
+    shape: { bond: stack, columns: 1, courses: 6, courseJitter: 0, lengthJitter: 0, joint: 0, endless: 1, taper: 0.2, nails: 0, lap: 0.03, rivets: 7, rivetSize: 0.013, reliefMetres: 0.03, ringWidth: 0.012, calm: 0.5, knots: 0.35, weatherRelief: 0.0016, fibreRelief: 0.0008, cracks: 0.2, sawDepth: 0, early: '#7a553a', middle: '#523724', late: '#2f2019', silvering: 0.15, roughness: 0.5 }
+    weather: { fineMetres: 0.005, edgeWear: 0.35, edgeColour: '#b98a5c', dirt: 0.55, dirtColour: '#140d08', streak: 0.1, coat: 0.45, coatDepth: 0.0008, coatHollow: 0.2, coatPatch: 3, coatRun: 4, coatEdge: 0.3, coatGrain: 30, coatRelief: 0.0003, coatDark: '#0f0b09', coatLight: '#33241a', coatRoughness: 0.28 }
+  sea-sail:
+    label: Open sea, striped wool sail
+    group: sea
+    family: cloth
+    seed: 607
+    tileMetres: 1.6
+    shape: { weave: twill, threads: 128, stripes: 2, stripeShare: 0.5, pinstripe: 0.008, seams: 2, folds: 0.02, reliefMetres: 0.02, ground: '#cfc3a8', stripe: '#7d241c', trim: '#3a2a20', weft: '#a08a6c', weftMix: 0.25, fading: 0.35, fadeColour: '#d2c6ae', stains: 0.35 }
+    weather: { dirt: 0.35, dirtColour: '#3a2c1e', edgeWear: 0, streak: 0.1, painterlyTexels: 0, fineMetres: 0.003, broadMetres: 0.05, occlusionMetres: 0.02 }
+  sea-shingle:
+    label: Open sea, shingle and shells
+    group: sea
+    family: ground
+    seed: 613
+    tileMetres: 1.2
+    shape: { fineCover: 1, mediumCover: 0.85, coarseCover: 0.5, coarseCount: 8, mediumCount: 17, fineCount: 40, pieceSize: 0.6, pieceSquareness: 0, pieceAspect: 1.6, pieceBurial: 0.45, clods: 0.0004, soilRelief: 0.012, grain: 0.0009, pieceDark: '#3f4a4f', pieceMiddle: '#717c7e', pieceLight: '#aeb2ab', pieceAccent: '#8a6a58', pieceRoughness: 0.5, soilDark: '#8a7350', soilMiddle: '#b39a70', soilLight: '#d4bf97', shells: 0.2, shellCount: 10 }
+    weather: { dirt: 0.35, dirtColour: '#4a3a26', edgeWear: 0.05, streak: 0, painterlyTexels: 1, occlusionMetres: 0.04 }
+  sea-rope:
+    label: Open sea, laid hemp rope
+    group: sea
+    family: rope
+    seed: 617
+    tileMetres: 0.6
+    shape: { yarnDepth: 0.003, frayDepth: 0.001 }
+    weather: { fineMetres: 0.002, broadMetres: 0.012, occlusionMetres: 0.02, edgeWear: 0.15, edgeColour: '#e2d0a4', dirt: 0.45, dirtColour: '#1c140b', streak: 0, painterlyTexels: 0 }
+  sea-kelp:
+    label: Open sea, stranded weed
+    group: sea
+    family: blades
+    seed: 619
+    tileMetres: 1.4
+    shape: { bladeCount: 6, bladeLength: 1.5, bladeWidth: 0.1, bladeHeight: 0.016, bladeBlunt: 0.9, lean: 0.1, leanSpread: 0.22, leanSway: 0.6, curl: 2, ruffle: 0.7, tussockHeight: 0.012, reliefMetres: 0.04, dark: '#17170a', middle: '#5c5a20', light: '#a39236', accent: '#3c2a14', accentShare: 0.25, patchColour: '#2f4420', patches: 0.35, soil: '#22241c', midrib: 0.4, roughness: 0.22 }
+    weather: { dirt: 0.35, dirtColour: '#0b0c05', edgeWear: 0.1, edgeColour: '#b9a24a', streak: 0, painterlyTexels: 1, broadMetres: 0.04, occlusionMetres: 0.05 }
+
+  # Frozen north: blue ice and rime under a night sky.
+  aurora-ice:
+    label: Frozen north, blue glacier ice
+    group: aurora
+    family: facet
+    seed: 631
+    tileMetres: 2.4
+    shape: { form: scoop, scoopScale: 4, scoopDepth: 0.16, scoopSoft: 0.02, scoopSpread: 0.5, ripples: 2, rippleRelief: 0.0006, bedRelief: 0.03, faceRelief: 0.0008, faceScale: 16, reliefMetres: 0.07, dark: '#0f4a78', middle: '#5ba6c8', light: '#d8eff5', edgeTint: '#eaf6fa', edgeTinting: 0.15, faceVariation: 0.1, depthTone: 0.8, stain: '#0a3a66', staining: 0.35, bands: 0, flaws: 0.5, roughness: 0.24, roughVariation: 0.2, flawScale: 2, cloudTone: 0.5 }
+    weather: { fineMetres: 0.01, broadMetres: 0.08, occlusionStrength: 0.7, dirt: 0, edgeWear: 0.2, edgeColour: '#f0f8fb', streak: 0, painterlyTexels: 0, coat: 0.42, coatDepth: 0.004, coatHollow: -1.2, coatPatch: 3, coatEdge: 0.35, coatGrain: 40, coatRelief: 0.0015, coatDark: '#a9d0e2', coatLight: '#f4fafc', coatRoughness: 0.6, coatGlint: 0.4 }
+  aurora-bark:
+    label: Frozen north, rimed birch bark
+    group: aurora
+    family: bark
+    seed: 641
+    tileMetres: 1
+    shape: { columns: 5, rows: 1, wander: 1.2, furrowDepth: 0.012, furrowWidth: 0.08, swell: 0.008, crossCuts: 0, crossDepth: 0.002, crossRows: 24, flakes: 2, flakeDepth: 0.004, flakeColumns: 3, flakeRows: 10, fibreRelief: 0.0005, lenticels: 0.55, reliefMetres: 0.015, dark: '#a8aab0', middle: '#dfe2e6', light: '#fafafa', inner: '#c9a68c', innerShare: 0.35, furrowColour: '#1f1d1f', roughness: 0.7, furrowShare: 0.22, lenticelRows: 30 }
+    weather: { fineMetres: 0.004, broadMetres: 0.03, occlusionMetres: 0.02, edgeWear: 0.1, dirt: 0.3, dirtColour: '#33363f', streak: 0, painterlyTexels: 1, coat: 0.46, coatDepth: 0.004, coatHollow: -0.2, coatUpward: 0.3, coatPatch: 5, coatGrain: 40, coatRelief: 0.003, coatDark: '#b4c8dc', coatLight: '#f3f7fa', coatRoughness: 0.72, coatGlint: 0.6, coatBillow: 0.4 }
+  aurora-crust:
+    label: Frozen north, rimed snow crust
+    group: aurora
+    family: snow
+    seed: 643
+    tileMetres: 2
+    shape: { crust: 0.9, crustCrack: 0.014, crustScale: 5, drift: 0.028, ridges: 0.022, ridgeCount: 3, grain: 0.0006, shade: '#6a97cc', body: '#bdd5ec', crest: '#f8fbfd', glint: 0.05, roughness: 0.6, crustRoughness: 0.28 }
+    weather: { dirt: 0, streak: 0, edgeWear: 0, occlusionStrength: 0.8, coat: 0.45, coatDepth: 0.004, coatHollow: -0.3, coatPatch: 5, coatGrain: 50, coatRelief: 0.004, coatDark: '#a9c4e0', coatLight: '#f6fafd', coatRoughness: 0.8, coatGlint: 0.8, coatBillow: 1 }
+  aurora-turf:
+    label: Frozen north, frozen turf
+    group: aurora
+    family: blades
+    seed: 647
+    tileMetres: 1.3
+    shape: { bladeCount: 24, bladeWidth: 0.085, bladeHeight: 0.016, leanSpread: 0.7, bare: 0.12, dark: '#4a4836', middle: '#8c8768', light: '#cfcaa8', accent: '#8a5a40', accentShare: 0.1, patchColour: '#5a6a5c', soil: '#2a2624', reliefMetres: 0.03, depthShade: 0.7, tussockHeight: 0.016 }
+    weather: { dirt: 0.3, dirtColour: '#1c1d22', edgeWear: 0.1, edgeColour: '#e8f0f6', streak: 0, painterlyTexels: 1, coat: 0.46, coatDepth: 0.003, coatHollow: -0.6, coatPatch: 5, coatGrain: 70, coatRelief: 0.002, coatDark: '#9fb8d0', coatLight: '#eef4f9', coatRoughness: 0.7, coatGlint: 0.7, coatPatchiness: 0.5, occlusionMetres: 0.03 }
+  aurora-stone:
+    label: Frozen north, frost-heaved stones
+    group: aurora
+    family: ground
+    seed: 653
+    tileMetres: 2
+    shape: { fineCover: 0.6, mediumCover: 0.6, coarseCover: 0.75, coarseCount: 6, mediumCount: 13, fineCount: 34, pieceSize: 0.55, pieceSquareness: 0.55, pieceHeight: 0.45, pieceBurial: 0.4, reliefMetres: 0.07, pieceDark: '#3a4048', pieceMiddle: '#666e78', pieceLight: '#98a0a8', pieceAccent: '#5a5048', soilDark: '#26262a', soilMiddle: '#45444a', soilLight: '#6c6c74' }
+    weather: { fineMetres: 0.01, broadMetres: 0.06, occlusionMetres: 0.07, dirt: 0.4, dirtColour: '#191a20', edgeWear: 0.2, edgeColour: '#c8d4de', streak: 0, coat: 0.5, coatDepth: 0.006, coatHollow: 0.2, coatPatch: 5, coatGrain: 30, coatRelief: 0.004, coatDark: '#a4bcd6', coatLight: '#f2f7fb', coatRoughness: 0.72, coatGlint: 0.6, coatBillow: 0.5, coatUpward: 0.3 }
+  aurora-shingle:
+    label: Frozen north, snow-laden shingles
+    group: aurora
+    family: roof
+    seed: 659
+    tileMetres: 1.8
+    shape: { columns: 9, courses: 8, widthJitter: 0.4, gap: 0.006, slip: 0.06, tailRound: 0.5, tailRagged: 0.02, thickness: 0.016, flake: 0, cup: 0.006, tilt: 0.003, faceRelief: 0.003, faceScale: 3, faceStretch: 24, pits: 0, reliefMetres: 0.04, dark: '#2a211c', middle: '#4d3e34', light: '#7a6a5c', accent: '#5a4030', mottle: 0.5, mottleScale: 3, mottleStretch: 24, roughness: 0.84 }
+    weather: { dirt: 0.45, dirtColour: '#14110f', edgeWear: 0.2, edgeColour: '#a8988a', streak: 0.2, coat: 0.56, coatDepth: 0.03, coatBury: 0.8, coatHollow: 0.35, coatUpward: 0.3, coatPatch: 3, coatEdge: 0.1, coatGrain: 16, coatRelief: 0.0015, coatDark: '#b4c8de', coatLight: '#f4f8fb', coatRoughness: 0.75, coatGlint: 0.5, coatPatchiness: 1, coatWander: 0.15 }

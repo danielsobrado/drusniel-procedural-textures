@@ -1,8 +1,9 @@
+import { fissureKernel, inlayKernel } from '../kernels/dress';
 import { slopeErodeKernel } from '../kernels/filters';
 import {
   MASONRY_BONDS, coursedCellsKernel, rubbleCellsKernel, unitColourKernel, unitReliefKernel
 } from '../kernels/masonry';
-import type { SurfaceFamily } from '../SurfaceStage';
+import { surfaceFields, type SurfaceFamily, type SurfaceFields } from '../SurfaceStage';
 
 const RUBBLE = 'rubble';
 
@@ -17,5 +18,8 @@ export const masonry: SurfaceFamily = async (stage) => {
     amount: stage.number('erosion')
   });
   const [material, traits] = await stage.pass(unitColourKernel, { relief, units: units! });
-  return { height: relief, material: material!, traits: traits! };
+  let fields: SurfaceFields = { height: relief, material: material!, traits: traits! };
+  if (stage.number('inlay') > 0) fields = surfaceFields(await stage.pass(inlayKernel, { ...fields, cells: cells!, units: units! }));
+  if (stage.number('fissures') > 0) fields = surfaceFields(await stage.pass(fissureKernel, { ...fields, cells: cells! }));
+  return fields;
 };
