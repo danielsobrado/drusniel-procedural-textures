@@ -46,7 +46,10 @@ function wool(field: Vec3, figure: Vec3): Layer {
   const border = above(side.sub(0.045).sub(zig).abs(), 0.0095);
   const line = above(side.sub(0.108).abs(), 0.007);
   const foot = above(length.sub(y).sub(0.075).abs(), 0.022).add(above(length.sub(y).sub(0.135).abs(), 0.007));
-  const drawn = rim.add(heart).mul(inside).add(border).add(line).add(foot).clamp(0, 1);
+  // Some are banded instead, as another loom would have it.
+  const bands = above(abs(fract(y.mul(2.6)).sub(0.5)), 0.13).add(above(abs(fract(y.mul(2.6)).sub(0.12)), 0.02));
+  const figured = mix(rim.add(heart), bands, above(0.5, piece.y));
+  const drawn = figured.mul(inside).add(border).add(line).add(foot).clamp(0, 1);
   const worn = cloud(3, 51).mul(0.28).add(0.95);
   const colour = mix(field, figure, drawn.mul(smoothstep(float(-0.5), float(0), cloud(9, 55)).mul(0.35).add(0.6))).mul(worn).mul(thread.mul(0.12).add(0.95));
   const dusty = smoothstep(float(0.6), float(0), length.sub(y)).mul(0.35).add(smoothstep(float(0.05), float(0.5), cloud(1.7, 57)).mul(0.25));
@@ -67,10 +70,12 @@ function crown(stage: SceneStage, kit: Kit, at: Triple, radius: number, hung: nu
     addTube(kit.iron, [new Vector3(at[0] - dx, at[1], at[2] - dz), new Vector3(...at), new Vector3(at[0] + dx, at[1], at[2] + dz)], () => 0.018, { around: 8 }, seed + 1);
   }
   for (let index = 0; index < 10; index += 1) {
-    const angle = (index + 0.4) / 10 * Math.PI * 2;
+    const angle = (index + 0.4 + 0.12 * Math.sin(index * 5.1 + seed)) / 10 * Math.PI * 2;
     const [x, z] = [at[0] + Math.cos(angle) * radius, at[2] + Math.sin(angle) * radius];
     addTurned(kit.iron, moved(x, at[1] + 0.03, z), [[0.012, -0.02], [0.02, 0.005], [0.052, 0.022], [0.056, 0.032], [0.03, 0.028], [0, 0.026]], { around: 14 }, seed + 2);
-    candle(stage, kit.wax, [x, at[1] + 0.055, z], 0.1 + (index * 7 % 5) * 0.016, seed + 10 + index);
+    // Some have burned out, and the rest are not of an age.
+    if ((index * 7 + seed) % 10 < 3) continue;
+    candle(stage, kit.wax, [x, at[1] + 0.055, z], 0.05 + (index * 7 % 5) * 0.03, seed + 10 + index);
   }
   for (let index = 0; index < 3; index += 1) {
     const angle = 0.6 + index / 3 * Math.PI * 2;
@@ -117,7 +122,7 @@ function bowl(into: Sculpture, at: Triple, radius: number, deep: number, seed: n
 /** A deep smoke-dark feasting hall, its great hearth burning at the far end. */
 export async function hall(stage: SceneStage): Promise<void> {
   const [stone, timber, loam] = [await stage.bake('norse-hewn', 2048), await stage.bake('norse-timber', 2048), await stage.bake('norse-loam', 512)];
-  stage.view({ position: [-0.95, 1.62, 1.35], yaw: -3.4, pitch: 3.6, fov: 55 });
+  stage.view({ position: [-0.95, 1.62, 1.35], yaw: -3.4, pitch: 3.6, fov: 55, orbit: { ahead: 2.9, near: 0.4, far: 1.1 } });
   const kit: Kit = { wood: new Sculpture(), oak: new Sculpture(), iron: new Sculpture(), clay: new Sculpture(), wax: new Sculpture(), glows: [], lights: [] };
   const random = new Random(17);
   const nearness = (z: number, finest: number): number => finest * Math.max(1, Math.min((1.5 - z) / 4.2, 3));
@@ -212,6 +217,8 @@ export async function hall(stage: SceneStage): Promise<void> {
     timberBetween(kit.wood, [0, tie + 0.12, z], [0, RIDGE - 0.3, z], 0.22, 0.22, seed + 28);
   }
 
+  const porch = gable(new Random(61), slope, slant);
+
   // Floor of broad boards laid down the hall.
   const floor = new Sculpture();
   for (let index = 0; index < 27; index += 1) {
@@ -250,9 +257,9 @@ export async function hall(stage: SceneStage): Promise<void> {
   addTurned(kit.clay, moved(1.5, TOP + 0.014, -3.2), rounded([[0.13, 0], [0.135, 0.05], [0.12, 0.062], [0, 0.066]], 0.02), { around: 30, lumps: 0.004, lumpMetres: 0.05 }, 2482);
   addStone(kit.clay, [0.86, TOP + 0.045, -2.72], 0.1, 20, 2484, 0.55);
   addTurned(kit.clay, moved(1.42, TOP, -4.7), rounded([[0, 0], [0.08, 0], [0.13, 0.1], [0.12, 0.2], [0.055, 0.28], [0.07, 0.33], [0.055, 0.33], [0.045, 0.28], [0, 0.26]], 0.03), { around: 36, lumps: 0.003, lumpMetres: 0.06 }, 2520);
-  for (const [index, [x, z]] of ([[1.12, -2.95], [1.24, -5.35], [1.14, -7.7], [-3.75, -6.6], [-3.7, -9.1]] as const).entries()) {
+  for (const [index, [x, z]] of ([[1.12, -2.95], [1.3, -6.3], [0.98, -9.05], [-3.75, -6.6]] as const).entries()) {
     addTurned(kit.iron, moved(x, TOP, z), [[0, 0.004], [0.1, 0.004], [0.115, 0.018], [0.105, 0.02], [0, 0.012]], { around: 30 }, 2530 + index);
-    for (const [at, [dx, dz]] of ([[0, -0.045], [0.05, 0.03], [-0.045, 0.035]] as const).entries()) candle(stage, kit.wax, [x + dx, TOP + 0.012, z + dz], [0.2, 0.13, 0.085][at]!, 2540 + index * 4 + at, 0.025);
+    for (const [at, [dx, dz]] of ([[0, -0.045], [0.05, 0.03], [-0.045, 0.035]] as const).slice(0, [3, 1, 2, 2][index]).entries()) candle(stage, kit.wax, [x + dx, TOP + 0.012, z + dz], [0.2, 0.13, 0.085][at]!, 2540 + index * 4 + at, 0.025);
     kit.lights.push([[x, TOP + 0.36, z], 1.5]);
     kit.glows.push({ at: [x, TOP + 0.2, z], colour: '#ffb066', strength: 0.012, core: 0.12, reach: 0.8 });
   }
@@ -285,7 +292,7 @@ export async function hall(stage: SceneStage): Promise<void> {
 
   // Cloths across the side aisles.
   const cloths = new Sculpture();
-  for (const [index, [side, truss, wide, long]] of ([[-1, 1, 0.98, 1.6], [1, 1, 0.78, 1.95], [1, 2, 1.05, 1.25], [-1, 3, 0.86, 1.75]] as const).entries()) {
+  for (const [index, [side, truss, wide, long]] of ([[-1, 1, 0.98, 1.6], [1, 1, 0.72, 1.95], [-1, 3, 1.1, 1.3]] as const).entries()) {
     const z = TRUSSES[truss];
     timberBetween(kit.wood, [side * 3.05, 2.84, z + 0.13], [side * 4.45, 2.84 - index % 2 * 0.03, z + 0.13], 0.045, 0.045, 3000 + index, { ...BEAM, spacing: 0.1, bevel: 0.015 });
     addCloth(cloths, moved(side * (3.72 + (index % 3 - 1) * 0.07), 2.83, z + 0.13), wide, long, 3, 0.035, 3010 + index * 3);
@@ -297,7 +304,7 @@ export async function hall(stage: SceneStage): Promise<void> {
   stage.add(masonry.geometry(), await stage.coat(dusk, [{ layer: 'dirt', amount: 0.35 }, { layer: 'damp', amount: 0.3, riseMetres: 0.5 }, soot(nearFire.mul(0.62).add(0.18) as unknown as Float)]));
   stage.add(backing.geometry(), raise(tinted(wrapped(loam, 1), vec3(0.6, 0.75, 0.95) as unknown as Vec3), cloud(11, 4).mul(0.012) as unknown as Float));
   const grain = hallTimber(carved(timber, 1.3));
-  stage.add(kit.wood.geometry(), await stage.coat(grain, [soot(nearFire.mul(0.5).add(smoothstep(float(3), float(6.5), worldPosition.y).mul(0.42)) as unknown as Float)]));
+  stage.add(kit.wood.geometry(), await stage.coat(grain, [soot(nearFire.mul(0.5).add(smoothstep(float(3), float(6.5), worldPosition.y).mul(0.3)) as unknown as Float)]));
   const board = tinted(hallTimber(carved(timber, 1.2)), vec3(1.32, 1.24, 1.14) as unknown as Vec3);
   stage.add(kit.oak.geometry(), await stage.coat(board, [{ layer: 'dirt', amount: 0.22 }, { layer: 'wear', amount: 0.45 }]));
 
@@ -312,6 +319,11 @@ export async function hall(stage: SceneStage): Promise<void> {
     { layer: 'dirt', amount: way.oneMinus().mul(0.4).add(0.16) as never }, { layer: 'wear', amount: way.mul(0.6) as never }
   ]));
   strewRushes(stage);
+  stage.add(porch.stone.geometry(), await stage.coat(dusk, [{ layer: 'dirt', amount: 0.35 }, soot(float(0.18) as unknown as Float)]), false);
+  stage.add(porch.dark.geometry(), raise(tinted(wrapped(loam, 1), vec3(0.6, 0.75, 0.95) as unknown as Vec3), cloud(11, 4).mul(0.012) as unknown as Float));
+  stage.add(porch.wood.geometry(), await stage.coat(grain, [soot(smoothstep(float(3), float(6.5), worldPosition.y).mul(0.42) as unknown as Float)]));
+  stage.add(porch.floor.geometry(), await stage.coat(boards, [{ layer: 'dirt', amount: 0.4 }]), false);
+  addIron(stage, porch.iron);
 
   addIron(stage, kit.iron);
   stage.add(kit.clay.geometry(), tinted(wrapped(loam, 0.5, 2), mix(vec3(1.9, 1.75, 1.6), vec3(3, 2.55, 2.1), piece.x) as unknown as Vec3));
@@ -319,7 +331,9 @@ export async function hall(stage: SceneStage): Promise<void> {
 
   // Painted quarters, worn to the wood where hands and blades have been.
   const painted = carved(timber, 0.9, 1);
-  const sector = above(0.5, fract(local.x.div(0.36).div(Math.PI * 2).mul(3)));
+  const share = local.x.div(0.36).div(Math.PI * 2);
+  const out = local.y;
+  const sector = mix(mix(above(0.5, fract(share.mul(3))), above(0.5, fract(share.mul(2))), above(0.34, piece.y)), above(abs(fract(out.mul(3.4)).sub(0.5)), 0.2), above(0.68, piece.y));
   const ink = mix(mix(vec3(0.055, 0.12, 0.14), vec3(0.2, 0.1, 0.035), above(0.5, piece.x)), vec3(0.42, 0.35, 0.22), sector);
   const chipped = smoothstep(float(0.18), float(0.32), cloud(7, 91).add(drift(30, 93).mul(0.2)));
   stage.add(shields.geometry(), { ...painted, colour: mix(ink.mul(painted.height.mul(0.6).add(0.6)), painted.colour.mul(0.8), chipped) as unknown as Vec3, roughness: float(0.62) as unknown as Float });
@@ -334,6 +348,46 @@ export async function hall(stage: SceneStage): Promise<void> {
   });
 
   light(stage, kit);
+}
+
+/** The end one comes in by, behind the viewer: a stone wall with a barred double door, and boards above it to the ridge. */
+function gable(random: Random, slope: number, slant: number): Record<'stone' | 'dark' | 'wood' | 'floor' | 'iron', Sculpture> {
+  const [stone, dark, wood, floor, iron] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
+  const end = 3.1;
+  const half = 1.05;
+  hewnWall(stone, turned(-HALF, 0, end, Math.PI / 2), end - 0.6, 5, 0.45, 205, () => 0.05);
+  hewnWall(stone, turned(HALF, 0, 0.6, -Math.PI / 2), end - 0.6, 5, 0.45, 211, () => 0.05);
+  hewnWall(stone, turned(HALF, 0, end, Math.PI), HALF * 2, 5, 0.45, 217, () => 0.05, (x) => Math.abs(x - HALF) < half + 0.1);
+  addBlock(dark, moved(0, 3.6, end + 0.42), [HALF * 2 + 1.4, 7.6, 0.2], PLAIN, 21);
+  for (const side of [-1, 1]) {
+    addBlock(dark, moved(side * (HALF + 0.27), 1.4, end / 2 + 0.6), [0.4, 3, end], PLAIN, 22);
+    timberBetween(wood, [side * (HALF - 0.05), 2.42, end], [side * (HALF - 0.05), 2.42, 0.8], 0.34, 0.3, 4001 + side);
+    timberBetween(wood, [side * ROW, roofAt(ROW) - 0.22, end], [side * ROW, roofAt(ROW) - 0.22, 1.4], 0.24, 0.28, 4005 + side);
+    timberBetween(wood, [side * (half + 0.16), 0, end - 0.02], [side * (half + 0.16), 2.4, end - 0.02], 0.26, 0.34, 4010 + side, { ...BEAM, spacing: 0.05 });
+    // Two leaves of heavy boards, each with its iron straps.
+    for (let board = 0; board < 4; board += 1) addBlock(wood, moved(side * (0.012 + (board + 0.5) * half / 4), 1.12, end + 0.12), [half / 4 - 0.008, 2.24, 0.07], { ...BOARD, bevel: 0.01, spacing: 0.06 }, 4020 + board * 2 + side);
+    for (const high of [0.45, 1.75]) addBlock(iron, moved(side * half * 0.53, high, end + 0.075), [half * 0.9, 0.08, 0.02], { ...PLAIN, bevel: 0.006 }, 4030 + side);
+    for (const z of [1.633, 2.666]) timberBetween(wood, [side * (HALF + 0.3), EAVES + 0.02, z], [side * 0.05, RIDGE - 0.02, z], 0.13, 0.16, Math.round(z * 100) + 4040 + side * 7, { ...BEAM, spacing: 0.09 });
+    for (let index = 0; index < 13; index += 1) {
+      const t = (index + 0.5) / 13;
+      const matrix = new Matrix4().makeRotationZ(-side * slope).setPosition(side * (HALF + 0.35) * (1 - t), EAVES + (RIDGE - EAVES) * t + 0.14 + random.around(0.012), (end + 0.4 + 1.6) / 2);
+      addBlock(wood, matrix, [slant / 13 + 0.03, 0.045, end + 0.4 - 1.6 - 0.01], { ...BOARD, spacing: 0.16 }, 4060 + index * 3 + side);
+    }
+    addBlock(dark, new Matrix4().makeRotationZ(-side * slope).setPosition(side * (HALF + 0.35) * 0.5, EAVES + (RIDGE - EAVES) * 0.5 + 0.27, 2.8), [slant + 0.12, 0.12, 1.8], PLAIN, 23);
+  }
+  timberBetween(wood, [0, RIDGE - 0.2, end], [0, RIDGE - 0.2, 1.4], 0.22, 0.28, 4110);
+  timberBetween(wood, [-half - 0.5, 2.42, end - 0.04], [half + 0.5, 2.42, end - 0.04], 0.32, 0.36, 4111);
+  braid(wood, turned(half + 0.4, 2.42, end - 0.23, Math.PI), half * 2 + 0.8, 0.24, 4112, 24);
+  timberBetween(wood, [-half - 0.08, 1.12, end - 0.02], [half + 0.08, 1.12, end - 0.02], 0.12, 0.13, 4113, { ...BEAM, spacing: 0.05 });
+  timberBetween(wood, [-HALF, 2.42, end + 0.04], [HALF, 2.42, end + 0.04], 0.3, 0.3, 4114);
+  for (let index = 0; index < 24; index += 1) {
+    const x = -HALF + 0.2 + index * 0.4;
+    const top = roofAt(x) + 0.1;
+    addBlock(wood, moved(x, (2.5 + top) / 2, end + 0.12), [0.39, top - 2.5, 0.07], { ...BOARD, spacing: 0.12 }, 4120 + index);
+  }
+  for (let index = 0; index < 27; index += 1) addBlock(floor, turned(-HALF + 0.18 + index * 0.355, -0.05 + random.around(0.005), (1.9 + end + 0.3) / 2, Math.PI / 2), [end + 0.3 - 1.9 - 0.008, 0.1, 0.347], { ...BOARD, bevel: 0.01, spacing: 0.06, lumps: 0.008, lumpMetres: 0.5 }, 4160 + index);
+  barrel({ wood, iron }, [-3.9, 0, 2.3], 0.9, 4200);
+  return { stone, dark, wood, floor, iron };
 }
 
 /** Cut rushes lying where nobody walks, thickest under the benches and against the walls. */
@@ -457,19 +511,21 @@ function light(stage: SceneStage, kit: Kit): void {
   const fire = [0, 0.95, HEARTH_Z + 0.42] as const;
   stage.sky('#59636e', '#54504e', '#2e2723', 0.6);
   stage.lamp('#ffa562', 50, fire);
-  stage.lamp('#cfd8e6', 7, [-1.7, 2.9, 0.4], false);
-  stage.lamp('#c4d4ea', 6, [3.6, 3.2, -0.6], false);
+  stage.lamp('#b9d0f0', 10, [-1.7, 2.9, 0.4], false);
+  stage.lamp('#b4cdf2', 9, [3.6, 3.2, -0.6], false);
   stage.lamp('#ffb478', 5, [3.7, 1.9, -1.2], false);
+  // Firelight thrown back by the boards of the floor finds its way up among the rafters.
+  stage.lamp('#ffb27c', 8, [0.1, 4.75, -6.2], false, 1.6);
   stage.lamp('#ffc490', 17, [0.1, 2.95, TRUSSES[1]]);
   stage.lamp('#ffc490', 13, [FAR_CROWN[0], FAR_CROWN[1] + 0.23, FAR_CROWN[2]]);
   for (const [at, strength] of kit.lights) stage.lamp('#ffa860', strength, at, false);
   // Cold evening light through the smoke holes.
   const sun = [-0.62, 1, 0.16] as const;
-  stage.sun('#cfe0ff', 3, sun, [0, 1.5, -7.5], 9, 2);
+  stage.sun('#c4daff', 6, sun, [0, 1.5, -6], 11, 2);
   const shafts: Shaft[] = VENTS.map(([z, half]) => {
     const top = [-2.15, 5.15, z] as const;
     const fall = top[1] / sun[1];
-    return { from: top, to: [top[0] - sun[0] * fall, 0, top[2] - sun[2] * fall], radius: half * 0.8, colour: '#bcd2f5', strength: 0.075 };
+    return { from: top, to: [top[0] - sun[0] * fall, 0, top[2] - sun[2] * fall], radius: half * 0.8, colour: '#b4cffa', strength: 0.11 };
   });
   stage.haze('#4a3f3a', 0.012, 0.02, 4);
   stage.compose({

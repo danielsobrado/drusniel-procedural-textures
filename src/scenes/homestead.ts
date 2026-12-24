@@ -404,7 +404,7 @@ export async function raiseYard(stage: SceneStage, yard: Yard, { timber, stone, 
   if (yard.wood.vertexCount > 0) stage.add(yard.wood.geometry(), await stage.coat(weathered(carved(timber, 1.35), finish.woodTint), wood));
   if (yard.stone.vertexCount > 0) stage.add(yard.stone.geometry(), await stage.coat(hewnStone(carved(stone, 1.8)), footing));
   if (yard.shingle.vertexCount > 0) {
-    const split = tinted(weathered(carved(timber, 1.5, 1.4)), piece.x.mul(1.1).add(0.45) as unknown as Float);
+    const split = tinted(weathered(carved(timber, 1.5, 1.4)), piece.x.mul(0.7).add(0.62) as unknown as Float);
     stage.add(yard.shingle.geometry(), await stage.coat(split, roof));
   }
   if (yard.thatch.vertexCount > 0) stage.add(yard.thatch.geometry(), await stage.coat(thatched(loam), roof));

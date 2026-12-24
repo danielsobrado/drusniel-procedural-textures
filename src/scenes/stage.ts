@@ -1,6 +1,6 @@
 import {
   Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace, PCFShadowMap, PMREMGenerator,
-  PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3, type Material,
+  PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3, type InstancedMesh, type Material, type Sphere,
   type BufferGeometry, type ColorRepresentation, type ToneMapping, ACESFilmicToneMapping, WebGPURenderer
 } from 'three/webgpu';
 import {
@@ -22,6 +22,21 @@ export interface View {
   yaw: number;
   pitch: number;
   fov: number;
+  orbit?: Partial<Orbit>;
+}
+
+/** How far a visitor may turn about, climb, and draw near or away from, the point the view looks at. */
+export interface Orbit {
+  /** Metres from the eye to that point. */
+  ahead: number;
+  /** Degrees either way from the opening view; 180 is all the way round. */
+  turn: number;
+  /** Degrees above and below the opening view. */
+  climb: number;
+  sink: number;
+  /** Least and greatest distance, as shares of `ahead`. */
+  near: number;
+  far: number;
 }
 
 export interface Grade {
@@ -62,10 +77,14 @@ export class SceneStage {
   public readonly scene = new Scene();
   public readonly camera = new PerspectiveCamera(60, 16 / 9, 0.05, 400);
   private readonly baker: SurfaceBaker;
+  /** Set by `view`, for the page's controls. */
+  public orbit: Orbit = { ahead: 4, turn: 180, climb: 35, sink: 1.5, near: 0.45, far: 1.5 };
   private pipeline: RenderPipeline | null = null;
   private air: ((direction: Vec3) => Vec3) | null = null;
   private coverings: LayerTextures | null = null;
   private frames = 0;
+  private readonly turning: Mesh[] = [];
+  private readonly solids: Array<{ mesh: Mesh; bounds: Sphere }> = [];
 
   public constructor(public readonly renderer: WebGPURenderer) {
     this.baker = new SurfaceBaker(renderer);
@@ -84,7 +103,8 @@ export class SceneStage {
     return (material) => { dressed.applyTo(material); };
   }
 
-  public view({ position, yaw, pitch, fov }: View): void {
+  public view({ position, yaw, pitch, fov, orbit }: View): void {
+    this.orbit = { ...this.orbit, ...orbit };
     this.camera.fov = fov;
     this.camera.position.set(...position);
     this.camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0, 'YXZ');
@@ -113,6 +133,13 @@ export class SceneStage {
     mesh.frustumCulled = false;
     this.scene.add(mesh);
     return mesh;
+  }
+
+  /** Adds a flat sheet, such as a flame or smoke, that turns about its own upright to face the eye. */
+  public face(mesh: Mesh): void {
+    mesh.frustumCulled = false;
+    this.turning.push(mesh);
+    this.scene.add(mesh);
   }
 
   /** Adds a mesh that brings its own material. */
@@ -266,14 +293,35 @@ export class SceneStage {
 
   public render(): void {
     if (this.pipeline === null) throw new Error('The scene was never composed.');
+    const { x, z } = this.camera.position;
+    for (const sheet of this.turning) sheet.rotation.y = Math.atan2(x - sheet.position.x, z - sheet.position.z);
+    this.arrange();
     this.pipeline.render();
     // Nothing moves but the eye, so shadows drawn while the scene settles are good for ever.
+    // By then every material has been built too, and what lies out of sight can be left out.
     this.frames += 1;
     if (this.frames === SETTLING_FRAMES) {
       this.scene.traverse((thing) => {
         const { shadow } = thing as Partial<DirectionalLight>;
         if (shadow != null) shadow.autoUpdate = false;
+        thing.frustumCulled = true;
+        const mesh = thing as InstancedMesh;
+        if (mesh.isMesh !== true || (mesh.material as Material).transparent) return;
+        const owner = mesh.isInstancedMesh ? mesh : mesh.geometry;
+        if (owner.boundingSphere === null) owner.computeBoundingSphere();
+        this.solids.push({ mesh, bounds: owner.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld) });
       });
+    }
+  }
+
+  /**
+   * Draws what is near before what is far, so that hidden surfaces are never shaded. Most pieces are merged in world space
+   * and share one origin, so the renderer cannot tell by itself. Ground and sky surround the eye: they come by their size.
+   */
+  private arrange(): void {
+    for (const { mesh, bounds } of this.solids) {
+      const away = bounds.center.distanceTo(this.camera.position);
+      mesh.renderOrder = away > bounds.radius ? away - bounds.radius : bounds.radius;
     }
   }
 

@@ -57,7 +57,7 @@ export function woodpile(yard: Yard, matrix: Matrix4, long: number, high: number
       const girth = random.between(0.045, 0.085);
       const jut = random.around(0.05);
       const path = [0, 0.5, 1].map((t) => new Vector3(x + girth + random.around(0.006), y + random.around(0.006), jut - deep * t).applyMatrix4(matrix));
-      addTube(yard.wood, path, () => girth, { sawn: true, around: random.next() < 0.45 ? 4 : 9, lumps: 0.01, lumpMetres: 0.1, tone: 0.35 + random.next() * 0.65 }, seed + row * 40 + Math.round(x * 30));
+      addTube(yard.wood, path, () => girth, { sawn: true, around: 11, flutes: random.next() < 0.4 ? 0.14 : 0.03, fluteCount: 3, lumps: 0.01, lumpMetres: 0.1, tone: 0.35 + random.next() * 0.65 }, seed + row * 40 + Math.round(x * 30));
       x += girth * 1.95;
       tallest = Math.max(tallest, girth);
     }

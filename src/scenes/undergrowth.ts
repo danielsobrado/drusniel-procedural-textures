@@ -175,13 +175,16 @@ export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: rea
 function cabbage(seed: number): BufferGeometry {
   const random = new Random(seed);
   const leaves = new Leaves();
-  for (let leaf = 0; leaf < 24; leaf += 1) {
-    const ring = leaf / 23;
-    const heading = leaf * 2.4 + random.around(0.25);
+  // Some have hearted up and some still stand open; the outer leaves are the worse for slugs and weather.
+  const [count, open, twist] = [Math.round(random.between(18, 25)), random.between(0.8, 1.25), random.between(2.1, 2.6)];
+  for (let leaf = 0; leaf < count; leaf += 1) {
+    const ring = leaf / (count - 1);
+    const heading = leaf * twist + random.around(0.4);
     const [out, side] = [new Vector3(Math.cos(heading), 0, Math.sin(heading)), new Vector3(-Math.sin(heading), 0, Math.cos(heading))];
-    const [long, tone] = [0.52 - 0.24 * ring + random.around(0.05), random.next()];
+    const [long, tone] = [(0.52 * (1 + random.around(0.2) * (1 - ring)) - 0.24 * ring) * (1 + (open - 1) * (1 - ring)), random.next()];
+    const eaten = ring < 0.55 ? random.between(0.05, 0.3) : 0.03;
     // Outer leaves arch out and down; the innermost close over the heart.
-    const steep = 0.35 + 1.5 * ring;
+    const steep = (0.35 + random.around(0.22) * (1 - ring)) + 1.5 * ring;
     const wave = random.between(0, 6);
     let before: number[] | null = null;
     for (let row = 0; row <= 10; row += 1) {
@@ -190,8 +193,11 @@ function cabbage(seed: number): BufferGeometry {
       const wide = long * 0.62 * Math.sin(Math.min(t * 0.86 + 0.12, 1) * Math.PI) ** 0.6;
       const line = Array.from({ length: 13 }, (_, column) => {
         const s = column / 6 - 1;
-        const frill = Math.sin(s * 7 + t * 9 + wave) * 0.028 * (Math.abs(s) * 0.7 + t * t);
-        return leaves.point(middle.clone().addScaledVector(side, s * wide).addScaledVector(UP, s * s * wide * (0.32 + 0.3 * ring) + frill).addScaledVector(out, -s * s * wide * 0.3 * ring), tone * 0.5 + (column === 6 ? 0.9 : column % 3 === 0 ? 0.25 : 0), Math.max(Math.abs(s) * 0.8, t) * (1 - ring * 0.35));
+        const frill = (Math.sin(s * 7 + t * 9 + wave) * 0.028 + Math.sin(s * 15 - t * 13 + wave * 3) * 0.012) * (Math.abs(s) * 0.7 + t * t);
+        // Veins sink, the blade between them blisters, and the rim is torn.
+        const blister = 0.011 * Math.sin((Math.abs(s) * 1.6 - t) * 21) * (1 - ring * 0.5) * Math.min(Math.abs(s) * 3, 1);
+        const rim = 1 - eaten * Math.max(Math.sin(t * 17 + wave * 5 + (s > 0 ? 2 : 0)), 0) * Math.abs(s) ** 3;
+        return leaves.point(middle.clone().addScaledVector(side, s * wide * rim).addScaledVector(UP, s * s * wide * (0.32 + 0.3 * ring) + frill + blister).addScaledVector(out, -s * s * wide * 0.3 * ring), tone * 0.5 + (column === 6 ? 0.9 : column % 3 === 0 ? 0.25 : 0), Math.max(Math.abs(s) * 0.8, t) * (1 - ring * 0.35));
       });
       if (before !== null) for (let column = 0; column < 12; column += 1) leaves.face(before[column]!, before[column + 1]!, line[column + 1]!, line[column]!);
       before = line;

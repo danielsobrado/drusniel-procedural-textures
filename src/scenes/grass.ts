@@ -1,7 +1,8 @@
-import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshSSSNodeMaterial, type MeshStandardNodeMaterial } from 'three/webgpu';
+import { Box3, BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshSSSNodeMaterial, Sphere, Vector3, MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, cameraViewMatrix, cos, cross, float, mix, normalize, positionLocal, sin, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
 import { drift } from './layers';
+import type { Random } from './noise';
 import type { SceneStage, Triple } from './stage';
 
 export interface Blade {
@@ -29,9 +30,8 @@ export interface GrassColours {
 
 const ROWS = 7;
 
-/** Separate curved, tapering, creased blades, bent in the vertex shader. */
-export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours: GrassColours, casts = true): void {
-  const geometry = new InstancedBufferGeometry();
+/** The blade all others are bent from. */
+function straight(): { points: BufferAttribute; indices: number[] } {
   const points: number[] = [];
   const indices: number[] = [];
   for (let row = 0; row <= ROWS; row += 1) points.push(-1, row / ROWS, 0, 0, row / ROWS, 0, 1, row / ROWS, 0);
@@ -41,7 +41,13 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
       indices.push(a, a + 1, a + 4, a, a + 4, a + 3);
     }
   }
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  return { points: new BufferAttribute(new Float32Array(points), 3), indices };
+}
+
+function sheaf(blades: readonly Blade[]): InstancedBufferGeometry {
+  const geometry = new InstancedBufferGeometry();
+  const { points, indices } = straight();
+  geometry.setAttribute('position', points);
   geometry.setIndex(indices);
   const roots = new Float32Array(blades.length * 4);
   const forms = new Float32Array(blades.length * 4);
@@ -52,22 +58,48 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
   geometry.setAttribute('root', new InstancedBufferAttribute(roots, 4));
   geometry.setAttribute('form', new InstancedBufferAttribute(forms, 4));
   geometry.instanceCount = blades.length;
+  // Blades are bent in the shader, so their bounds are worked out from their roots.
+  const bounds = new Box3();
+  const root = new Vector3();
+  for (const blade of blades) bounds.expandByPoint(root.set(...blade.root));
+  geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new Sphere());
+  return geometry;
+}
 
+/** Places strewn all round `centre` out to `far` metres, thinning with distance: [x, z, metres away]. */
+export function* strewn(random: Random, count: number, [cx, cz]: readonly [number, number], near: number, far: number, thinning = 1): Generator<readonly [number, number, number]> {
+  for (let index = 0; index < count; index += 1) {
+    const [angle, away] = [random.between(0, Math.PI * 2), near + (far - near) * random.next() ** thinning];
+    yield [cx + Math.cos(angle) * away, cz + Math.sin(angle) * away, away];
+  }
+}
+
+/** Separate curved, tapering, creased blades, bent in the vertex shader. Grass that lies all round `about` is split into parts, so that what is out of sight costs nothing. */
+export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours: GrassColours, casts = true, about?: readonly [number, number]): void {
+  const parts = new Map<number, Blade[]>();
+  for (const blade of blades) {
+    const [dx, dz] = about === undefined ? [0, 0] : [blade.root[0] - about[0], blade.root[2] - about[1]];
+    const away = Math.hypot(dx, dz);
+    const part = about === undefined ? 0 : Math.floor((Math.atan2(dz, dx) / Math.PI + 1) * 7.999) + 16 * (away < 4 ? 0 : away < 10 ? 1 : away < 26 ? 2 : 3);
+    const bunch = parts.get(part);
+    if (bunch === undefined) parts.set(part, [blade]);
+    else bunch.push(blade);
+  }
   const dress = (material: MeshStandardNodeMaterial): void => {
-    const root = attribute('root', 'vec4') as unknown as Vec4;
+    const base = attribute('root', 'vec4') as unknown as Vec4;
     const form = attribute('form', 'vec4') as unknown as Vec4;
     const t = positionLocal.y as unknown as Float;
     const side = positionLocal.x as unknown as Float;
     const towards = vec3(cos(form.x), 0, sin(form.x));
     const across = vec3(sin(form.x).negate(), 0, cos(form.x));
-    const reach = form.y.mul(root.w);
+    const reach = form.y.mul(base.w);
     const width = form.z.mul(float(1).sub(t.pow(1.7))).mul(smoothstep(float(-0.25), float(0.3), t));
-    material.positionNode = root.xyz
+    material.positionNode = base.xyz
       .add(towards.mul(reach.mul(t).mul(t)))
-      .add(vec3(0, 1, 0).mul(root.w.mul(t.sub(form.y.mul(form.y).mul(0.42).mul(t).mul(t)))))
+      .add(vec3(0, 1, 0).mul(base.w.mul(t.sub(form.y.mul(form.y).mul(0.42).mul(t).mul(t)))))
       .add(across.mul(side.mul(width)))
       .add(towards.mul(side.abs().mul(width).mul(0.45)));
-    const climb = normalize(towards.mul(reach.mul(t).mul(2)).add(vec3(0, 1, 0).mul(root.w)));
+    const climb = normalize(towards.mul(reach.mul(t).mul(2)).add(vec3(0, 1, 0).mul(base.w)));
     const face = normalize(cross(across, climb)).add(across.mul(side).mul(0.55));
     const upright = varying(normalize(face.mul(0.75).add(vec3(0, 0.8, 0)))) as unknown as Vec3;
     material.normalNode = normalize(cameraViewMatrix.transformDirection(normalize(upright))) as never;
@@ -84,17 +116,14 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
     material.roughness = 0.62;
     material.side = DoubleSide;
   };
-  if (colours.through === undefined) {
-    stage.add(geometry, dress, casts);
-    return;
-  }
-  const thin = new MeshSSSNodeMaterial();
+  const thin = colours.through === undefined ? new MeshStandardNodeMaterial() : new MeshSSSNodeMaterial();
   dress(thin);
+  for (const bunch of parts.values()) stage.put(new Mesh(sheaf(bunch), thin), casts);
+  if (!(thin instanceof MeshSSSNodeMaterial) || colours.through === undefined) return;
   thin.thicknessColorNode = vec3(...colours.through).mul(smoothstep(float(0), float(0.8), varying(positionLocal.y as unknown as Float))) as never;
   thin.thicknessDistortionNode = float(0.2) as never;
   thin.thicknessAmbientNode = float(0.06) as never;
   thin.thicknessAttenuationNode = float(1) as never;
   thin.thicknessPowerNode = float(3) as never;
   thin.thicknessScaleNode = float(1.6) as never;
-  stage.put(new Mesh(geometry, thin), casts);
 }

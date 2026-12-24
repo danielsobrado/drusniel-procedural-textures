@@ -35,9 +35,7 @@ export function plume(stage: SceneStage, foot: Triple, height: number, lean: num
   material.opacityNode = body.mul(smoothstep(float(0), float(0.05), at.y)).mul(smoothstep(float(1), float(0.25), at.y)).mul(amount);
   const mesh = new Mesh(new PlaneGeometry(wide, height), material);
   mesh.position.set(foot[0], foot[1] + height / 2, foot[2]);
-  mesh.rotation.y = Math.atan2(stage.camera.position.x - foot[0], stage.camera.position.z - foot[2]);
-  mesh.frustumCulled = false;
-  stage.scene.add(mesh);
+  stage.face(mesh);
 }
 
 /** Specks adrift in the air between `near` and `far` metres of the camera. */

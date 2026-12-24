@@ -25,6 +25,8 @@ const ARCHES = [-1.5, -5, -8.5] as const;
 const TOMB = [0.55, 0.51, -6.7] as const;
 const HOLE = [-0.95, CEILING, -7.05] as const;
 const HOLE_RADIUS = 0.95;
+/** Middles of the burial shelves along the right wall. */
+const NICHES = [-1.4, -4.3] as const;
 const AIM = [0.35, 0.9, -6.55] as const;
 const MOONBEAM: Shaft = { from: [HOLE[0], HOLE[1] + 0.2, HOLE[2]], to: [AIM[0] + 0.25, 0, AIM[2] + 0.08], radius: 0.85, colour: '#a9d4ff', strength: 0.15 };
 
@@ -117,7 +119,7 @@ function cryptStone(face: Layer): Layer {
   const [own, other] = [piece.x, piece.y];
   const third = own.mul(7.3).add(other.mul(3.1)).fract().toVar() as unknown as Float;
   let body = calmed(face, other.mul(0.9).add(0.25) as unknown as Float);
-  body = tinted(body, own.mul(own).mul(0.95).add(0.36) as unknown as Float);
+  body = tinted(body, own.mul(own).mul(0.8).add(0.54) as unknown as Float);
   body = tinted(body, mix(vec3(0.9, 0.99, 1.08), vec3(1.12, 1, 0.86), third) as unknown as Vec3);
   // Damp and soot lie in broad soft clouds that cross from stone to stone.
   const damp = smoothstep(float(-0.3), float(0.45), cloud(0.85, 4).add(cloud(3.2, 9).mul(0.35))).toVar() as unknown as Float;
@@ -281,14 +283,21 @@ function pools(stage: SceneStage, shaft: Shaft): void {
 /** A sealed crypt: a tomb on its steps under a break in the vault, candles about it and standing water before. */
 export async function dungeon(stage: SceneStage): Promise<void> {
   const [stone, loam, bark] = [await stage.bake('norse-ashlar', 2048), await stage.bake('norse-loam', 1024), await stage.bake('norse-timber', 1024)];
-  stage.view({ position: [-1.55, 1.42, 2.9], yaw: -9.5, pitch: 6.2, fov: 56 });
+  stage.view({ position: [-0.95, 1.42, 2.9], yaw: -6, pitch: 6.2, fov: 56, orbit: { ahead: 3.2, turn: 75, near: 0.4, far: 1.15 } });
   const random = new Random(23);
   // What stands in the room is drawn before the walls it hides.
   const [room, masonry, fine, iron, wax] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
 
   // Side walls, a blind arch in every bay.
   wall(masonry, turned(-HALF, -0.1, 3, Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 14, { trim: true, spacing: 0.042 });
-  wall(masonry, turned(HALF, -0.1, BACK, -Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 53, { trim: true, spacing: 0.042 });
+  wall(masonry, turned(HALF, -0.1, BACK, -Math.PI / 2), 14.2, CEILING + 0.2, 0.42, 0.75, 53, { trim: true, spacing: 0.042, without: (x, y) => NICHES.some((niche) => Math.abs(x + BACK - niche) < 0.62 && y > 1.3 && y < 2.2) });
+  // Shelves for the lesser dead, let into the right wall.
+  for (const [index, niche] of NICHES.entries()) {
+    addBlock(masonry, moved(HALF + 0.5, 1.8, niche), [0.12, 1.3, 1.6], { ...DRESSED, hideBack: false, spacing: 0.05 }, 5800 + index);
+    addBlock(masonry, moved(HALF + 0.1, 2.44, niche), [0.42, 0.34, 1.75], { ...DRESSED, hideBack: false, spacing: 0.04 }, 5810 + index);
+    addBlock(masonry, moved(HALF + 0.08, 1.22, niche), [0.5, 0.17, 1.6], { ...DRESSED, hideBack: false, spacing: 0.04 }, 5820 + index);
+    for (const side of [-1, 1]) addBlock(masonry, moved(HALF + 0.12, 1.79, niche + side * 0.68), [0.36, 0.98, 0.26], { ...DRESSED, hideBack: false, spacing: 0.04 }, 5830 + index * 2 + side);
+  }
   const door = { x: 0.1, half: 1.32, spring: 2.35 };
   const inDoor = (x: number, y: number): boolean => Math.hypot(x - HALF - door.x, Math.max(y - 0.1 - door.spring, 0)) < door.half + 0.36;
   wall(masonry, moved(-HALF, -0.1, BACK), HALF * 2, CEILING + 0.2, 0.42, 0.75, 41, { trim: true, spacing: 0.042, without: inDoor });
@@ -335,6 +344,8 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   sealedDoor(fine, masonry, iron, door);
   tomb(fine, room);
 
+  const fore = entrance(new Random(61));
+
   // What came down: slabs, wedges and drums, half sunk in soil and water.
   const strew = (x: number, z: number, size: readonly [number, number, number], seed: number, wild = 0.6, sink = 0.35): void => {
     addBlock(room, lying(x, floorHeight(x, z) + size[1] * (0.5 - sink * 0.4), z, seed, wild), size, { ...DRESSED, chips: 0.07, chipMetres: 0.16, scars: 0.02 }, seed);
@@ -364,8 +375,8 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   // Grave jars, left in twos and threes.
   const jars = new Sculpture();
   const profile = (r: number, h: number): Array<readonly [number, number]> => rounded([[0, 0], [r * 0.5, 0], [r * 0.98, h * 0.38], [r, h * 0.58], [r * 0.72, h * 0.8], [r * 0.42, h * 0.87], [r * 0.42, h * 0.93], [r * 0.56, h], [r * 0.46, h], [r * 0.34, h * 0.9], [0, h * 0.86]], 0.03);
-  for (const [index, [x, z, r, h]] of ([[2.35, -5.35, 0.2, 0.52], [2.72, -5.75, 0.16, 0.38], [2.62, -7.6, 0.21, 0.58], [-1.0, -9.6, 0.2, 0.5], [2.25, -9.9, 0.17, 0.44], [-4.2, -5.7, 0.22, 0.6], [-3.85, -6.15, 0.16, 0.36], [3.95, -4.6, 0.21, 0.55]] as const).entries()) {
-    addTurned(jars, lying(x, floorHeight(x, z), z, 2300 + index, 0.05), profile(r, h), { around: 48, lumps: 0.006, lumpMetres: 0.12 }, 2310 + index);
+  for (const [index, [x, z, r, h]] of ([[2.35, -5.35, 0.2, 0.52], [2.72, -5.75, 0.16, 0.38], [2.62, -7.6, 0.21, 0.58], [-1.0, -9.6, 0.2, 0.5], [2.25, -9.9, 0.17, 0.44], [-4.2, -5.7, 0.22, 0.6], [-3.85, -6.15, 0.16, 0.36], [3.95, -4.6, 0.21, 0.55], [4.96, -1.55, 0.13, 0.4], [4.98, -1.2, 0.1, 0.26], [4.98, -4.5, 0.13, 0.34]] as const).entries()) {
+    addTurned(jars, lying(x, x > 4.5 ? 1.31 : floorHeight(x, z), z, 2300 + index, 0.05), profile(r, h), { around: 48, lumps: 0.006, lumpMetres: 0.12 }, 2310 + index);
   }
   addTurned(jars, new Matrix4().makeRotationY(0.7).multiply(new Matrix4().makeRotationX(1.5)).setPosition(1.05, 0.135, -3.55), profile(0.16, 0.42), { around: 48, lumps: 0.006, lumpMetres: 0.12 }, 2330);
 
@@ -418,7 +429,9 @@ export async function dungeon(stage: SceneStage): Promise<void> {
 
   const lit = smoothstep(float(3.1), float(0.6), worldPosition.xz.sub(vec2(-0.5, -6.5)).length()).toVar() as unknown as Float;
   const low = smoothstep(float(0.9), float(0), worldPosition.y);
-  const green = lit.mul(0.5).add(low.mul(0.34)).add(0.02) as unknown as Float;
+  // Moss keeps to the damp: rank in some corners, none in others.
+  const grown = smoothstep(float(-0.12), float(0.42), cloud(0.55, 63).add(cloud(1.9, 65).mul(0.4))).toVar();
+  const green = lit.mul(0.5).add(low.mul(grown).mul(0.62)).add(grown.mul(0.05)) as unknown as Float;
   const moss = { layer: 'moss', deep: '#141c0d', body: '#2f401d', tip: '#61753a', dry: '#4c5030', dryness: 0.15 } as const;
   const body = tinted(cryptStone(carved(stone, 1.3)), vec3(1.12, 1.08, 1) as unknown as Vec3);
   const dress = await stage.coat(body, [
@@ -432,15 +445,17 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   ]));
 
   stage.add(masonry.geometry(), dress);
+  stage.add(fore.walls.geometry(), dress, false);
 
   // Stone darkens and shines at the water's edge.
   let flag = tinted(cryptStone(carved(stone, 1.2)), vec3(1.15, 1.08, 0.98) as unknown as Vec3);
   const soaked = smoothstep(float(0.05), float(0.006), worldPosition.y.add(cloud(4, 61).mul(0.014))).toVar() as unknown as Float;
   flag = { ...tinted(flag, soaked.mul(-0.5).add(1) as unknown as Float), roughness: mix(flag.roughness, float(0.16), soaked.mul(0.85)) as unknown as Float };
-  const flags = stage.add(paving.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }, { ...moss, amount: lit.mul(0.42).add(smoothstep(float(2.4), float(4.6), abs(worldPosition.x)).mul(0.36)).add(0.06) as never }]));
+  const flags = stage.add(paving.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }, { ...moss, amount: lit.mul(0.42).add(smoothstep(float(2.4), float(4.6), abs(worldPosition.x)).mul(grown).mul(0.6)).add(grown.mul(0.08)) as never }]));
+  stage.add(fore.floor.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }]), false).layers.set(SUBMERGED);
   const silt = tinted(wrapped(loam, 1.3), vec3(0.5, 0.55, 0.55) as unknown as Vec3);
   flags.layers.set(SUBMERGED);
-  const mud = stage.add(terrain({ x: [-HALF - 0.4, HALF + 0.4], z: [BACK - 0.4, 3.2] }, 300, 400, soilHeight, 1.4), await stage.coat(silt, [{ ...moss, amount: lit.mul(0.6).add(0.1) as never }]));
+  const mud = stage.add(terrain({ x: [-HALF - 0.4, HALF + 0.4], z: [BACK - 0.4, 5.6] }, 300, 400, soilHeight, 1.4), await stage.coat(silt, [{ ...moss, amount: lit.mul(0.6).add(0.1) as never }]));
   mud.layers.set(SUBMERGED);
   stage.add(rubble.geometry(), await stage.coat(tinted(wrapped(stone, 1.2, 1.4), piece.x.mul(0.6).add(0.75) as unknown as Float), [{ layer: 'dirt', amount: 0.45 }, { ...moss, amount: lit.mul(0.4).add(0.1) as never }]));
   stage.add(roots.geometry(), raise(tinted(carved(bark, 1.5, 1.5), vec3(0.5, 0.52, 0.52) as unknown as Vec3), drift(1, 5, worldPosition.mul(vec3(60, 9, 60)) as unknown as Vec3).mul(0.003) as unknown as Float));
@@ -451,7 +466,7 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   // Mortar and dark behind the faces.
   const backing = new Sculpture();
   const flat: BlockStyle = { bevel: 0.01, spacing: 0.5, lumps: 0, lumpMetres: 1, chips: 0, chipMetres: 1, bevelSteps: 1 };
-  for (const [x, y, zz, w, h, d] of [[-HALF - 0.26, 3, -4, 0.4, 7, 15], [HALF + 0.26, 3, -4, 0.4, 7, 15], [0, 3, BACK - 0.95, 11, 7, 0.4]] as const) addBlock(backing, moved(x, y, zz), [w, h, d], flat, 3);
+  for (const [x, y, zz, w, h, d] of [[-HALF - 0.26, 3, -4, 0.4, 7, 15], [HALF + 0.72, 3, -4, 0.4, 7, 15], [-HALF - 0.26, 3, 5.6, 0.4, 7, 4.4], [HALF + 0.26, 3, 5.6, 0.4, 7, 4.4], [0, 3, 6, 11, 7, 0.4], [0, 3, BACK - 0.95, 11, 7, 0.4]] as const) addBlock(backing, moved(x, y, zz), [w, h, d], flat, 3);
   // The earth above, open only at the break.
   for (const [x0, x1, z0, z1] of [[-6, HOLE[0] - 0.95, BACK - 1, 12], [HOLE[0] + 0.95, 6, BACK - 1, 12], [HOLE[0] - 1, HOLE[0] + 1, BACK - 1, HOLE[2] - 0.9], [HOLE[0] - 1, HOLE[0] + 1, HOLE[2] + 0.9, 12]] as const) {
     addBlock(backing, moved((x0 + x1) / 2, CEILING + 0.62, (z0 + z1) / 2), [x1 - x0, 0.4, z1 - z0], { ...flat, spacing: 0.1, lumps: 0.1, lumpMetres: 0.4 }, 4);
@@ -463,6 +478,39 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   await light(stage, iron, wax);
   addIron(stage, iron);
   addWax(stage, wax);
+}
+
+/** The end one comes in by, behind the viewer: an arch, long since walled up. */
+function entrance(random: Random): { walls: Sculpture; floor: Sculpture } {
+  const [walls, floor] = [new Sculpture(), new Sculpture()];
+  const end = 5.3;
+  const door = { half: 1.1, spring: 2.1 };
+  const inDoor = (x: number, y: number): boolean => Math.hypot(x - HALF, Math.max(y - 0.1 - door.spring, 0)) < door.half + 0.36;
+  wall(walls, turned(-HALF, -0.1, end, Math.PI / 2), end - 2.98, CEILING + 0.2, 0.42, 0.75, 141, { trim: true, spacing: 0.06 });
+  wall(walls, turned(HALF, -0.1, 2.98, -Math.PI / 2), end - 2.98, CEILING + 0.2, 0.42, 0.75, 153, { trim: true, spacing: 0.06 });
+  wall(walls, turned(HALF, -0.1, end, Math.PI), HALF * 2, CEILING + 0.2, 0.42, 0.75, 161, { trim: true, spacing: 0.06, without: inDoor });
+  arch(walls, 0, door.spring, end + 0.02, door.half, 0.42, 0.56, 13, 7000, 0.04);
+  for (const side of [-1, 1]) {
+    for (let row = 0; row < 5; row += 1) addBlock(walls, moved(side * (door.half + 0.21), 0.24 + row * 0.42, end + 0.02), [0.43, 0.41, 0.56], { ...DRESSED, spacing: 0.04 }, 7030 + row * 2 + side);
+  }
+  wall(walls, turned(door.half + 0.1, 0, end + 0.3, Math.PI), door.half * 2 + 0.2, door.spring + door.half + 0.1, 0.34, 0.55, 171, { trim: true, spacing: 0.06 });
+  for (let z = end; z > 3.01; z -= 0.72) {
+    for (let x = -HALF - random.between(0, 0.8); x < HALF;) {
+      const run = random.between(0.8, 1.5);
+      addBlock(walls, moved(x + run / 2, CEILING + 0.2 + random.around(0.02), z - 0.36), [run - 0.014, 0.42, 0.706], { ...DRESSED, spacing: 0.08, bevelSteps: 1, scars: 0.012 }, Math.round(x * 100 - z * 1000) + 7200);
+      x += run;
+    }
+  }
+  for (let z = 3.01, row = 0; z < end; row += 1) {
+    const deep = random.between(0.62, 0.9);
+    for (let x = -HALF - random.between(0, 0.9); x < HALF;) {
+      const wide = random.between(0.6, 1.25);
+      addBlock(floor, new Matrix4().makeRotationX(-Math.PI / 2).setPosition(x + wide / 2, floorHeight(x + wide / 2, z + deep / 2) - 0.1, z + deep / 2), [wide - 0.02, deep - 0.02, 0.2], { ...STYLE, spacing: 0.04, bevel: 0.018, lumps: 0.012, lumpMetres: 0.4, chips: 0.035, chipMetres: 0.13 }, 7400 + row * 40 + Math.round(x * 10));
+      x += wide;
+    }
+    z += deep;
+  }
+  return { walls, floor };
 }
 
 /** Soil under the flags, washed into a heap where the roof came in. */
@@ -571,8 +619,11 @@ async function light(stage: SceneStage, iron: Sculpture, wax: Sculpture): Promis
   cluster([-1.62, 0.1, -10.0], [0.3, 0.2, 0.26, 0.12], 0, false, 13);
   cluster([1.85, 0.1, -10.0], [0.22, 0.28, 0.14], 11, false, 17, [0.1, 0.8, -9.3]);
 
+  // Someone has set candles down by the near pillar, and they show its stone.
+  cluster([-1.96, Math.max(floorHeight(-1.96, -1.05), 0.02) + 0.015, -1.05], [0.26, 0.17, 0.21, 0.1], 4.5, false, 19, [-1.7, 0.8, -0.35]);
+
   // A fire basket on three legs, against the left wall.
-  const brazier = [-4.12, 1.02, -2.45] as const;
+  const brazier = [-4.14, 1.02, -1.5] as const;
   cresset(stage, brazier, 0.27);
   for (let leg = 0; leg < 3; leg += 1) {
     const angle = leg / 3 * Math.PI * 2 + 0.5;
@@ -587,12 +638,12 @@ async function light(stage: SceneStage, iron: Sculpture, wax: Sculpture): Promis
   stage.sky('#5b92b8', '#335a74', '#1a2c36', 0.72);
   stage.sun('#b7dcff', 6, towards, [AIM[0], 2, AIM[2]], 12, 2);
   stage.lamp('#8ec4e6', 7, [HOLE[0] + 0.4, 3.4, HOLE[2] + 0.4], false);
-  stage.lamp('#86c2ea', 11, [0.2, 2.3, 2.2], false);
-  stage.lamp('#7fbce6', 8, [3.4, 2.7, -0.4], false);
+  stage.lamp('#9bcbea', 17, [-0.3, 2.5, 2.3], false);
+  stage.lamp('#8fc4e8', 14, [2.7, 2.7, 0.3], false);
   stage.haze('#16303c', 0.022, 0.02, 3);
   flakes(stage, 90, 3, 10, 0.006, [0.6, 0.8, 1], 7);
   stage.compose({
-    exposure: 1.24, occlusionSamples: 8, occlusionScale: 0.6, shadows: [0.9, 1, 1.05], highlights: [1, 1, 1], lift: [0.004, 0.011, 0.018], contrast: 1.08, saturation: 1.05,
+    exposure: 1.42, occlusionSamples: 8, occlusionScale: 0.6, shadows: [0.9, 1, 1.05], highlights: [1, 1, 1], lift: [0.004, 0.011, 0.018], contrast: 1.08, saturation: 1.05,
     bloom: 0.1, bloomThreshold: 1.2, occlusionMetres: 0.35, occlusion: 0.9, vignette: 0.32
   }, {
     glows, mist: { colour: '#5d8191', density: 0.09, height: 0.34, banks: 0.55 },

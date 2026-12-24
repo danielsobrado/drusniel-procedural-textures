@@ -1,10 +1,12 @@
-import { Vector3, WebGPURenderer } from 'three/webgpu';
+import { MathUtils, Vector3, WebGPURenderer } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SCENES, isSceneId } from './scenes';
 import { SceneStage } from './scenes/stage';
 
 interface SurfaceScenes {
   photograph(width: number, height: number, oversample: number): Promise<string>;
+  /** Turns the eye by degrees from the opening view and sets its distance as a share of the opening one, within the controls' limits. */
+  orbit(turn: number, distance: number): { turn: number; distance: number };
 }
 
 declare global {
@@ -31,7 +33,34 @@ const renderer = new WebGPURenderer({ antialias: false, forceWebGL: query.has('w
 await renderer.init();
 const stage = new SceneStage(renderer);
 await SCENES[wanted](stage);
-window.ptlSurfaceScenes = { photograph: (width, height, oversample) => stage.photograph(width, height, oversample) };
+
+// The controls turn the eye to the origin as they are made, so its aim is noted first.
+const { camera, orbit } = stage;
+const aim = camera.position.clone().add(camera.getWorldDirection(new Vector3()).multiplyScalar(orbit.ahead));
+const opening = camera.position.clone();
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(aim);
+controls.update();
+const [azimuth, polar] = [controls.getAzimuthalAngle(), controls.getPolarAngle()];
+if (orbit.turn < 180) {
+  controls.minAzimuthAngle = azimuth - MathUtils.degToRad(orbit.turn);
+  controls.maxAzimuthAngle = azimuth + MathUtils.degToRad(orbit.turn);
+}
+controls.minPolarAngle = polar - MathUtils.degToRad(orbit.climb);
+controls.maxPolarAngle = polar + MathUtils.degToRad(orbit.sink);
+controls.minDistance = orbit.ahead * orbit.near;
+controls.maxDistance = orbit.ahead * orbit.far;
+// Sliding the point looked at would carry the eye through walls.
+controls.enablePan = false;
+
+window.ptlSurfaceScenes = {
+  photograph: (width, height, oversample) => stage.photograph(width, height, oversample),
+  orbit: (turn, distance) => {
+    camera.position.copy(opening).sub(aim).multiplyScalar(distance).applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(turn)).add(aim);
+    controls.update();
+    return { turn: MathUtils.radToDeg(controls.getAzimuthalAngle() - azimuth), distance: controls.getDistance() / orbit.ahead };
+  }
+};
 
 if (!isCapture) {
   document.body.append(renderer.domElement);
@@ -43,10 +72,6 @@ if (!isCapture) {
   };
   fit();
   addEventListener('resize', fit);
-  // The controls turn the eye to the origin as they are made, so its aim is noted first.
-  const aim = stage.camera.position.clone().add(stage.camera.getWorldDirection(new Vector3()).multiplyScalar(4));
-  const controls = new OrbitControls(stage.camera, renderer.domElement);
-  controls.target.copy(aim);
   await renderer.setAnimationLoop(() => {
     controls.update();
     stage.render();
