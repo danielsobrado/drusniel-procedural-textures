@@ -33,6 +33,8 @@ export interface Range {
   seed: number;
   /** How white the trees are. */
   snow?: number;
+  /** Lets far trees differ much more in height, build and lean; left out, they are of three plain kinds. */
+  isMixed?: boolean;
   /** Share of the way up from the foot at which trees begin. */
   treesFrom?: number;
 }
@@ -40,14 +42,14 @@ export interface Range {
 const RADIAL = 40;
 
 /** A conifer 1 metre tall: ragged skirts of drooping branches, narrowing to a spire. */
-function conifer(seed: number, tiers: number, spikes: number): BufferGeometry {
+function conifer(seed: number, tiers: number, spikes: number, build: { girth: number; taper: number; bare: number; torn: number } = { girth: 0.21, taper: 0.8, bare: 0.14, torn: 0 }): BufferGeometry {
   const random = new Random(seed);
   const points: number[] = [];
   const indices: number[] = [];
   for (let tier = 0; tier < tiers; tier += 1) {
     const t = tier / (tiers - 1);
-    const reach = 0.21 * (1 - t) ** 0.8 * random.between(0.72, 1.18) + 0.004;
-    const [skirt, thick] = [0.14 + t * 0.83, 0.03 + (1.1 / tiers) * (1 - t * 0.55)];
+    const reach = build.girth * (1 - t) ** build.taper * random.between(0.72, 1.18) * (1 - build.torn * Math.max(Math.sin(tier * 2.3 + seed), 0)) + 0.004;
+    const [skirt, thick] = [build.bare + t * (0.97 - build.bare), 0.03 + (1.1 / tiers) * (1 - t * 0.55)];
     const centre = points.length / 3;
     points.push(random.around(0.006), Math.min(skirt + thick, 1), random.around(0.006));
     const turn = random.between(0, 6);
@@ -72,6 +74,12 @@ function conifer(seed: number, tiers: number, spikes: number): BufferGeometry {
   geometry.computeVertexNormals();
   return geometry;
 }
+
+/** Far trees that grew up differently: full, spire-thin, broad and old, storm-torn, bare-legged, half dead. */
+const BUILDS = [
+  { tiers: 14, girth: 0.21, taper: 0.8, bare: 0.12, torn: 0.1 }, { tiers: 17, girth: 0.12, taper: 0.7, bare: 0.06, torn: 0.2 }, { tiers: 11, girth: 0.3, taper: 1.05, bare: 0.08, torn: 0.15 },
+  { tiers: 13, girth: 0.2, taper: 0.55, bare: 0.2, torn: 0.7 }, { tiers: 9, girth: 0.17, taper: 0.6, bare: 0.42, torn: 0.35 }, { tiers: 12, girth: 0.085, taper: 0.5, bare: 0.18, torn: 0.8 }
+] as const;
 
 /** How one spruce differs from its neighbours. All lengths are shares of its height. */
 interface Habit {
@@ -254,10 +262,10 @@ export function shadeOf(trees: ReadonlyArray<readonly [number, number, number, n
 
 /** Plants conifers at `places`: [x, y, z, height]. `isNear` ones have separate boughs and twigs; `through` is what sun behind them shows; `fine` as for a spruce. */
 export function plantConifers(
-  stage: SceneStage, places: ReadonlyArray<readonly [number, number, number, number]>, leaf: ColorRepresentation, seed: number, casts = false, snow = 0, isNear = false, through?: ColorRepresentation, fine = 0.5
+  stage: SceneStage, places: ReadonlyArray<readonly [number, number, number, number]>, leaf: ColorRepresentation, seed: number, casts = false, snow = 0, isNear = false, through?: ColorRepresentation, fine = 0.5, isMixed = false
 ): void {
   const random = new Random(seed);
-  const count = isNear ? Math.min(HABITS.length, places.length) : 3;
+  const count = isNear ? Math.min(HABITS.length, places.length) : isMixed ? BUILDS.length : 3;
   const kinds = Array.from({ length: count }, (_, kind) => places.filter((_place, index) => index % count === kind));
   for (const [kind, sites] of kinds.entries()) {
     if (sites.length === 0) continue;
@@ -277,7 +285,7 @@ export function plantConifers(
     material.roughness = 0.95;
     material.side = DoubleSide;
     if (isNear) material.normalNode = normalize(normalViewGeometry) as never;
-    const { tree, pads } = isNear ? spruce(seed + kind, HABITS[(kind + seed) % HABITS.length]!, snow > 0, fine) : { tree: conifer(seed + kind, 14, 26), pads: null };
+    const { tree, pads } = isNear ? spruce(seed + kind, HABITS[(kind + seed) % HABITS.length]!, snow > 0, fine) : { tree: isMixed ? conifer(seed + kind, BUILDS[kind]!.tiers, 24, BUILDS[kind]) : conifer(seed + kind, 14, 26), pads: null };
     const mesh = new InstancedMesh(tree, material, sites.length);
     const white = new MeshStandardNodeMaterial({ side: DoubleSide, roughness: 0.85 });
     white.colorNode = vec3(0.72, 0.76, 0.82).mul(drift(3, 8).mul(0.05).add(1));
@@ -353,12 +361,13 @@ export function raiseHills(stage: SceneStage, range: Range): void {
       const angle = first + (last - first) * random.next();
       const { treesFrom = 0.25 } = range;
       const share = treesFrom + (1 - treesFrom) * random.next() ** 0.6;
-      if (fractal(angle * 9, share * 2.4, 5, seed + 21, 3) + random.around(0.18) < 0.02) continue;
-      const tall = range.treeMetres * random.between(0.55, 1.25);
+      if (fractal(angle * 9, share * 2.4, 5, seed + 21, 3) + random.around(range.isMixed === true ? 0.1 : 0.18) < 0.02) continue;
+      const tall = range.treeMetres * (range.isMixed === true ? 0.22 + 1.35 * random.next() ** 1.5 + 0.5 * fractal(angle * 14, share * 4, 2, seed + 23, 2) : random.between(0.55, 1.25));
+      if (tall < 0.8) continue;
       const [x, y, z] = place(angle, share);
       trees.push([x, y - tall * 0.04, z, tall]);
     }
-    plantConifers(stage, trees, range.leaf, seed + 40 + salt, false, range.snow ?? 0);
+    plantConifers(stage, trees, range.leaf, seed + 40 + salt, false, range.snow ?? 0, false, undefined, 0.5, range.isMixed);
   };
   raise(start, end, range.trees, 0);
   // Behind, in parts, so that those out of sight cost nothing.
