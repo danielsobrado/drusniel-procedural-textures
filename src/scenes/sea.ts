@@ -11,9 +11,9 @@ import { Sculpture, addStone } from './shapes';
 import type { SceneStage } from './stage';
 import { hangFronds, type Hung } from './wildwood';
 
-const SUN = [-0.78, 0.23, -0.52] as const;
+const SUN = [0.9, 0.3, 0.02] as const;
 const SWELLS: readonly Swell[] = [
-  { heading: 0.35, length: 31, height: 1.5, phase: 0.4 }, { heading: 0.75, length: 19, height: 0.8, phase: 2.1 }, { heading: -0.1, length: 11.5, height: 0.44, phase: 4.4 },
+  { heading: 0.35, length: 31, height: 1.35, phase: 2.6 }, { heading: 0.75, length: 19, height: 0.7, phase: 3.7 }, { heading: -0.1, length: 11.5, height: 0.44, phase: 4.4 },
   { heading: 1.15, length: 7.3, height: 0.28, phase: 1.3 }, { heading: 0.2, length: 4.4, height: 0.17, phase: 5.2 }, { heading: 1.6, length: 2.9, height: 0.1, phase: 0.8 }
 ];
 /** Where the ship rides, and which way her prow points: turned from +z towards +x. */
@@ -21,14 +21,14 @@ const BERTH = [6.6, -17.5] as const;
 const HEADING = -0.92;
 const STACK = [-13.5, -30] as const;
 /** Skerries awash: [x, z, reach]. */
-const SKERRIES = [[-3.1, -3.9, 1.15], [-4.6, -5, 1.5], [-2.1, -4.7, 0.6], [-9.2, -26.5, 1.6], [-18, -27, 2], [9, 12, 2.4], [12, 15, 1.6]] as const;
+const SKERRIES = [[-2.75, -4.6, 1.15], [-4.3, -5.7, 1.5], [-1.75, -5.4, 0.55], [-9.2, -26.5, 1.6], [-18, -27, 2], [9, 12, 2.4], [12, 15, 1.6]] as const;
 
 /** Under sail in a following sea: a clinker ship drives past a stack that the swell breaks on. */
 export async function sea(stage: SceneStage): Promise<void> {
   const [rock, planks, canvas, shingle, rope, weed] = [
     await stage.bake('sea-rock', 2048), await stage.bake('sea-hull', 2048), await stage.bake('sea-sail', 2048), await stage.bake('sea-shingle', 1024), await stage.bake('sea-rope', 1024), await stage.bake('sea-kelp', 1024)
   ];
-  stage.view({ position: [0, 2.5, 0], yaw: -4, pitch: 4.2, fov: 54, orbit: { ahead: 5.5, far: 1.15, sink: 0.5, climb: 40 } });
+  stage.view({ position: [0, 2.9, 0], yaw: -4, pitch: 2.6, fov: 54, orbit: { ahead: 5.5, far: 1.15, sink: 0.5, climb: 40 } });
   const random = new Random(211);
 
   // The ship, built where she rides at rest; the sea then lifts and tips her as one.
@@ -78,7 +78,7 @@ export async function sea(stage: SceneStage): Promise<void> {
   addSheaf(stack, [30, -3, 46], 5, 17, 9, [-0.1, 0.05], 0.3, 235, 0.12);
   addSheaf(stack, [-34, -3, 38], 4, 11, 8, [0.12, 0.05], 0.3, 236, 0.12);
   for (const [index, [x, z, reach]] of SKERRIES.entries()) addStone(skerries, [x, reach * 0.12 - 0.12, z], reach, Math.round(60 + (z > -8 ? reach * 70 : reach * 16)), 240 + index, 0.5);
-  for (const [x, z, size, y] of [[-3.7, -3.25, 0.3, 0.42], [-3.35, -3.1, 0.18, 0.32], [-2.55, -3.5, 0.24, 0.3], [-5.4, -4.2, 0.4, 0.4]] as const) addStone(skerries, [x, y, z], size, 34, Math.round(260 + x * 10), 0.7);
+  for (const [x, z, size, y] of [[-3.35, -3.95, 0.3, 0.42], [-3, -3.8, 0.18, 0.32], [-2.2, -4.2, 0.24, 0.3], [-5.1, -4.9, 0.4, 0.4]] as const) addStone(skerries, [x, y, z], size, 34, Math.round(260 + x * 10), 0.7);
   const face = tinted(wrapped(rock, 1.5, 1), cloud(0.3, 5).mul(0.35).add(1.05) as unknown as Float);
   // Dark and weedy as far up as the tide comes; bleached by birds and salt above.
   const tide = smoothstep(float(1.7), float(0.5), worldPosition.y.add(cloud(0.8, 7).mul(0.6)));
@@ -128,12 +128,12 @@ export async function sea(stage: SceneStage): Promise<void> {
     }
   });
   const spray = (x: number, y: number, z: number, box: readonly [number, number, number], count: number, size: number, wind: readonly [number, number, number], seed: number): void => {
-    blow(stage, { count, centre: [x, y, z], box, wind, size, colour: [1.1, 1.05, 0.98], opacity: 0.55, sway: 0.2, seed });
+    blow(stage, { count, centre: [x, y, z], box, wind, size, colour: [1.1, 1.05, 0.98], opacity: 0.42, sway: 0.2, seed });
   };
   const stem = centre.clone().addScaledVector(ahead, SHIP.long - 0.3);
-  spray(stem.x, 0.5, stem.z, [2.6, 1.3, 2.6], 340, 0.045, [0.9, 0.7, 0.6], 281);
-  spray(STACK[0] + 1.5, 1.5, STACK[1] + 3.6, [9, 3.4, 2.6], 620, 0.085, [0.8, 1.1, 0.3], 282);
-  spray(-3.3, 0.55, -3.6, [2.8, 0.8, 1.6], 240, 0.022, [0.6, 0.5, 0.2], 283);
+  spray(stem.x, 0.5, stem.z, [2.6, 1.3, 2.6], 1200, 0.018, [0.9, 0.7, 0.6], 281);
+  spray(STACK[0] + 1.5, 1.5, STACK[1] + 3.6, [9, 3.4, 2.6], 2600, 0.032, [0.8, 1.1, 0.3], 282);
+  spray(-2.9, 0.55, -4.4, [2.8, 0.8, 1.6], 500, 0.009, [0.6, 0.5, 0.2], 283);
 
   const gulls = flock(random);
   const birds = stage.add(gulls, (material) => { material.colorNode = vec3(0.5, 0.52, 0.55); material.roughness = 0.9; material.side = DoubleSide; }, false);

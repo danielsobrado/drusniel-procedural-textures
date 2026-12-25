@@ -99,7 +99,7 @@ export async function mist(stage: SceneStage): Promise<void> {
   rib([[-3.5, -0.7, -9.7], [-4.3, 2.4, -9.9], [-4, 5.2, -10.2], [-2.3, 7.7, -10.7], [0.6, 8.75, -11.3], [3.9, 7.5, -11.9], [6.4, 4.7, -12.4], [7.7, 1.9, -12.6], [8.1, -0.8, -12.6]], 0.72, 0.27, 401, false);
   rib([[-4.6, -0.7, -13.2], [-5, 2, -13.5], [-4, 4.6, -13.9], [-1.9, 6.3, -14.3], [-0.5, 6.9, -14.6]], 0.5, 0.3, 402, true);
   rib([[8.1, -0.7, -15.4], [8.6, 1.6, -15.6], [8.2, 3.7, -15.9]], 0.46, 0.33, 403, true);
-  rib([[-2.9, -0.7, -6.4], [-3.15, 0.7, -6.5], [-2.95, 1.65, -6.6]], 0.36, 0.27, 404, true);
+  rib([[-6.3, -0.7, -12.2], [-6.9, 0.9, -12.4], [-6.8, 2.5, -12.6]], 0.42, 0.3, 404, true);
   rib([[7.1, -0.5, -8.7], [6.4, 0.5, -8.2], [4.9, 0.35, -7.3], [3.75, -0.25, -6.4]], 0.34, 0.2, 405, true);
   let hoary = tinted(carved(bone, 1.4, 1, false, false), cloud(0.6, 5).mul(0.3).add(0.95) as unknown as Float);
   hoary = tinted(hoary, mix(vec3(0.5, 0.56, 0.5), vec3(1), smoothstep(float(0), float(2.6), worldPosition.y.add(cloud(0.9, 7)))) as unknown as Vec3);
@@ -119,7 +119,7 @@ export async function mist(stage: SceneStage): Promise<void> {
       const kept = random.next();
       if (kept < (side === 0 ? 0.08 : 0.3) - (z < -12 ? 0.2 : 0)) continue;
       const [x, pz] = [middle + side * 0.88 + random.around(0.05) + (side === 0 ? 0 : side * kept * 0.12), z + random.around(0.05) + (side === 0 ? 0.2 : 0)];
-      addBlock(paving, new Matrix4().makeRotationY(-turn + random.around(0.05)).multiply(new Matrix4().makeRotationX(-Math.PI / 2 + random.around(0.035))).multiply(new Matrix4().makeRotationY(random.around(0.035))).setPosition(x, lie(x, pz) + random.between(-0.05, 0.03), pz), [0.84, 0.82, 0.24], CUT, Math.round(500 + z * 10 + side));
+      addBlock(paving, new Matrix4().makeRotationY(-turn + random.around(0.05)).multiply(new Matrix4().makeRotationX(-Math.PI / 2 + random.around(0.035))).multiply(new Matrix4().makeRotationY(random.around(0.035))).setPosition(x, lie(x, pz) + random.between(-0.11, -0.05), pz), [0.84, 0.82, 0.24], CUT, Math.round(500 + z * 10 + side));
     }
   }
   const inlaid = tinted(carved(carvedStone, 1.3, 1, true), piece.x.mul(0.35).add(0.85) as unknown as Float);

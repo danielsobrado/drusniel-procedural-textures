@@ -1,11 +1,10 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import { dot, float, max, mix, smoothstep, vec3 } from 'three/tsl';
+import { dot, float, fract, max, mix, screenCoordinate, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { plume } from './air';
 import { BEAM, moved, timberBetween, turned } from './carpentry';
-import { addCrag, addSheaf } from './crags';
+import { addCrag } from './crags';
 import { blow } from './dust';
-import { scatterField } from './field';
 import { FIRE, flame } from './flame';
 import { addTube, addTurned, curve } from './forms';
 import { plantGrass, type Blade } from './grass';
@@ -33,6 +32,7 @@ const byHall = (x: number, z: number): readonly [number, number] => {
   const [dx, dz] = [x - HALL[0], z - HALL[1]];
   return [dx * Math.cos(HALL_YAW) - dz * Math.sin(HALL_YAW), dx * Math.sin(HALL_YAW) + dz * Math.cos(HALL_YAW)];
 };
+const ROCKS = [[2.7, -2.3, 0.4, 0.62], [3.2, -2.75, 0.2, 0.7], [-3.5, -4.7, 0.45, 0.6], [-4, -5.4, 0.25, 0.7], [0.8, -8.4, 0.2, 0.7], [-4.3, -9.4, 0.62, 0.6], [-3, 4.6, 0.6, 0.6], [4.6, 5.2, 0.8, 0.6], [9.8, -9.4, 0.7, 0.6]] as const;
 const bankAt = (x: number, z: number): number => Math.abs(x - streamAt(z)) - halfAt(z) + fractal(x * 0.5, 1, z * 0.5, 301, 2) * 0.35;
 
 function lie(x: number, z: number): number {
@@ -42,6 +42,12 @@ function lie(x: number, z: number): number {
   const [u, v] = byHall(x, z);
   const wall = Math.max(Math.abs(u) - 2.9, Math.abs(v) - 4.2);
   snow += step(1.9, -0.1, wall) * (0.5 + 0.35 * fractal(x * 0.5, 3, z * 0.5, 307, 2)) * (v > 3.6 ? 0.25 + 0.75 * step(0.7, 1.8, Math.abs(u)) : 1);
+  // Drifts have run up against the stones and trail away behind them.
+  for (const [cx, cz, size] of ROCKS) {
+    const [dx, dz] = [(x - cx) / size, (z - cz) / size];
+    if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+    snow += size * (0.42 * step(2.6, 0.7, Math.hypot(dx, dz)) + 0.3 * step(0, 1, dx) * step(4.6, 1, dx) * step(1, 0.2, Math.abs(dz)));
+  }
   const trod = Math.abs(x - pathAt(z) + fractal(z * 1.7, 0, 0, 309, 2) * 0.14);
   snow -= (0.13 + 0.035 * fractal(x * 5, 1, z * 5, 311, 2)) * step(0.44, 0.24, trod) * step(-12.4, -11.6, z);
   return Math.max(snow, 0.2) * step(-0.05, 0.75, off) + 0.02 * fractal(x, 5, z, 313, 2);
@@ -51,10 +57,12 @@ function lie(x: number, z: number): number {
 function curtains(direction: Vec3, seconds: Float): Vec3 {
   const up = max(direction.y, 0.02);
   let light = vec3(0) as unknown as Vec3;
-  const layers = 22;
+  const layers = 30;
+  // Each pixel looks at levels of its own, so that the levels do not show as steps.
+  const step0 = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5);
   for (let index = 0; index < layers; index += 1) {
     const high = index / (layers - 1);
-    const at = direction.xz.div(up.add(0.1)).mul(1 + high * 0.62).toVar();
+    const at = direction.xz.div(up.add(0.1)).mul(step0.mul(0.62 / layers).add(1 + high * 0.62)).toVar();
     const slow = seconds.mul(0.012);
     const bend = drift(0.42, 3, vec3(at.x, slow, at.y) as unknown as Vec3).mul(1.5).add(drift(1.3, 9, vec3(at.x, slow.mul(1.6), at.y) as unknown as Vec3).mul(0.3));
     const line = at.y.mul(0.85).add(at.x.mul(0.42)).add(bend).toVar();
@@ -64,7 +72,7 @@ function curtains(direction: Vec3, seconds: Float): Vec3 {
     const rays = drift(5.5, 21, vec3(along, slow.mul(5), 0) as unknown as Vec3).mul(0.5).add(drift(15, 25, vec3(along, slow.mul(8), 0) as unknown as Vec3).mul(0.3)).add(0.62).clamp(0.05, 1.4);
     const strength = sheet(-1.75, 0.1).add(sheet(-3.1, 0.17).mul(0.75)).add(sheet(1.6, 0.14).mul(0.7)).mul(rays).mul(smoothstep(float(-0.4), float(0.3), cloud(0.3, 31, vec3(along, 2, line) as unknown as Vec3)).mul(0.8).add(0.25));
     const hue = new Vector3(0.05, 1, 0.42).lerp(new Vector3(0.12, 0.55, 0.75), Math.min(high * 1.7, 1)).lerp(new Vector3(0.62, 0.16, 0.75), Math.max(high * 1.7 - 0.7, 0) * 0.9);
-    light = light.add(vec3(hue.x, hue.y, hue.z).mul(strength.mul((1 - high) ** 1.15 * 0.34))) as unknown as Vec3;
+    light = light.add(vec3(hue.x, hue.y, hue.z).mul(strength.mul((1 - high) ** 1.15 * 0.25))) as unknown as Vec3;
   }
   return light.mul(smoothstep(float(0.03), float(0.2), direction.y)) as unknown as Vec3;
 }
@@ -81,8 +89,9 @@ export async function aurora(stage: SceneStage): Promise<void> {
   let white = calmed(ground(crust, 1.2), cloud(0.4, 7).mul(0.5).add(0.6).clamp(0.15, 1) as unknown as Float);
   white = tinted({ ...white, occlusion: mix(float(1), white.occlusion, 0.6) as unknown as Float }, mix(vec3(0.86, 0.93, 1.02), vec3(1.02), smoothstep(float(-0.35), float(0.4), cloud(0.4, 3))) as unknown as Vec3);
   white = raise(white, drift(160, 5).mul(0.0003).add(cloud(2.2, 21).mul(0.008)) as unknown as Float);
-  const frozen = calmed(ground(ice, 1), float(0.45) as unknown as Float);
-  const sheet = { ...tinted(frozen, vec3(0.42, 0.62, 0.78) as unknown as Vec3), roughness: frozen.roughness.mul(0.35).add(0.05) as unknown as Float };
+  const frozen = calmed(ground(ice, 1), float(0.16) as unknown as Float);
+  const veins = smoothstep(float(0.035), float(0.005), drift(0.55, 41).add(drift(1.7, 43).mul(0.35)).abs()).mul(0.5).add(smoothstep(float(0.03), float(0.006), drift(1.3, 47).add(drift(4, 49).mul(0.25)).abs()).mul(0.28));
+  const sheet = { ...tinted({ ...frozen, colour: mix(frozen.colour.mul(vec3(0.4, 0.62, 0.78)), vec3(0.6, 0.78, 0.85), veins) as unknown as Vec3 }, 1), roughness: frozen.roughness.mul(0.35).add(0.05) as unknown as Float };
   const swept = smoothstep(float(0.62), float(0.4), paint.x.add(cloud(0.8, 11).mul(0.38)).add(drift(5, 13).mul(0.07)));
   const turfy = tinted(ground(turf, 1.3), 0.9);
   let floor = mixLayers(white, turfy, smoothstep(float(0.62), float(0.85), paint.y.add(cloud(1.6, 15).mul(0.4))).mul(0.85) as unknown as Float);
@@ -96,8 +105,25 @@ export async function aurora(stage: SceneStage): Promise<void> {
 
   // The glacier's end: leaning seracs, blue where they have split.
   const [cliff, stones, caps, icicles] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
-  for (const [x, z, reach, tall, count, seed] of [[-10.2, -17.4, 2.3, 7.6, 11, 1], [-6.4, -21.6, 2.4, 8.8, 10, 2], [-13.8, -12.2, 2.3, 6.4, 10, 3], [-2.4, -26, 2.8, 9.4, 10, 4], [-16.6, -6.6, 2.4, 5.4, 9, 5], [3.4, -30, 3, 9.8, 9, 6], [-13, -25, 4, 13.5, 9, 7], [-21, -16, 4, 12, 9, 8], [-6, -34, 4.6, 15, 9, 9], [11, -36, 4, 11, 9, 10]] as const) {
-    addSheaf(cliff, [x, lie(x, z) - 0.5, z], reach, tall, count, [0.1, 0.09], 0.12, 330 + seed, 0.09);
+  const front = curve([[-22, 0, -3], [-17.5, 0, -8.5], [-13.2, 0, -14], [-9.8, 0, -19.6], [-5.4, 0, -23.6], [0.6, 0, -27.4], [7, 0, -31.4], [15, 0, -36]], 12);
+  // Three ranks, each taller than the one before it and split at other places, make one broken wall.
+  for (const [rank, back, tall, wide, gap] of [[0, -0.4, 2.7, 1.7, 1], [1, 1.5, 5.6, 2.5, 1.35], [2, 3.9, 8, 3.6, 1.9], [3, 7, 10.4, 5.4, 2.7]] as const) {
+    let travelled = random.next();
+    for (let index = 1; index < front.length; index += 1) {
+      const [here, last] = [front[index]!, front[index - 1]!];
+      travelled += here.distanceTo(last);
+      if (travelled < gap) continue;
+      travelled = random.next() * gap * 0.3;
+      const way = here.clone().sub(last).normalize();
+      const out = back + random.around(0.55);
+      const [x, z] = [here.x + way.z * out, here.z - way.x * out];
+      const swell = 1 + 0.42 * fractal(index * 0.11, rank * 0.3, 0, 343, 2);
+      if (rank === 0 && fractal(index * 0.16, 7, 0, 345, 2) < -0.05) continue;
+      const high = tall * swell * random.between(0.82, 1.12);
+      addCrag(cliff, new Matrix4().makeRotationY(-Math.atan2(way.z, way.x) + random.around(0.3)).multiply(new Matrix4().makeRotationX(random.between(-0.02, 0.1) * (3 - rank))).multiply(new Matrix4().makeRotationZ(random.around(0.05))).setPosition(x, lie(x, z) - 0.6, z), {
+        size: [wide * random.between(0.85, 1.35), high, wide * random.between(0.8, 1.1)], sides: 6 + index % 3, taper: random.between(0.04, 0.16), cut: [random.around(0.35), random.around(0.35)], rough: 0.17 + rank * 0.05, roughMetres: 0.75 + rank * 0.25, spacing: 0.1 + rank * 0.03
+      }, 1200 + rank * 100 + index);
+    }
   }
   for (let index = 0; index < 26; index += 1) {
     const [x, z] = [-9.4 + random.around(5) + index * 0.12, -13.2 - index * 0.22 + random.around(2)];
@@ -106,19 +132,19 @@ export async function aurora(stage: SceneStage): Promise<void> {
   }
   const blue = carved(ice, 1.4, 1);
   const depth = smoothstep(float(0.9), float(0.15), worldNormal.y.abs().add(cloud(0.5, 5).mul(0.35)));
-  const split = tinted(blue, mix(vec3(0.75, 0.9, 1.02), vec3(0.42, 0.78, 1), depth) as unknown as Vec3);
+  const split = tinted(blue, mix(vec3(0.95, 1.05, 1.1), vec3(0.6, 0.92, 1.05), depth).mul(smoothstep(float(-0.5), float(0.5), cloud(0.45, 25)).mul(0.6).add(0.62)) as unknown as Vec3);
   const laden = smoothstep(float(0.42), float(0.66), worldNormal.y.add(cloud(0.8, 9).mul(0.22)));
   const glacier = mixLayers({ ...split, roughness: split.roughness.mul(0.6) as unknown as Float }, white, laden as unknown as Float);
   stage.add(cliff.geometry(), (material) => {
     wear(material, glacier);
     // Light that has gone some way into old ice comes out of it blue.
-    material.emissiveNode = vec3(0.006, 0.05, 0.075).mul(depth).mul(laden.oneMinus()).mul(cloud(0.35, 17).mul(0.6).add(0.9));
+    material.emissiveNode = vec3(0.004, 0.034, 0.05).mul(depth).mul(laden.oneMinus()).mul(cloud(0.35, 17).mul(0.6).add(0.9));
   });
-  for (const [x, z, size, flat] of [[2.5, -2.2, 0.42, 0.75], [3.1, -2.7, 0.24, 0.8], [-3.4, -4.4, 0.5, 0.7], [-3.95, -5.2, 0.28, 0.8], [0.7, -8.4, 0.26, 0.7], [-4.3, -9.4, 0.7, 0.7], [1.2, -12.5, 0.4, 0.75], [-3, 4.6, 0.7, 0.7], [4.6, 5.2, 0.9, 0.75], [9.8, -9.4, 0.8, 0.75]] as const) {
-    const at = [x, lie(x, z) + size * 0.04, z] as const;
+  for (const [x, z, size, flat] of ROCKS) {
+    const at = [x, lie(x, z) - size * 0.12, z] as const;
     const detail = Math.round(size * 110 + 32);
     addStone(stones, at, size, detail, Math.round(x * 30) + 400, flat);
-    addSnowCap(caps, at, size, detail, Math.round(x * 30) + 400, flat, 0.04 + size * 0.12, 0.45);
+    addSnowCap(caps, at, size, detail, Math.round(x * 30) + 400, flat, 0.02 + size * 0.07, 0.6);
   }
   stage.add(stones.geometry(), await stage.coat(wrapped(stone, 1.5, 1.3), [{ layer: 'frost', amount: 0.5 }]));
 
@@ -152,9 +178,9 @@ export async function aurora(stage: SceneStage): Promise<void> {
   for (const x of [-1.75, 1.75]) addBlock(caps, frame.clone().multiply(moved(x, 1.08, 4.22)), [0.8, 0.09, 0.16], { ...PILLOW, bevel: 0.035, lumps: 0.02, lumpMetres: 0.2, spacing: 0.03 }, 450 + Math.round(x));
   const scales = tinted(carved(shingle, 1.4), 1.05);
   stage.add(roof.geometry(), await stage.coat(scales, [{ layer: 'snow', amount: smoothstep(float(-0.2), float(0.5), cloud(1.3, 19)).mul(0.5) as never }, { layer: 'frost', amount: 0.4 }]));
-  lantern(stage, yard, spot(0.95, 2.15, 4.5), 0.2, 12, 460, true);
+  lantern(stage, yard, spot(0.95, 2.15, 4.5), 0.2, 6, 460, true);
   timberBetween(yard.wood, spot(0.95, 2.2, 4.1), spot(0.95, 2.2, 4.6), 0.06, 0.07, 461, { ...BEAM, spacing: 0.05, bevel: 0.012 });
-  for (const x of [-1.75, 1.75]) stage.lamp('#ff9a4a', 5, spot(x, 1.3, 4.75), false);
+  for (const x of [-1.75, 1.75]) stage.lamp('#ff9a4a', 3, spot(x, 1.3, 4.75), false);
   stage.lamp('#ff9a4a', 5, spot(-3.4, 1.35, 1.9), false);
   woodpile(yard, frame.clone().multiply(new Matrix4().makeRotationY(-Math.PI / 2).setPosition(-3.2, 0.5, -2.6)), 2.1, 0.95, 0.45, 470);
   plume(stage, spot(0, 6, -1.2), 8, 3.4, [0.2, 0.24, 0.26], 0.45, 5);
@@ -217,10 +243,13 @@ export async function aurora(stage: SceneStage): Promise<void> {
   const towards = new Vector3(0.1, 0.4, -1).normalize();
   stage.sky('#071326', '#1d4a55', '#28444e', 1, undefined, undefined, (colour, direction) => {
     // Stars: scattered points, few of them bright.
-    const far = direction.mul(64);
-    const point = scatterField(far as unknown as Vec3);
-    const rank = drift(0.9, 5, far as unknown as Vec3).mul(0.5).add(0.5).clamp(0, 1).pow(3);
-    const stars = smoothstep(float(0.13), float(0.02), point).mul(rank.mul(3).add(0.2)).mul(smoothstep(float(0.02), float(0.25), direction.y));
+    const far = direction.mul(58).toVar();
+    const cell = far.floor().toVar();
+    const chance = (a: number, b: number, c: number): Float => fract(sin(dot(cell, vec3(a, b, c))).mul(43758.5453)) as unknown as Float;
+    const spot = cell.add(vec3(chance(12.99, 78.23, 37.72), chance(39.35, 11.14, 83.16), chance(73.16, 52.24, 9.15)).mul(0.6).add(0.2)).toVar();
+    const aside = spot.sub(direction.mul(dot(spot, direction))).length();
+    const rank = chance(26.65, 61.7, 47.13).pow(7).toVar();
+    const stars = smoothstep(rank.mul(0.07).add(0.055), float(0.01), aside).mul(rank.mul(2.4).add(0.22)).mul(smoothstep(float(0.02), float(0.3), direction.y));
     const band = max(dot(direction, vec3(towards.x, towards.y, towards.z)), 0).pow(4);
     return colour.add(vec3(0.012, 0.075, 0.05).mul(band)).add(vec3(0.75, 0.86, 1).mul(stars)).add(curtains(direction, stage.clock)) as unknown as Vec3;
   });

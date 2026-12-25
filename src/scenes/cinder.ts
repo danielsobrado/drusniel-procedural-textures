@@ -80,9 +80,8 @@ export async function cinder(stage: SceneStage): Promise<void> {
   dust = { ...dust, metal: float(0) as unknown as Float, glow: vec3(0) as unknown as Vec3 };
   let floor = mixLayers(dust, cooled, smoothstep(float(2.9), float(1.9), from.add(cloud(0.55, 21).mul(1.5)).add(drift(4, 3).mul(0.12))) as unknown as Float);
   floor = mixLayers(floor, fire, smoothstep(float(0.14), float(-0.1), from.add(cloud(2.4, 23).mul(0.16))) as unknown as Float);
-  const dress = await stage.coat(floor, [{ layer: 'soot', amount: smoothstep(float(0.8), float(3), from).mul(0.2) as never }]);
-  for (const part of groundAndPatch({ x: [-90, 90], z: [-120, 2.6] }, [460, 420], 2, { x: [-9, 11], z: [-17, 2.4] }, [660, 680], lie, masks)) stage.add(part, dress);
-  stage.add(terrain({ x: [-90, 90], z: [90, 2.4] }, 380, 300, lie, 2.2, masks, 1.7), dress);
+  for (const part of groundAndPatch({ x: [-90, 90], z: [-120, 2.6] }, [460, 420], 2, { x: [-9, 11], z: [-17, 2.4] }, [660, 680], lie, masks)) stage.add(part, floor);
+  stage.add(terrain({ x: [-90, 90], z: [90, 2.4] }, 380, 300, lie, 2.2, masks, 1.7), floor);
   for (const [x, z, high, power] of [[2.2, -8.8, 1.15, 36], [-4.6, -15.6, 1.5, 48], [-8, -26, 2.6, 85], [7.6, -4.2, 0.9, 24]] as const) stage.lamp('#ff5418', power, [x, river(x, z).level + high, z], false, 1.9);
   for (const [x, z, strength, core, reach] of [[2.4, -8.6, 0.05, 1.1, 3], [-4.4, -15, 0.05, 1.3, 4], [-8, -26, 0.05, 2, 6], [7.6, -4.2, 0.035, 0.9, 3], [-17, -44, 0.05, 3, 9]] as const) glows.push({ at: [x, river(x, z).level + 0.2, z], colour: '#ff5a1c', strength, core, reach });
 
@@ -175,7 +174,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
     else addStone(crags, [x, lie(x, z) + size * 0.15, z], size, 22, 920 + index, 0.7);
   }
   const slag = wrapped(crust, 1.6, 0.8, worldPosition, worldNormal, true);
-  stage.add(crags.geometry(), await stage.coat({ ...tinted(slag, 1.2), glow: slag.glow!.mul(near.mul(0).add(smoothstep(float(0.55), float(-0.1), worldPosition.y)).mul(0.5)) as unknown as Vec3 }, [{ layer: 'sand', amount: smoothstep(float(0.45), float(0.95), worldNormal.y).mul(0.4) as never }]));
+  stage.add(crags.geometry(), await stage.coat({ ...tinted(slag, 1.2), glow: slag.glow!.mul(smoothstep(float(0.55), float(-0.1), worldPosition.y).mul(0.5)) as unknown as Vec3 }, [{ layer: 'sand', amount: smoothstep(float(0.45), float(0.95), worldNormal.y).mul(0.4) as never }]));
 
   stage.sky('#3a1418', '#c2431c', '#ff5a1c', 0.5, { colour: '#ff9a48', direction: SUN, strength: 0.8, tightness: 9, veils: true }, { colour: '#b8452a', shade: '#2a1214', amount: 0.95, seed: 63 });
   raiseHills(stage, { near: 95, far: 210, foot: -2, rise: 58, hills: 0.1, from: 65, to: -65, low: '#1a1214', high: '#33201e', trees: 0, treeMetres: 1, leaf: '#000000', seed: 71 });

@@ -28,6 +28,8 @@ const FRONT = 3.9;
 const [HALF, PASSAGE] = [0.62, 2.6];
 const MEGALITH: BlockStyle = { bevel: 0.07, bevelSteps: 4, spacing: 0.045, lumps: 0.09, lumpMetres: 0.7, chips: 0.08, chipMetres: 0.3, scars: 0.03, scarMetres: 0.4 };
 
+const PINE = { dark: [0.012, 0.035, 0.018], light: [0.055, 0.105, 0.035], through: [0.17, 0.2, 0.035], strength: 1.1 } as const;
+
 /** A place seen from the barrow's door: metres to its right hand, and out in front of it. */
 const doorway = (x: number, z: number): readonly [number, number] => [(x - MOUND[0]) * DZ - (z - MOUND[1]) * DX, (x - MOUND[0]) * DX + (z - MOUND[1]) * DZ - FRONT];
 const byDoor = (u: number, v: number): readonly [number, number] => [MOUND[0] + u * DZ + (v + FRONT) * DX, MOUND[1] - u * DX + (v + FRONT) * DZ];
@@ -42,13 +44,19 @@ function floorAt(x: number, z: number): number {
   return fractal(x * 0.11, 1, z * 0.11, 31, 3) * 1.1 + fractal(x * 0.5, 4, z * 0.5, 33, 3) * 0.16 + 0.05 * Math.max(Math.hypot(x, z) - 16, 0);
 }
 
+/** The barrow's own height over the ground it stands on. */
+function heapAt(x: number, z: number): number {
+  const from = Math.hypot(x - MOUND[0], z - MOUND[1]) / REACH;
+  return RISE * Math.max(1 - (from + fractal(x * 0.4, 7, z * 0.4, 35, 3) * 0.12) ** 2, 0) ** 0.8;
+}
+
 function lie(x: number, z: number): number {
   const base = floorAt(x, z);
   const from = Math.hypot(x - MOUND[0], z - MOUND[1]) / REACH;
   const [u, v] = doorway(x, z);
   if (from > 1.5 && v > 6) return base - 0.05 * step(0.5, 0.15, Math.abs(x - pathAt(z))) * step(-12, -9, z);
   const level = floorAt(...byDoor(0, 0.5));
-  const heap = RISE * Math.max(1 - (from + fractal(x * 0.4, 7, z * 0.4, 35, 3) * 0.12) ** 2, 0) ** 0.8;
+  const heap = heapAt(x, z);
   // The mound is cut back to a wall about its door, and a passage runs in behind it.
   const court = step(0.12, 0.3, v) * step(4.4, 1.6, Math.abs(u));
   const passage = step(HALF + 0.35, HALF + 0.2, Math.abs(u)) * step(-PASSAGE - 0.6, -PASSAGE - 0.4, v);
@@ -114,7 +122,8 @@ export async function pinewood(stage: SceneStage): Promise<void> {
   const moss = { layer: 'moss', deep: '#1a260c', body: '#41591c', tip: '#8a9c36', dryness: 0.12, thickness: 0.02 } as const;
   stage.add(near.geometry(), await stage.coat(plates, [{ ...moss, amount: mossed(0.25, 0.85) }]));
   stage.add(far.geometry(), plates);
-  hangFronds(stage, 'bough', boughs, { dark: [0.012, 0.035, 0.018], light: [0.055, 0.105, 0.035], through: [0.2, 0.24, 0.03], strength: 1.3 }, 71);
+  hangFronds(stage, 'fineBough', boughs.filter(({ at }) => Math.hypot(at[0], at[2]) < 13), PINE, 73);
+  hangFronds(stage, 'bough', boughs.filter(({ at }) => Math.hypot(at[0], at[2]) >= 13), PINE, 71);
 
   // The barrow: kerb, dry-stone wings, and a door of three great stones.
   const door = new Matrix4().makeRotationY(DOOR).setPosition(...((): Triple => { const [x, z] = byDoor(0, 0); return [x, lie(...byDoor(0, 0.6)), z]; })());
@@ -198,6 +207,10 @@ export async function pinewood(stage: SceneStage): Promise<void> {
   for (const part of groundAndPatch({ x: [-62, 62], z: [-66, 2] }, [420, 300], 1.8, { x: [-6.5, 11.5], z: [-19, 1.9] }, [640, 740], lie, masks)) stage.add(part, dress);
   stage.add(terrain({ x: [-62, 62], z: [62, 1.9] }, 340, 220, lie, 2.2, masks, 1.8), dress);
 
+  // Ground cannot hang over a hollow, so the turf above the passage is a piece of its own.
+  const lid = terrain({ x: [-1.25, 1.25], z: [-PASSAGE - 1, 0.42] }, 60, 70, (u, v) => { const [x, z] = byDoor(u, v); return Math.max(lie(...byDoor(0, 0.5)) + heapAt(x, z) + 0.03 - 0.12 * step(1.05, 1.25, Math.abs(u)), lie(x, z) - 0.05); }, 1, () => [0, 0, 0.7, 0]);
+  stage.add(lid.applyMatrix4(new Matrix4().makeRotationY(DOOR).setPosition(byDoor(0, 0)[0], 0, byDoor(0, 0)[1])), dress);
+
   // Ferns crowd the damp places; seedlings and thin grass find the light.
   const [ferns, herbs]: [Plant[], Plant[]] = [[], []];
   const sow = (into: Plant[], cx: number, cz: number, spread: number, count: number, low: number, high: number): void => {
@@ -235,10 +248,10 @@ export async function pinewood(stage: SceneStage): Promise<void> {
 
   const young = ([[-10.5, -17, 5.4], [-12.2, -14.5, 3.6], [12.6, -19, 6.2], [1.4, -21.5, 4.6], [-3.6, -21, 6.6], [14, -5.5, 4.4], [-13, -7, 5], [-9.5, 9, 4.8], [10, 9.5, 5.6], [0.5, 14, 6], [-6.8, -7.7, 1.5], [7.9, -5.6, 1.3]] as const).map(([x, z, tall]) => [x, lie(x, z) - 0.1, z, tall] as const);
   plantConifers(stage, young, '#35502c', 91, false, 0, true, '#5b6f22');
-  const wall = Array.from({ length: 190 }, () => {
-    const [angle, away] = [random.between(0, Math.PI * 2), random.between(40, 58)];
+  const wall = Array.from({ length: 260 }, () => {
+    const [angle, away] = [random.between(0, Math.PI * 2), random.between(48, 60)];
     const [x, z] = [Math.cos(angle) * away, Math.sin(angle) * away];
-    return [x, lie(x, z) - 0.5, z, random.between(15, 26)] as const;
+    return [x, lie(x, z) - 0.5, z, random.between(13, 21)] as const;
   });
   plantConifers(stage, wall, '#24382a', 95);
 
