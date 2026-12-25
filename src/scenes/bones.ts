@@ -18,7 +18,7 @@ export interface Rib {
   around: number;
 }
 
-/** A great flat rib: a ridge along its back, a groove along its belly, long drying cracks, and a torn hollow end. `piece` carries [tone, crack, share along, 1 inside a break]. */
+/** A great flat rib: a ridge along its back, a groove along its belly, long drying cracks, and a torn hollow end. `piece` carries [tone, crack, share along, 1 inside a break and less where its skin is chipped or eaten]. */
 export function addRib(into: Sculpture, rib: Rib, seed: number): void {
   const { path, breadth, end, flat, turn, headed, snapped, around } = rib;
   const tone = new Random(seed).next();
@@ -37,7 +37,7 @@ export function addRib(into: Sculpture, rib: Rib, seed: number): void {
   const inner = 7;
   const rows = path.length - 1;
   const bump = (s: number, at: number, wide: number): number => Math.exp(-(((s / breadth - at) / wide) ** 2));
-  const outline = (angle: number, s: number, t: number): readonly [number, number, number] => {
+  const outline = (angle: number, s: number, t: number): readonly [number, number, number, number] => {
     const [c, d] = [Math.cos(angle), Math.sin(angle)];
     // A rounded head, a neck, then a knuckle to one side before the blade begins.
     const knuckle = headed ? 0.5 * bump(s, 0.7, 0.75) - 0.2 * bump(s, 2.3, 0.8) + 0.45 * bump(s, 4.2, 0.9) * Math.max(c, 0) : 0;
@@ -51,8 +51,12 @@ export function addRib(into: Sculpture, rib: Rib, seed: number): void {
     // Cracks run with the grain for a metre or two, then stop.
     const grain = noise(c * 2.6 + place, s * 0.16 + 0.12 * fractal(s * 1.3, 1, 0, seed + 3, 2), d * 2.6, seed + 4);
     const crack = Math.exp(-((grain / 0.045) ** 2)) * step(-0.05, 0.25, noise(c * 1.3, s * 0.4, d * 1.3 + place, seed + 5)) * plainHead;
-    const size = 1 + lump - crack * 0.085;
-    return [x * size, y * size, crack];
+    // Its thin edges have been chipped, and near the ground the weather has eaten it in hollows.
+    const edge = step(0.6, 0.97, Math.abs(c));
+    const chip = edge * step(0.12, 0.4, fractal(Math.sign(c) * 3 + place, s * 1.5, 0, seed + 9, 3)) * plainHead;
+    const eaten = step(3.4, 0.6, s) * step(-0.05, 0.45, fractal(c * 2.2 + place, s * 1.7, d * 2.2, seed + 10, 3));
+    const size = 1 + lump - crack * 0.085 - eaten * 0.12;
+    return [x * size * (1 - chip * 0.13), y * size, crack, Math.max(chip * 0.65, eaten * 0.4)];
   };
   for (let row = 0; row <= rows + inner; row += 1) {
     const held = Math.min(row, rows);
@@ -64,7 +68,7 @@ export function addRib(into: Sculpture, rib: Rib, seed: number): void {
     thick.crossVectors(broad, way).normalize();
     for (let column = 0; column <= around; column += 1) {
       const angle = column / around * Math.PI * 2;
-      const [x, y, crack] = outline(angle, s, t);
+      const [x, y, crack, raw] = outline(angle, s, t);
       point.copy(path[held]!).addScaledVector(broad, x * (1 - inside)).addScaledVector(thick, y * (1 - inside));
       if (snapped) {
         // It broke in splinters round a hollow of rotted marrow.
@@ -73,7 +77,7 @@ export function addRib(into: Sculpture, rib: Rib, seed: number): void {
         point.addScaledVector(way, jag * step(total - breadth * 2.4, total, s) * (1 - inside) - (inside > 0 ? breadth * (0.5 * inside ** 0.5 + 0.12 * noise(x * 9, y * 9, inside * 7, seed + 8)) : 0));
       } else point.addScaledVector(way, breadth * 0.12 * inside);
       across.copy(broad).multiplyScalar(-Math.sin(angle)).addScaledVector(thick, Math.cos(angle)).normalize();
-      into.vertex(point, [s, angle * breadth * 0.85 + place], way, across, [tone, crack, t, snapped ? step(0, 0.2, inside) : 0], [s, angle, total, inside]);
+      into.vertex(point, [s, angle * breadth * 0.85 + place], way, across, [tone, crack, t, Math.max(raw, snapped ? step(0, 0.2, inside) : 0)], [s, angle, total, inside]);
       weld.push(row === rows + inner ? -1 : row * 4096 + column % around);
       if (row === rows + inner || column === around) continue;
       const a = first + row * (around + 1) + column;

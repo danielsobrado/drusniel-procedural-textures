@@ -1,5 +1,5 @@
 import { Matrix4, Vector3, type BufferGeometry } from 'three/webgpu';
-import { float, max, mix, smoothstep, uv, vec3 } from 'three/tsl';
+import { cos, float, max, mix, sin, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import type { Glow } from './atmosphere';
 import { addRib } from './bones';
@@ -9,7 +9,7 @@ import { scatterField } from './field';
 import { COLD_FIRE, flame } from './flame';
 import { addTurned, curve } from './forms';
 import { plantGrass, strewn, type Blade } from './grass';
-import { calmed, carved, cloud, drift, ground, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped, type Layer } from './layers';
+import { calmed, carved, cloud, drift, ground, local, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped, type Layer } from './layers';
 import { addMasonry } from './masonry';
 import { Random, fractal, noise, smoothstep as step } from './noise';
 import { Sculpture, addBlock, addBoulder, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
@@ -162,13 +162,31 @@ export async function mist(stage: SceneStage): Promise<void> {
   const dryBone = carved(bone, 1.1, 0.8, false, false);
   // The bake is spattered with lichen; at this size only its tone and grain are wanted.
   const worn = mix(mix(vec3(0.25, 0.2, 0.135), vec3(0.72, 0.62, 0.45), smoothstep(float(-0.5), float(0.5), cloud(0.45, 5).add(drift(1, 9, vec3(uv().x.mul(0.35), uv().y.mul(9), piece.x) as unknown as Vec3).mul(0.4)))), dryBone.colour, 0.16);
-  const cracked = mix(worn, vec3(0.035, 0.03, 0.022), piece.y.mul(0.95));
+  // Along and round the bone, without a seam: grain, and cracks that open along it and branch across.
+  const [round, flank] = [cos(local.y), sin(local.y)];
+  const lengthwise = (along: number, about: number, offset: number): Float => drift(1, offset, vec3(local.x.mul(along).add(piece.x.mul(40)), round.mul(about), flank.mul(about * 0.5)) as unknown as Vec3);
+  const grain = lengthwise(0.5, 8, 3).add(lengthwise(1.1, 19, 5).mul(0.7)).toVar() as unknown as Float;
+  const wander = drift(2.4, 41).mul(0.1);
+  const split = lengthwise(0.3, 3, 7).add(wander).abs().toVar() as unknown as Float;
+  const near = smoothstep(float(0.42), float(0.04), split).toVar() as unknown as Float;
+  const branches = smoothstep(float(0.055), float(0.012), lengthwise(3.4, 0.9, 9).add(wander.mul(0.6)).abs()).mul(near.pow(2)).mul(0.75);
+  const crazed = smoothstep(float(0.05), float(0.01), cloud(3.1, 47).abs()).mul(smoothstep(float(0), float(0.35), cloud(0.6, 49))).mul(0.35);
+  const clefts = max(smoothstep(float(0.05), float(0.012), split), max(branches, crazed)).toVar() as unknown as Float;
   // Broken ends show the honeycomb of the marrow.
   const pores = smoothstep(float(0.34), float(0.16), scatterField(worldPosition.mul(15) as unknown as Vec3));
   const marrow = mix(vec3(0.33, 0.24, 0.14), vec3(0.03, 0.022, 0.015), pores);
+  const foot = smoothstep(float(2.3), float(-1.2), worldPosition.y.add(cloud(0.9, 7).mul(1.3)).add(grain.mul(0.4))).toVar() as unknown as Float;
+  const pitted = smoothstep(float(0.3), float(0.12), scatterField(worldPosition.mul(27) as unknown as Vec3)).mul(max(smoothstep(float(0.05), float(0.4), cloud(0.7, 53)), foot.mul(0.55))).toVar() as unknown as Float;
+  // Rain has carried stain down the grooves; the edges that stand proud are rubbed pale.
+  const stain = smoothstep(float(0.1), float(0.75), flank.abs().pow(14).mul(0.6).add(near.mul(0.35)).add(grain.mul(0.3)));
+  const rubbed = smoothstep(float(0.72), float(1), round.abs().add(grain.mul(0.08)));
+  let skin = worn.mul(grain.mul(0.3).add(1)) as unknown as Vec3;
+  skin = mix(skin, skin.mul(vec3(0.5, 0.4, 0.27)), stain.mul(0.6)) as unknown as Vec3;
+  skin = mix(skin, vec3(0.78, 0.7, 0.54), rubbed.mul(0.5)) as unknown as Vec3;
+  skin = mix(skin, skin.mul(vec3(0.42, 0.4, 0.3)), foot.mul(0.7)) as unknown as Vec3;
+  const cracked = mix(skin, vec3(0.035, 0.03, 0.022), max(piece.y.mul(0.95), max(clefts.mul(0.78), pitted.mul(0.45))));
   let hoary: Layer = { ...calmed(dryBone, float(0.7) as unknown as Float), colour: mix(cracked, marrow, piece.w) as unknown as Vec3 };
   const grown = smoothstep(float(0.3), float(0.62), worldNormal.y.mul(0.55).add(cloud(0.8, 21).mul(0.6)).add(drift(6, 23).mul(0.08)));
-  hoary = tinted(hoary, mix(vec3(0.62, 0.62, 0.52), vec3(1), smoothstep(float(-2), float(2.6), worldPosition.y.add(cloud(0.9, 7)))) as unknown as Vec3);
   stage.add(bones.geometry(), mixLayers(hoary, growth, grown as unknown as Float));
   // Cast shells of the things that gnawed them, heaped in the lee.
   for (const [index, [x, z, size]] of ([[3.2, -4.75, 0.3], [3.75, -4.65, 0.2], [2.95, -5.2, 0.16], [-2.3, -5.4, 0.22], [-6.9, -4.4, 0.4]] as const).entries()) {
