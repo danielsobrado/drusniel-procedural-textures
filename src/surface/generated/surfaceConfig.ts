@@ -3440,8 +3440,6 @@ export const SURFACE_PRESETS = {
       "edgeTint": "#7d7a86",
       "faceVariation": 0.8,
       "staining": 0,
-      "bands": 0.4,
-      "bandColour": "#3a343c",
       "roughness": 0.07,
       "roughVariation": 0.08
     },

@@ -51,7 +51,7 @@ export function storedId(random: Float): Float {
  * as zero on WebGL2 (seen through ANGLE on Windows), so every element got the same identifier.
  */
 export function wrappedSum(a: Float, b: Float): Float {
-  const sum = a.add(b).toVar();
+  const sum = a.add(b);
   return sum.sub(step(1, sum));
 }
 

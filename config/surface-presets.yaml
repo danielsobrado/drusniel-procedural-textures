@@ -948,7 +948,7 @@ presets:
     family: facet
     seed: 593
     tileMetres: 1.2
-    shape: { form: scoop, scoopScale: 4, scoopDepth: 0.19, scoopSoft: 0.02, ripples: 5, rippleRelief: 0.0016, bedRelief: 0.03, faceRelief: 0.0003, faceScale: 12, reliefMetres: 0.09, dark: '#0b0b0d', middle: '#17171b', light: '#55525f', edgeTint: '#7d7a86', edgeTinting: 0.3, staining: 0, faceVariation: 0.8, bands: 0.4, bandColour: '#3a343c', roughness: 0.07, roughVariation: 0.08, scoopSpread: 0.9, scoopCut: 1 }
+    shape: { form: scoop, scoopScale: 4, scoopDepth: 0.19, scoopSoft: 0.02, ripples: 5, rippleRelief: 0.0016, bedRelief: 0.03, faceRelief: 0.0003, faceScale: 12, reliefMetres: 0.09, dark: '#0b0b0d', middle: '#17171b', light: '#55525f', edgeTint: '#7d7a86', edgeTinting: 0.3, staining: 0, faceVariation: 0.8, roughness: 0.07, roughVariation: 0.08, scoopSpread: 0.9, scoopCut: 1 }
     weather: { fineMetres: 0.005, broadMetres: 0.05, occlusionMetres: 0.05, edgeWear: 0.15, edgeColour: '#a79ea8', dirt: 0.2, dirtColour: '#080708', streak: 0, painterlyTexels: 0 }
 
   # Open sea: hull, sail, rope, and the shore they put in at.

@@ -113,7 +113,7 @@ export const scoopKernel = defineKernel({
     const height = float(0).toVar();
     const crest = float(1).toVar();
     const ripple = float(0).toVar();
-    const sliced = float(0).toVar();
+    const sliced = float(1e3).toVar();
     const id = float(0).toVar();
     for (const [index, scale] of [1, 2, 5].entries()) {
       const share = 1 / scale;
@@ -143,13 +143,13 @@ export const scoopKernel = defineKernel({
       // Added scoops dimple the face; cut ones slice through it, so planes meet at sharp edges.
       const gate = gradientNoise(at.mul(3 + index), vec2(3 + index), p.seed.add(1153 + index)).x.mul(0.45).add(0.22 + index * 0.05);
       const cut = lowest.mul(share * 0.8).add(index === 0 ? 0 : gate).toVar();
-      const slices = index === 0 ? float(1) : step(cut, sliced).toVar();
+      const slices = step(cut, sliced).toVar();
       crest.assign(mix(
         min(crest, second.sub(lowest).add(bites.oneMinus())),
-        mix(min(crest, cut.sub(sliced)), min(second.sub(lowest).mul(share), index === 0 ? float(1) : sliced.sub(cut)), slices),
+        mix(min(crest, cut.sub(sliced)), min(second.sub(lowest).mul(share), sliced.sub(cut)), slices),
         p.scoopCut
       ));
-      if (index === 0) sliced.assign(cut); else sliced.assign(min(sliced, cut));
+      sliced.assign(min(sliced, cut));
       height.addAssign(bowl.sub(0.45).mul(share).mul(bites));
       const taken = mix(step(0.5, bites), slices, p.scoopCut).toVar();
       // Shock rings spread from the blow, which landed to one side of the hollow.
@@ -203,6 +203,6 @@ export const facetColourKernel = defineKernel({
     colour.assign(mixColour(colour, p.flawColour, flawMask.mul(p.flaws)));
     colour.assign(mixColour(colour, p.edgeTint, relief.y.mul(p.edgeTinting)));
     const roughness = p.roughness.add(speck.mul(0.06)).add(smoothstep(-0.2, 0.5, cloud.add(random.z.sub(0.5).mul(0.6))).mul(p.roughVariation)).add(flawMask.mul(p.flaws).mul(0.15));
-    return [vec4(max(colour, vec3(0.01)), roughness), vec4(0, relief.y.oneMinus().mul(0), 0, 0)];
+    return [vec4(max(colour, vec3(0.01)), roughness), vec4(0)];
   }
 });
