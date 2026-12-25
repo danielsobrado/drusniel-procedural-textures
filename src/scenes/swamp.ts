@@ -1,5 +1,5 @@
-import { Matrix4, Mesh, MeshStandardNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
-import { float, max, mix, smoothstep, vec2, vec3 } from 'three/tsl';
+import { Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
+import { float, max, mix, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { BEAM, timberBetween } from './carpentry';
 import { blow } from './dust';
@@ -25,7 +25,7 @@ const DECK = 0.36;
 const WAY = curve([[-0.75, 0, 3.4], [0.1, 0, 0], [0.35, 0, -3.2], [-0.35, 0, -6], [0.5, 0, -8.6], [2, 0, -10.1]], 30);
 
 /** Banks of peat that stand clear of the water: [x, z, reach, height]. */
-const BANKS = [[-4.2, -4.6, 2, 0.5], [4.6, -4.9, 1.9, 0.42], [-3.4, -10.8, 2.2, 0.45], [-8.5, -9, 3, 0.7], [9.6, -9.5, 3.2, 0.8], [5.2, -15.5, 4.2, 0.4], [-7, -18, 4, 0.8], [1, -21, 4, 0.7], [11.5, -21, 5, 1], [-3.8, 3.6, 2.4, 0.6], [4.4, 4.6, 2.6, 0.6], [-10.5, 2, 3.5, 0.9], [11, 1.5, 3.6, 0.9], [0.5, 9.5, 3.4, 0.7], [-7, 11, 4, 1], [8, 12, 4.4, 1]] as const;
+const BANKS = [[-4.2, -4.6, 2, 0.5], [4.6, -4.9, 1.9, 0.42], [-3.4, -10.8, 2.2, 0.45], [-8.5, -9, 3, 0.7], [9.6, -9.5, 3.2, 0.8], [5.2, -15.5, 4.2, 0.4], [-7, -18, 4, 0.8], [1, -21, 4, 0.7], [11.5, -21, 5, 1], [-3.8, 3.6, 2.4, 0.6], [4.4, 4.6, 2.6, 0.6], [-10.5, 2, 3.5, 0.9], [11, 1.5, 3.6, 0.9], [5, -9.5, 2, 0.5], [0.7, -11.6, 1.6, 0.4], [6.6, -11.6, 2, 0.5], [0.5, 9.5, 3.4, 0.7], [-7, 11, 4, 1], [8, 12, 4.4, 1]] as const;
 
 function lie(x: number, z: number): number {
   let bank = 0;
@@ -50,9 +50,10 @@ export async function swamp(stage: SceneStage): Promise<void> {
   const feet: Array<readonly [number, number, number]> = [];
   const tree = (x: number, z: number, girth: number, tall: number, lean: readonly [number, number], isNear: boolean, seed: number, towards?: number): void => {
     const own = new Random(seed);
+    const isBroken = own.next() < 0.14;
     const trunk: Trunk = {
-      at: [x, Math.min(lie(x, z), -0.1), z], height: tall, girth, top: 0.42, lean, crook: girth * 1.5, ribs: 6 + Math.floor(own.next() * 3), flare: 2.1, rise: 0.75 + girth * 0.5, sharp: 5,
-      around: isNear ? 110 : 40, rows: isNear ? 130 : 46, barkMetres: bark.tileMetres, broken: own.next() < 0.18
+      at: [x, Math.min(lie(x, z), -0.1), z], height: tall, girth, top: isBroken ? 0.42 : 0.13, lean, crook: girth * 1.5, ribs: 6 + Math.floor(own.next() * 3), flare: 2.1, rise: 0.75 + girth * 0.5, sharp: 5,
+      around: isNear ? 110 : 40, rows: isNear ? 130 : 46, barkMetres: bark.tileMetres, broken: isBroken
     };
     const into = isNear ? near : far;
     const stem = addTrunk(into, trunk, seed);
@@ -91,19 +92,19 @@ export async function swamp(stage: SceneStage): Promise<void> {
 
   // The hut has gone down on one corner; half its front and most of its roof have fallen in.
   const walls = new Sculpture();
-  const hut = new Matrix4().makeRotationY(HUT_YAW).multiply(new Matrix4().makeRotationZ(0.12)).multiply(new Matrix4().makeRotationX(-0.04)).setPosition(HUT[0], -0.75, HUT[1]);
+  const hut = new Matrix4().makeRotationY(HUT_YAW).multiply(new Matrix4().makeRotationZ(0.075)).multiply(new Matrix4().makeRotationX(-0.035)).setPosition(HUT[0], -0.75, HUT[1]);
   const put = (x: number, y: number, z: number, yaw = 0): Matrix4 => hut.clone().multiply(new Matrix4().makeRotationY(yaw).setPosition(x, y, z));
   const ragged = (x: number, seed: number, high: number): number => high + 0.5 * fractal(x * 0.7, seed, 0, 61, 3);
-  const course = { thick: 0.5, stone: [0.8, 0.4], bulge: 0.09, loose: 0.02 } as const;
+  const course = { thick: 0.5, stone: [0.62, 0.31], bulge: 0.1, loose: 0.025, uneven: 0.3 } as const;
   addMasonry(walls, put(-WIDE / 2, 0, DEEP / 2), { ...course, width: WIDE, height: 5.6, keep: (x, y) => {
     const u = x - WIDE / 2;
-    if (Math.abs(u + 0.35) < 0.62 && y < 2.75) return false;
-    const gable = 3.1 + 2.3 * (1 - Math.abs(u) / (WIDE / 2));
-    return y < Math.min(gable, u > 0.1 ? ragged(x, 3, 3.5 - (u - 0.1) * 1.25) : 9);
+    if (Math.abs(u + 0.35) < 0.86 && y < 2.75) return false;
+    // This gable still stands to its peak; only the far corner has shed its topmost stones.
+    return y < 3.15 + 2.3 * (1 - Math.abs(u) / (WIDE / 2)) - (u > 1.5 ? 0.5 + 0.7 * fractal(x * 1.3, 3, 0, 61, 2) : 0);
   } }, 710);
   addMasonry(walls, put(WIDE / 2, 0, -DEEP / 2, Math.PI), { ...course, width: WIDE, height: 5.6, keep: (x, y) => y < Math.min(3.1 + 2.3 * (1 - Math.abs(x - WIDE / 2) / (WIDE / 2)), x < 2 ? ragged(x, 9, 1.7 + x * 1.1) : 9) }, 711);
   addMasonry(walls, put(-WIDE / 2, 0, -DEEP / 2, -Math.PI / 2), { ...course, width: DEEP, height: 3.2, keep: (x, y) => !(Math.abs(x - 2.9) < 0.4 && y > 1.6 && y < 2.5) }, 712);
-  addMasonry(walls, put(WIDE / 2, 0, DEEP / 2, Math.PI / 2), { ...course, width: DEEP, height: 3.2, keep: (x, y) => y < ragged(x, 5, 1.1 + x * 0.42) }, 713);
+  addMasonry(walls, put(WIDE / 2, 0, DEEP / 2, Math.PI / 2), { ...course, width: DEEP, height: 3.2, keep: (x, y) => y < ragged(x, 5, x < 1.1 ? 3 - x : 1.5 + 0.25 * Math.sin(x * 2)) }, 713);
   const masonry = tinted(carved(stone, 1.6), vec3(1.35, 1.38, 1.3) as unknown as Vec3);
   const mouldy = await stage.coat(masonry, [{ layer: 'damp', amount: 0.8, riseMetres: 1.1 }, { ...green, amount: smoothstep(float(-0.1), float(0.6), cloud(0.9, 23).add(worldNormal.y.mul(0.6))).mul(0.7) as never }]);
   stage.add(walls.geometry(), mouldy);
@@ -120,18 +121,51 @@ export async function swamp(stage: SceneStage): Promise<void> {
   const at = (x: number, y: number, z: number): Triple => { const point = new Vector3(x, y, z).applyMatrix4(hut); return [point.x, point.y, point.z]; };
   for (const [index, z] of [-2.3, -1.4, -0.5, 0.5, 1.5].entries()) {
     timberBetween(wood, at(-WIDE / 2 - 0.35, 2.8, z), at(0, 5.45, z), 0.14, 0.18, 740 + index);
-    if (index !== 3) timberBetween(wood, at(WIDE / 2 + 0.3, 2.85, z), at(index === 4 ? 1.15 : 0, index === 4 ? 4.1 : 5.45, z), 0.14, 0.18, 750 + index);
+    // On the right they have let go of the wall and lie with their feet in the mud.
+    if (index === 0) timberBetween(wood, at(WIDE / 2 + 0.3, 2.85, z), at(0, 5.45, z), 0.14, 0.18, 750);
+    else timberBetween(wood, at(WIDE / 2 + [0, 1.5, 0.7, 1.9, 1.2][index]!, 0.35, z + [0, 0.5, -0.4, 0.3, 0.9][index]!), at([0, 0.35, 0.9, 1.5, 0.7][index]!, [0, 4.9, 3.9, 2.7, 4.2][index]!, z + random.around(0.2)), 0.14, 0.18, 750 + index);
   }
-  timberBetween(wood, at(0, 5.45, -2.7), at(0.05, 5.2, 1.9), 0.18, 0.2, 756);
-  timberBetween(wood, at(1.6, 0.6, 2.2), at(0.35, 4.1, 0.6), 0.16, 0.18, 757);
+  timberBetween(wood, at(0, 5.45, -2.7), at(0.02, 5.32, 2.95), 0.18, 0.22, 756);
+  // Bargeboards still frame the front, crossed over the peak.
+  timberBetween(wood, at(-WIDE / 2 - 0.55, 2.5, 2.86), at(0.42, 5.95, 2.86), 0.1, 0.34, 758);
+  timberBetween(wood, at(1.75, 3.55, 2.96), at(-0.42, 5.95, 2.96), 0.1, 0.34, 759);
+  // The rest of the right one has dropped and leans across the corner.
+  timberBetween(wood, at(2.95, 0.4, 3.5), at(2, 3.2, 2.98), 0.1, 0.32, 757);
+  for (const side of [-1, 1]) timberBetween(wood, at(-0.35 + side * 0.82, 0.2, 2.62), at(-0.35 + side * 0.8, 2.9, 2.62), 0.56, 0.34, 763 + side);
   for (let index = 0; index < 23; index += 1) {
-    const [side, up] = [index < 15 ? -1 : 1, (index < 15 ? index / 15 : (index - 15) / 11) * 0.97];
+    if (index >= 15) break;
+    const [side, up] = [-1, index / 15 * 0.97];
     const [x, y] = [side * (WIDE / 2 + 0.4) * (1 - up), 2.86 + 2.75 * up];
-    const [from, to] = [-2.75 + random.around(0.12), (index < 15 ? 2.1 : 0.4) - random.next() ** 2 * 2.6];
+    const [from, to] = [-2.75 + random.around(0.12), 2.75 - random.next() ** 4 * 2.6];
     if (random.next() < 0.14) continue;
     timberBetween(wood, at(x, y + random.around(0.02), from), at(x + random.around(0.04), y + random.around(0.05), to), 0.19, 0.035, 770 + index, { ...BEAM, spacing: 0.1, bevel: 0.01 });
   }
-  timberBetween(wood, at(-1.05, 2.86, 2.72), at(0.42, 2.8, 2.72), 0.3, 0.26, 765);
+  timberBetween(wood, at(-1.25, 2.86, 2.74), at(0.55, 2.82, 2.74), 0.3, 0.26, 765);
+  // Boards that slid off the broken side have piled against what is left of its wall.
+  for (let index = 0; index < 9; index += 1) {
+    const z = random.between(-2, 2.6);
+    timberBetween(wood, at(WIDE / 2 + random.between(0.9, 2), 0.35 + random.next() * 0.2, z + random.around(0.9)), at(WIDE / 2 - random.between(0, 0.9), random.between(1.2, 2.1), z), 0.2, 0.035, 1100 + index, { ...BEAM, spacing: 0.1, bevel: 0.01 });
+  }
+
+  // The door hangs from its last hinge, one board short.
+  for (const [index, u] of [0, 0.21, 0.43, 0.84].entries()) timberBetween(wood, at(-0.98 + u * 0.55, 0.42 + u * 0.16, 2.95 + u * 0.72), at(-0.93 + u * 0.52, 2.35 + u * 0.12 - (index === 2 ? 0.45 : 0), 2.86 + u * 0.74), 0.19, 0.045, 1130 + index, { ...BEAM, spacing: 0.08, bevel: 0.01 });
+  for (const y of [0.85, 1.85]) timberBetween(wood, at(-1.02, y - 0.02, 2.99), at(-0.42, y + 0.12, 3.7), 0.12, 0.05, 1140 + y * 10);
+  // Indoors it is night, but for what the lantern throws over the sill.
+  const night = new MeshBasicNodeMaterial({ transparent: true, fog: false });
+  night.colorNode = vec3(0.004, 0.005, 0.003);
+  night.opacityNode = smoothstep(float(0.12), float(0.5), uv().y.add(cloud(2, 9).mul(0.08))).mul(0.96);
+  const indoors = stage.put(new Mesh(new PlaneGeometry(1.75, 2.7), night), false);
+  indoors.applyMatrix4(put(-0.35, 1.5, 1.7));
+  // What broke the roof still lies on it: a dead tree, down from behind.
+  const deadfall: Trunk = { at: [8.2, -0.3, -14.9], height: 6.6, girth: 0.36, top: 0.42, lean: [-4.6, 0.4], crook: 0.5, ribs: 5, flare: 0.9, rise: 0.5, sharp: 4, around: 44, rows: 70, barkMetres: bark.tileMetres, broken: true };
+  const toppled = new Sculpture();
+  const stem = addTrunk(toppled, deadfall, 1201);
+  addLimbs(toppled, deadfall, stem, { from: 0.4, to: 0.97, count: 9, metres: 2.4, shrink: 0.4, thick: 0.42, climb: 0.35, crook: 0.24, forks: 2 }, 1203);
+  // An older one has sunk to its back in the open water, and sedge has taken root along it.
+  const sunken: Trunk = { at: [-3.9, -0.2, -8.3], height: 0.1, girth: 0.24, top: 0.2, lean: [1.7, 2.1], crook: 0.35, ribs: 4, flare: 0.7, rise: 0.2, sharp: 3, around: 44, rows: 60, barkMetres: bark.tileMetres, broken: true };
+  const drowned = addTrunk(toppled, sunken, 1211);
+  addLimbs(toppled, sunken, drowned, { from: 0.3, to: 0.95, count: 5, metres: 1.3, shrink: 0.4, thick: 0.4, climb: 0.7, crook: 0.26, forks: 2 }, 1213);
+  stage.add(toppled.geometry(), clad);
 
   // The causeway: split boards on crooked piles, some gone, some sprung.
   const boards = new Sculpture();
@@ -161,15 +195,20 @@ export async function swamp(stage: SceneStage): Promise<void> {
     }
   }
   const rotten = tinted(tinted(carved(planks, 1.5, 0.42), piece.x.mul(0.6).add(0.95) as unknown as Float), vec3(1.25, 1.2, 1.1) as unknown as Vec3);
-  const soaked = await stage.coat(rotten, [{ ...green, amount: smoothstep(float(0.05), float(0.6), cloud(1.1, 41).add(worldNormal.y.mul(0.2))).mul(0.6) as never }, { layer: 'wet', amount: 0.5 }]);
+  const slippery = await stage.coat(rotten, [{ ...green, amount: smoothstep(float(0.05), float(0.6), cloud(1.1, 41).add(worldNormal.y.mul(0.2))).mul(0.6) as never }, { layer: 'wet', amount: 0.3 }]);
+  // Rain glistens on the boards, but no facet may throw the lantern back like a mirror.
+  const soaked = (material: MeshStandardNodeMaterial): void => {
+    slippery(material);
+    material.roughnessNode = max(float(material.roughnessNode as never), 0.42);
+  };
   stage.add(boards.geometry(), soaked);
   stage.add(wood.geometry(), soaked);
 
   // The lantern hangs from a crooked pole where the causeway ends.
-  const pole = [2.05, -9.35] as const;
+  const pole = [3.35, -9.05] as const;
   addTube(yard.wood, curve([[pole[0] + 0.1, -0.8, pole[1]], [pole[0], 0.8, pole[1]], [pole[0] - 0.12, 2, pole[1] + 0.05], [pole[0] - 0.3, 2.55, pole[1] + 0.14], [pole[0] - 0.62, 2.62, pole[1] + 0.26]], 8), (t) => 0.06 - t * 0.028, { around: 12, lumps: 0.014, lumpMetres: 0.16 }, 1001);
   lantern(stage, yard, [pole[0] - 0.6, 2.6, pole[1] + 0.25], 0.2, 16, 1002, true);
-  stage.lamp('#ff9c50', 4, at(-0.3, 1.9, 1.2), false);
+  stage.lamp('#ff9c50', 9, at(-0.5, 1.7, 1), false);
   stage.add(yard.wood.geometry(), soaked);
   addIron(stage, yard.iron);
 
@@ -200,21 +239,22 @@ export async function swamp(stage: SceneStage): Promise<void> {
   const [sedge, reeds]: [Blade[], Blade[]] = [[], []];
   for (const [x, z] of strewn(random, 90000, [0, -3], 1.2, 34, 0.85)) {
     const [y, patch] = [lie(x, z), fractal(x * 0.6, 7, z * 0.6, 47, 3)];
+    if (Math.hypot(x - HUT[0] + 0.7, z - HUT[1] - 0.8) < 2.3) continue;
     if (y > 0.05 && patch > -0.1) sedge.push({ root: [x, y - 0.02, z], height: random.between(0.16, 0.5) * (1 + patch * 1.4), heading: patch * 7 + random.around(1.2), lean: random.between(0.3, 0.95), width: 0.006 + Math.max(Math.hypot(x, z) - 6, 0) * 0.0007, tone: random.next() });
     else if (y > -0.4 && y < 0.02 && patch > 0.16) reeds.push({ root: [x, y, z], height: random.between(0.6, 1.5) - y, heading: patch * 5 + random.around(0.9), lean: random.between(0.08, 0.6), width: 0.008 + Math.max(Math.hypot(x, z) - 8, 0) * 0.0005, tone: random.next() });
   }
   const dull = { root: [0.015, 0.028, 0.012], middle: [0.06, 0.1, 0.035], tip: [0.18, 0.23, 0.08], dry: [0.24, 0.19, 0.09], dryness: 0.34, glow: 0.02, through: [0.2, 0.26, 0.08] } as const;
   plantGrass(stage, sedge, dull, false, [0, -3]);
   plantGrass(stage, reeds, { ...dull, dryness: 0.5 }, false, [0, -3]);
-  hangFronds(stage, 'veil', veils, { dark: [0.018, 0.028, 0.016], light: [0.085, 0.11, 0.05], through: [0.16, 0.21, 0.08], strength: 1 }, 91);
+  hangFronds(stage, 'beard', veils, { dark: [0.02, 0.03, 0.018], light: [0.11, 0.14, 0.075], through: [0.16, 0.21, 0.08], strength: 1 }, 91);
 
   stage.sky('#4f6660', '#9fb3a0', '#1c2620', 0.75, { colour: '#d2dcbc', direction: GLOW, strength: 0.75, tightness: 9, veils: true });
   stage.sun('#cfe0c0', 2.1, [GLOW[0], 0.5, GLOW[2]], [0.6, 0, -7], 15, 3.4, 0.03);
   stage.fill('#8fab9c', '#28332a', 0.85);
   stage.haze('#7d9486', 0.034, 0.05, 4, 0.5);
-  const rain = blow(stage, { count: 2600, centre: [0, 3.4, -5], box: [17, 8, 17], wind: [-0.7, -8.5, 0.5], size: 0.006, long: 48, colour: [0.55, 0.66, 0.6], opacity: 0.2, seed: 5 });
+  const rain = blow(stage, { count: 2600, centre: [0, 3.4, -5], box: [17, 8, 17], wind: [-0.7, -8.5, 0.5], size: 0.005, long: 28, colour: [0.55, 0.66, 0.6], opacity: 0.13, seed: 5 });
   rain.layers.set(SUBMERGED);
   stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 1.02, shadows: [0.9, 1.03, 1], highlights: [1.02, 1.02, 0.94], lift: [0.008, 0.016, 0.014], contrast: 1.1, saturation: 1.06, occlusion: 0.85, occlusionMetres: 0.3, bloom: 0.18, bloomThreshold: 1 }, {
-    glows: yard.glows.map((glow) => ({ ...glow, strength: 0.07, core: 0.22, reach: 2.2 })), mist: { colour: '#8ea392', density: 0.075, height: 1.1, level: 0, banks: 0.16 }
+    glows: yard.glows.map((glow) => ({ ...glow, strength: 0.045, core: 0.2, reach: 1.8 })), mist: { colour: '#8ea392', density: 0.075, height: 1.1, level: 0, banks: 0.16 }
   });
 }

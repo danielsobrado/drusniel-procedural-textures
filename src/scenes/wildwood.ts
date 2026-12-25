@@ -303,6 +303,39 @@ function veil(seed: number, strands: number): BufferGeometry {
   return into.geometry();
 }
 
+/** A beard of soft moss a metre long: a thick skein of fine strands that part, wander and thin away to nothing. */
+function beard(seed: number, strands: number): BufferGeometry {
+  const random = new Random(seed);
+  const into = new Fronds();
+  const strand = (from: Vector3, long: number, wide: number, spread: number, age: number, forks: number): void => {
+    const [phase, turn, sway] = [random.between(0, 6), random.between(0, 3.14), random.between(0.008, 0.026)];
+    const [dx, dz] = [random.around(spread), random.around(spread * 0.7)];
+    const at = (t: number): Vector3 => new Vector3(from.x + dx * t ** 0.6 * long + sway * Math.sin(t * long * 9 + phase) * t, from.y - long * t, from.z + dz * t ** 0.6 * long + sway * Math.cos(t * long * 7 + phase) * t);
+    const side = new Vector3(Math.cos(turn), 0, Math.sin(turn));
+    const normal = new Vector3(-side.z, 0.4, side.x).normalize();
+    const steps = Math.max(4, Math.round(long * 10));
+    // Widest a third of the way down, and drawn out to a hair.
+    const girth = (t: number): number => wide * (0.35 + 0.65 * Math.min(t * 4, 1)) * Math.max((1 - t) ** 0.8, 0.2) * (1 + 0.35 * Math.sin(t * 23 + phase));
+    for (let step = 0; step < steps; step += 1) {
+      const [t, next] = [step / steps, (step + 1) / steps];
+      const [a, b] = [at(t), at(next)];
+      const [w, v] = [girth(t), girth(next)];
+      const [low, high] = [age * (1 - t), age * (1 - next)];
+      into.triangle(a.clone().addScaledVector(side, -w), a.clone().addScaledVector(side, w), b.clone().addScaledVector(side, v), normal, low, high);
+      into.triangle(a.clone().addScaledVector(side, -w), b.clone().addScaledVector(side, v), b.clone().addScaledVector(side, -v), normal, low, high);
+    }
+    for (let fork = 0; fork < forks; fork += 1) {
+      const t = random.between(0.12, 0.75);
+      strand(at(t), long * (1 - t) * random.between(0.35, 0.85), wide * 0.55, 0.16, age * (1 - t * 0.7), 0);
+    }
+  };
+  for (let index = 0; index < strands; index += 1) {
+    const [angle, out] = [random.between(0, 6.28), random.next() ** 0.7];
+    strand(new Vector3(Math.cos(angle) * out * 0.13, random.between(-0.02, 0.03), Math.sin(angle) * out * 0.07), (1.05 - out * 0.55) * random.between(0.35, 1), random.between(0.0045, 0.009), 0.05, random.between(0.55, 1), 3);
+  }
+  return into.geometry();
+}
+
 export interface Hung { at: Triple; heading: number; size: number; droop?: number }
 
 export interface FrondColours { dark: Triple; light: Triple; through: Triple; strength?: number }
@@ -318,13 +351,13 @@ function frondMaterial(colours: FrondColours): MeshSSSNodeMaterial {
 }
 
 /** Hangs conifer boughs on trunks, or veils of growth from branches, a few kinds between them. */
-export function hangFronds(stage: SceneStage, kind: 'bough' | 'fineBough' | 'needled' | 'veil', places: readonly Hung[], colours: FrondColours, seed: number, casts = true): void {
-  const kinds = kind === 'veil' ? 4 : 3;
+export function hangFronds(stage: SceneStage, kind: 'bough' | 'fineBough' | 'needled' | 'veil' | 'beard', places: readonly Hung[], colours: FrondColours, seed: number, casts = true): void {
+  const kinds = kind === 'veil' ? 4 : kind === 'beard' ? 5 : 3;
   const material = frondMaterial(colours);
   for (let variant = 0; variant < kinds; variant += 1) {
     const mine = places.filter((_, index) => index % kinds === variant);
     if (mine.length === 0) continue;
-    const geometry = kind === 'veil' ? veil(seed + variant, 11) : kind === 'needled' ? needledBough(seed + variant, 0.3 + variant * 0.13) : kind === 'bough' ? bough(seed + variant, 0.28 + variant * 0.12, 24, 12) : bough(seed + variant, 0.3 + variant * 0.14, 38, 26);
+    const geometry = kind === 'veil' ? veil(seed + variant, 11) : kind === 'beard' ? beard(seed + variant, 19) : kind === 'needled' ? needledBough(seed + variant, 0.3 + variant * 0.13) : kind === 'bough' ? bough(seed + variant, 0.28 + variant * 0.12, 24, 12) : bough(seed + variant, 0.3 + variant * 0.14, 38, 26);
     const mesh = new InstancedMesh(geometry, material, mine.length);
     for (const [index, { at, heading, size, droop = 0 }] of mine.entries()) {
       const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -heading).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -droop));

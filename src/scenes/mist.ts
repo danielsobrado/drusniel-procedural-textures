@@ -276,7 +276,7 @@ export async function mist(stage: SceneStage): Promise<void> {
   on3(bones.geometry(), 170, 1.1, 1, (at, normal) => normal.y < -0.55 && at.y > 1.2 && patchy(at, 0.7, 0));
   on3(walls.geometry(), 210, 1, 2, (at, normal) => at.y > -1.5 && Math.abs(normal.y) < 0.5 && patchy(at, 0.55, 0.12));
   on3(spires.geometry(), 330, 1.3, 3, (at, normal) => at.y > 0.8 && normal.y < 0.15 && patchy(at, 0.4, 0.13));
-  hangFronds(stage, 'veil', beards, { dark: [0.02, 0.04, 0.025], light: [0.08, 0.125, 0.065], through: [0.15, 0.2, 0.07], strength: 0.9 }, 875);
+  hangFronds(stage, 'beard', beards, { dark: [0.02, 0.04, 0.025], light: [0.08, 0.125, 0.065], through: [0.15, 0.2, 0.07], strength: 0.9 }, 875);
   plantUndergrowth(stage, 'herb', leaves, { dark: [0.02, 0.05, 0.03], light: [0.13, 0.2, 0.07], through: [0.42, 0.5, 0.14], strength: 1.6 }, 871);
 
   // Mist lies between the spires in banks and spills over the brink.
