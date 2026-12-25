@@ -1,5 +1,5 @@
 import { Matrix4, Vector3, type BufferGeometry } from 'three/webgpu';
-import { cos, float, max, mix, sin, smoothstep, uv, vec3 } from 'three/tsl';
+import { cos, dot, float, max, mix, normalize, sin, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import type { Glow } from './atmosphere';
 import { addRib } from './bones';
@@ -10,7 +10,6 @@ import { COLD_FIRE, flame } from './flame';
 import { addTurned, curve } from './forms';
 import { plantGrass, strewn, type Blade } from './grass';
 import { calmed, carved, cloud, drift, ground, local, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped, type Layer } from './layers';
-import { addMasonry } from './masonry';
 import { Random, fractal, noise, smoothstep as step } from './noise';
 import { Sculpture, addBlock, addBoulder, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
 import type { SceneStage, Triple } from './stage';
@@ -233,26 +232,90 @@ export async function mist(stage: SceneStage): Promise<void> {
   const frame = new Matrix4().makeRotationY(GATE_YAW).setPosition(GATE[0], lie(...GATE) - 0.25, GATE[1]);
   const at = (x: number, y: number, z: number, yaw = 0): Matrix4 => frame.clone().multiply(new Matrix4().makeRotationY(yaw).setPosition(x, y, z));
   const hewn: BlockStyle = { bevel: 0.05, bevelSteps: 3, spacing: 0.075, lumps: 0.02, lumpMetres: 0.5, chips: 0.14, chipMetres: 0.22 };
-  /** One stage of a pylon: four battered walls round a filled core. */
-  const mass = (x: number, z: number, wide: number, deep: number, tall: number, seed: number, broken: (u: number, y: number) => boolean): void => {
-    const course = { thick: 0.42, stone: [0.92, 0.56] as const, height: tall, bulge: 0.04, loose: 0.035, uneven: 0.24 };
-    addMasonry(walls, at(x - wide / 2, -1.2, z + deep / 2), { ...course, width: wide, keep: broken }, seed);
-    addMasonry(walls, at(x + wide / 2, -1.2, z - deep / 2, Math.PI), { ...course, width: wide, keep: (u, y) => broken(wide - u, y) }, seed + 1);
-    addMasonry(walls, at(x - wide / 2, -1.2, z - deep / 2, -Math.PI / 2), { ...course, width: deep, keep: (_u, y) => broken(0.2, y) }, seed + 2);
-    addMasonry(walls, at(x + wide / 2, -1.2, z + deep / 2, Math.PI / 2), { ...course, width: deep, keep: (_u, y) => broken(wide - 0.2, y) }, seed + 3);
+  /**
+   * One stage of a pylon, on a filled core: courses of unequal height, every stone cut by itself. Its walls lean in by `lean` metres
+   * a metre at its left, its right, and front and back. The end stones of a course run through to the corner, on one pair of walls
+   * and then on the other, so the corners are bonded. `crest` is how high it still stands, across its front.
+   */
+  const pylon = (x: number, z: number, wide: number, deep: number, tall: number, lean: readonly [number, number, number], seed: number, crest: (u: number) => number): void => {
+    const own = new Random(seed);
+    const thick = 0.46;
+    const heights: number[] = [];
+    for (let sum = 0; sum < tall - 0.3;) {
+      const high = Math.min(own.between(0.36, 0.76), tall - sum);
+      heights.push(high);
+      sum += high;
+    }
+    const stretch = tall / heights.reduce((sum, high) => sum + high, 0);
+    /** Which parts of each wall have come down: nothing stands above them. */
+    const down: Array<Array<readonly [number, number]>> = [[], [], [], []];
+    let low = 0;
+    for (const [course, plain] of heights.entries()) {
+      const high = plain * stretch;
+      const [left, right] = [x - wide / 2 + lean[0] * low, x + wide / 2 - lean[1] * low];
+      const [front, back] = [z + deep / 2 - lean[2] * low, z - deep / 2 + lean[2] * low];
+      const walls4 = [
+        { from: [left, front], yaw: 0, length: right - left, tilt: lean[2], ends: [lean[0], lean[1]] },
+        { from: [right, front], yaw: Math.PI / 2, length: front - back, tilt: lean[1], ends: [lean[2], lean[2]] },
+        { from: [right, back], yaw: Math.PI, length: right - left, tilt: lean[2], ends: [lean[1], lean[0]] },
+        { from: [left, back], yaw: -Math.PI / 2, length: front - back, tilt: lean[0], ends: [lean[2], lean[2]] }
+      ] as const;
+      for (const [side, wall] of walls4.entries()) {
+        const isThrough = (course + side) % 2 === 0;
+        const [start, stop] = isThrough ? [0, wall.length] : [thick, wall.length - thick];
+        const count = Math.max(isThrough ? 2 : 1, Math.round((stop - start) / own.between(0.72, 1.02)));
+        const shares = Array.from({ length: count }, (_, index) => own.between(0.6, 1.35) * (isThrough && (index === 0 || index === count - 1) ? 1.2 : 1));
+        const whole = shares.reduce((sum, share) => sum + share, 0);
+        const [cos, sin] = [Math.cos(wall.yaw), Math.sin(wall.yaw)];
+        let along = start;
+        for (const [index, share] of shares.entries()) {
+          const run = share / whole * (stop - start);
+          const middle = along + run / 2;
+          along += run;
+          const isCorner = isThrough && (index === 0 || index === count - 1);
+          const [jitter, gone, slip, proud, turn, roll] = [own.around(0.32), own.next(), own.next(), own.around(0.035), own.around(0.012), own.around(0.008)];
+          const inset = lean[2] * high / 2;
+          const [px, pz] = [wall.from[0] + cos * middle, wall.from[1] - sin * middle];
+          const u = Math.min(Math.max(px - x + wide / 2, 0), wide);
+          const isDown = low + high * 0.6 > crest(u) + (course < 3 ? 0 : jitter) || down[side]!.some(([a, b]) => middle > a && middle < b);
+          if (isDown) {
+            down[side]!.push([middle - run * 0.55, middle + run * 0.55]);
+            continue;
+          }
+          // Here and there one has dropped out of the face, or works its way out of it.
+          if (!isCorner && course > 1 && gone < 0.07) continue;
+          const isSlipped = !isCorner && course > 0 && slip < 0.09;
+          const out = proud + (isCorner ? 0.045 : 0) + (isSlipped ? 0.13 : 0) - thick / 2 - (side % 2 === 0 ? inset : wall.tilt * high / 2);
+          const matrix = at(px + sin * out, low + high / 2 - 1.2 - (isSlipped ? 0.025 : 0), pz + cos * out, wall.yaw + turn + (isSlipped ? 0.09 * Math.sign(turn) : 0))
+            .multiply(new Matrix4().makeRotationX(-wall.tilt)).multiply(new Matrix4().makeRotationZ(isSlipped ? roll * 5 : roll));
+          const [first, last] = [isThrough && index === 0 ? wall.ends[0] * high : 0, isThrough && index === count - 1 ? wall.ends[1] * high : 0];
+          // The baked bond is cut so that one of its own stones lies in the middle of this one.
+          const column = Math.floor(own.next() * 8);
+          addBlock(walls, matrix, [run - 0.02, high - 0.02, thick + (isCorner ? 0.03 : 0)], {
+            bevel: isCorner ? 0.085 : 0.055, bevelSteps: 2, spacing: 0.11, lumps: 0.03, lumpMetres: 0.45, chips: isCorner ? 0.12 : 0.09, chipMetres: 0.24,
+            uvOffset: [(column + 0.25 + (course % 2 === 0 ? 0 : 0.5)) * 0.92, (course + 0.5) * 0.56], hideBack: low + high < crest(u) - 1.3
+          }, seed * 100 + course * 40 + side * 10 + index, { corners: [[0, 0], [0, 0], [-last, 0], [first, 0]] });
+        }
+      }
+      low += high;
+    }
   };
   // Left: whole to its capstone, with two stepped buttresses. Right: burst open and slumped outwards.
-  mass(-2.75, 0, 2.7, 2.4, 7.84, 520, (u, y) => y < 7.2 - 1.3 * step(0.9, 0, u) + 1.2 * fractal(u * 0.9, 0, 0, 521, 2) || (u > 1.3 && y < 7.4));
-  mass(-4.5, 0.1, 1.5, 1.9, 5.04, 524, (u, y) => y < 3.9 + 2.4 * fractal(u * 1.1, 4, 0, 525, 2));
-  mass(-5.6, 0.15, 1.2, 1.5, 3.36, 528, (u, y) => y < 1.9 + 1.8 * fractal(u * 1.3, 4, 0, 529, 2));
-  mass(2.75, 0, 2.7, 2.4, 6.72, 532, (u, y) => y < 5.2 - 2.1 * step(0.7, 1.5, u) + 2.2 * fractal(u * 0.9, 3, 0, 533, 2));
-  mass(4.5, 0.1, 1.6, 1.9, 3.92, 536, (u, y) => y < 2.3 + 2 * fractal(u * 1.2, 3, 0, 537, 2));
+  pylon(-2.85, 0, 3, 2.7, 7.2, [0.05, 0.04, 0.045], 520, (u) => u > 1.15 ? 9 : 5.5 + 1.2 * step(0.3, 1.15, u) + 0.9 * fractal(u * 0.9, 0, 0, 521, 2));
+  pylon(-4.55, 0.1, 1.8, 2.1, 5.1, [0.07, 0, 0.05], 524, (u) => 3.6 + 1.1 * step(0.2, 1.4, u) + 1.4 * fractal(u * 1.1, 4, 0, 525, 2));
+  pylon(-5.75, 0.15, 1.5, 1.7, 3.4, [0.09, 0, 0.06], 528, (u) => 1.5 + 0.9 * step(0.2, 1.2, u) + 1.2 * fractal(u * 1.3, 4, 0, 529, 2));
+  pylon(2.85, 0, 3, 2.7, 6.7, [0.04, 0.05, 0.045], 532, (u) => 6.1 - 2.3 * step(0.9, 2, u) + 1.5 * fractal(u * 0.9, 3, 0, 533, 2));
+  pylon(4.6, 0.1, 1.9, 2.1, 3.9, [0, 0.07, 0.05], 536, (u) => 3 - 1.3 * step(0.5, 1.7, u) + 1.3 * fractal(u * 1.2, 3, 0, 537, 2));
   // Rubble and mortar fill the walls, and stand up ragged where the facing has gone.
-  for (const [x, wide, deep, high, seed] of [[-2.75, 2.1, 1.8, 7.3, 1], [-4.5, 1.2, 1.4, 4.7, 2], [-5.5, 1, 1.05, 2.9, 3], [2.55, 2, 1.8, 4.9, 4], [4.4, 1.3, 1.4, 3.1, 5]] as const) addCrag(walls, at(x, -1.2, 0), { size: [wide * 1.15, high, deep * 1.15], sides: 8, taper: 0.03, cut: [random.around(0.3), random.around(0.2)], rough: 0.13, roughMetres: 0.45, spacing: 0.09 }, 1500 + seed);
-  addBlock(walls, at(-2.75, 6.2, 0, 0.03), [3, 0.42, 2.6], hewn, 539);
-  addBlock(walls, at(-0.75, 5.55, 0.05).multiply(new Matrix4().makeRotationZ(-0.07)), [3.1, 0.85, 1.5], hewn, 540);
+  for (const [x, wide, deep, high, seed] of [[-2.85, 1.8, 1.55, 6.9, 1], [-4.45, 1.15, 1.25, 4, 2], [-5.6, 0.95, 0.95, 1.9, 3], [2.6, 1.7, 1.55, 4.7, 4], [4.4, 1.15, 1.25, 2.2, 5]] as const) addCrag(walls, at(x, -1.2, 0), { size: [wide * 1.15, high, deep * 1.15], sides: 8, taper: 0.03, cut: [random.around(0.3), random.around(0.2)], rough: 0.13, roughMetres: 0.45, spacing: 0.09 }, 1500 + seed);
+  // Of the capstone one half still lies true, and the other has dropped with the corner that bore it.
+  const heavy: BlockStyle = { ...hewn, bevel: 0.09, lumps: 0.045, chips: 0.14, chipMetres: 0.3 };
+  addBlock(walls, at(-2.3, 6.26, 0, 0.03), [2.1, 0.56, 2.6], heavy, 539, { corners: [[0.16, 0], [0, 0], [0, 0], [-0.1, -0.03]] });
+  addBlock(walls, at(-3.82, 5.86, 0.12, -0.09).multiply(new Matrix4().makeRotationZ(0.24)), [1.15, 0.5, 2.3], heavy, 542, { corners: [[0.1, 0.06], [-0.12, 0], [0.06, 0], [0.2, -0.1]] });
+  // The lintel is a single great beam, cracked through near the wall and snapped aslant where the rest fell away.
+  addBlock(walls, at(-0.8, 5.36, 0.05).multiply(new Matrix4().makeRotationZ(-0.055)), [3.3, 1.2, 1.75], { ...heavy, spacing: 0.032 }, 540, { corners: [[0, 0], [-0.3, 0.12], [0.05, -0.08], [0, 0]], crack: { from: [0.02, 1.05], to: [0.2, -1.05], width: 0.05, depth: 0.14 } });
   // The rest of the lintel broke its back on the sill, and blocks have gone down the slope towards the viewer.
-  addBlock(walls, at(1.1, 0.35, 0.9, 0.5).multiply(new Matrix4().makeRotationZ(0.46)), [2.5, 0.85, 1.4], hewn, 541);
+  addBlock(walls, at(1.1, 0.35, 0.9, 0.5).multiply(new Matrix4().makeRotationZ(0.46)), [2.5, 1.15, 1.65], heavy, 541, { corners: [[0.4, 0], [0, 0], [0, 0], [-0.1, -0.06]] });
   for (let index = 0; index < 34; index += 1) {
     const isRight = index < 23;
     const [u, v] = isRight ? [random.between(1.2, 6), 1.2 + random.next() ** 1.6 * 3.4] : [-random.between(2.2, 6.4), 1.2 + random.next() ** 1.6 * 1.7];
@@ -261,7 +324,13 @@ export async function mist(stage: SceneStage): Promise<void> {
     addBlock(walls, new Matrix4().makeRotationY(random.between(0, 6)).multiply(new Matrix4().makeRotationX(random.around(0.45))).multiply(new Matrix4().makeRotationZ(random.around(0.5))).setPosition(spot.x, lie(spot.x, spot.z) + size * 0.14, spot.z), [size * random.between(1, 1.6), size * 0.72, size], { ...hewn, bevel: Math.min(0.05, size * 0.14) }, 1540 + index);
   }
   const old = mixLayers(inlaid(1.1, 0.2), growth, smoothstep(float(0.2), float(0.55), worldNormal.y.mul(0.7).add(cloud(0.5, 41).mul(0.75)).add(drift(4, 43).mul(0.14))) as unknown as Float);
-  stage.add(walls.geometry(), old);
+  // The sky is brightest round the low sun, behind the gate and to its left: that glow rims whatever stands proud there, more the higher it stands.
+  const arris = smoothstep(float(0.075), float(0.02), piece.z.add(drift(5, 45).mul(0.025)));
+  const weathered = tinted(old, arris.mul(0.8).add(1) as unknown as Float);
+  const rake = dot(normalize(worldNormal.add(old.bend.mul(0.7))), vec3(-0.87, 0.36, -0.33)).max(0);
+  const reach = smoothstep(float(-2.6), float(2.4), worldPosition.y.add(cloud(0.35, 55).mul(1.4))).mul(old.occlusion);
+  const dawn = vec3(0.95, 0.56, 0.29).mul(weathered.colour.add(0.035)).mul(rake).mul(reach).mul(2.6);
+  stage.add(walls.geometry(), { ...weathered, glow: (weathered.glow ?? vec3(0)).add(dawn) as unknown as Vec3 });
 
   // Cold lights still stand in their bowls along the way.
   const bowls = new Sculpture();
