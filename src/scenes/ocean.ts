@@ -109,15 +109,18 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
   const run = stage.clock.mul(0.5);
   const flat = vec3(at.x.add(run), run.mul(0.35), at.y.sub(run.mul(0.6))) as unknown as Vec3;
   const gust = cloud(0.05, 31, flat).mul(0.6).add(0.75).clamp(0.25, 1.3);
-  const chop = (perMetre: number, offset: number, share: number): Vec2 => vec2(drift(perMetre, offset, flat), drift(perMetre, offset + 11, flat)).mul(share).mul(smoothstep(float(120 / perMetre), float(14 / perMetre), far)) as unknown as Vec2;
-  const ripple = chop(0.9, 3, 0.17).add(chop(2.3, 5, 0.16)).add(chop(6.1, 7, 0.13)).add(chop(15, 9, 0.09)).mul(gust);
+  // Wavelets lie across the wind, much longer than they are deep.
+  const [wx, wz] = [Math.cos(swells[0]!.heading + 0.3), Math.sin(swells[0]!.heading + 0.3)];
+  const wind = vec3(flat.x.mul(wx).add(flat.z.mul(wz)), flat.y, flat.z.mul(wx).sub(flat.x.mul(wz)).mul(0.42)) as unknown as Vec3;
+  const chop = (perMetre: number, offset: number, share: number): Vec2 => vec2(wx, wz).mul(drift(perMetre, offset, wind)).add(vec2(-wz, wx).mul(drift(perMetre, offset + 11, wind)).mul(0.5)).mul(share).mul(smoothstep(float(330 / perMetre), float(45 / perMetre), far)) as unknown as Vec2;
+  const ripple = chop(0.55, 1, 0.2).add(chop(1.1, 3, 0.26)).add(chop(2.6, 5, 0.27)).add(chop(6.1, 7, 0.22)).add(chop(15, 9, 0.13)).mul(gust);
   const bent = slope.add(ripple).toVar() as unknown as Vec2;
   const normal = normalize(vec3(bent.x.negate(), 1, bent.y.negate())).toVar() as unknown as Vec3;
 
   // Foam is a lace: whole where water has just broken, torn open into cells as it ages.
   const lace = scatterField(vec3(at.x.add(ripple.x.mul(2)).mul(2.6), run.mul(0.2), at.y.add(ripple.y.mul(2)).mul(2.6)) as unknown as Vec3).mul(0.8).add(scatterField(vec3(at.x.mul(8.3), 3.3, at.y.mul(8.3)) as unknown as Vec3).mul(0.4)).toVar();
   const patches = cloud(0.16, 41, flat);
-  const breaking = smoothstep(float(0.16), float(0.62), crowd.add(patches.mul(0.34)));
+  const breaking = smoothstep(float(0.12), float(0.42), crowd.add(patches.mul(0.42)).add(drift(1.1, 71, wind).mul(0.1)));
   const stale = smoothstep(float(0.02), float(0.6), crowd.add(patches.mul(0.7))).mul(0.42);
   const white = max(breaking.mul(1.05), stale).max(churned?.(at) ?? 0).clamp(0, 1.4);
   const foam = smoothstep(float(0.92), float(1.22), white.add(lace.mul(0.62)).add(drift(9, 3, flat).mul(0.08))).toVar() as unknown as Float;
@@ -130,7 +133,7 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
   const water = mix(vec3(...sea.deep), vec3(...sea.shallow), smoothstep(float(-0.5), float(0.9), lift.div(tall).add(patches.mul(0.3))));
   material.colorNode = mix(water, vec3(...sea.foam), foam);
   material.emissiveNode = vec3(...sea.through).mul(against.mul(0.85).add(0.15)).mul(thin).mul(foam.oneMinus());
-  material.roughnessNode = mix(smoothstep(float(10), float(260), far).mul(0.22).add(0.1), float(0.85), foam);
+  material.roughnessNode = mix(smoothstep(float(10), float(260), far).mul(0.26).add(0.13), float(0.85), foam);
   material.normalNode = normalize(cameraViewMatrix.transformDirection(normalize(mix(normal, normalize(normal.add(vec3(drift(5, 51, flat), 0, drift(5, 57, flat)).mul(0.5))), foam)))) as never;
   material.metalness = 0;
   if (kept !== undefined) {

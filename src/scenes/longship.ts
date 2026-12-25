@@ -102,11 +102,11 @@ export function buildShip(kit: Rigging, matrix: Matrix4, wind: number, seed: num
     // Shields hang outside the rail amidships, one missing, none quite straight.
     for (let place = 0; place < 9; place += 1) {
       if ((side > 0 && place === 6) || (side < 0 && place === 2)) continue;
-      const t = -0.5 + place * 0.118 + random.around(0.007);
+      const t = -0.5 + place * 0.118 + random.around(0.022);
       const at = skin(t, 0.93, side, 0.13);
       const facing = matrix.clone().multiply(new Matrix4().makeRotationY(side * Math.PI / 2 - Math.atan2(waistOf(t + 0.02) - waistOf(t - 0.02), 0.04 * SHIP.long) * side))
-        .setPosition(at.clone().applyMatrix4(matrix)).multiply(new Matrix4().makeRotationX(random.between(-0.16, -0.05))).multiply(new Matrix4().makeRotationZ(random.around(0.9)));
-      shield(kit.shields, kit.iron, facing, 0.44, Math.round(seed + place * 7 + side * 40));
+        .setPosition(at.clone().applyMatrix4(matrix)).multiply(new Matrix4().makeRotationX(random.between(-0.22, -0.02))).multiply(new Matrix4().makeRotationZ(random.around(0.9)));
+      shield(kit.shields, kit.iron, facing, random.between(0.4, 0.47), Math.round(seed + place * 7 + side * 40));
     }
   }
   // Keel and stems in one sweep.
