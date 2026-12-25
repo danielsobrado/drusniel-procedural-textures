@@ -97,7 +97,8 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
   let slope = vec2(0) as unknown as Vec2;
   let lift = float(0) as unknown as Float;
   let crowd = float(0) as unknown as Float;
-  let tall = 0;
+  // Many trains seldom all crest at once: a high crest is so many times the usual rise, whatever their number.
+  const tall = 2.65 * Math.sqrt(swells.reduce((sum, { height }) => sum + (height / 2) ** 2 / 2, 0));
   for (const { heading, length, height, phase } of swells) {
     const way = vec2(Math.cos(heading), Math.sin(heading));
     const angle = dot(at, way).mul(waveNumber(length)).sub(stage.clock.mul(pace(length))).add(phase).toVar();
@@ -106,7 +107,6 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
     slope = slope.sub(way.mul(sin(angle)).mul(share.mul(steep))) as unknown as Vec2;
     lift = lift.add(cos(angle).mul(height / 2)) as unknown as Float;
     crowd = crowd.add(cos(angle).mul(steep)) as unknown as Float;
-    tall += height / 2;
   }
   let heaped = float(0) as unknown as Float;
   if (pushed !== undefined) {

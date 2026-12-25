@@ -12,9 +12,13 @@ import type { SceneStage } from './stage';
 import { hangFronds, type Hung } from './wildwood';
 
 const SUN = [0.9, 0.3, 0.02] as const;
+/** Each train runs with others of nearly its length and heading, so that waves come in groups and no crest runs on for long. They fall in step about the ship. */
 const SWELLS: readonly Swell[] = [
-  { heading: 0.35, length: 31, height: 1.35, phase: 2.6 }, { heading: 0.75, length: 19, height: 0.7, phase: 3.7 }, { heading: -0.1, length: 11.5, height: 0.44, phase: 4.4 },
-  { heading: 1.15, length: 7.3, height: 0.28, phase: 1.3 }, { heading: 0.2, length: 4.4, height: 0.17, phase: 5.2 }, { heading: 1.6, length: 2.9, height: 0.1, phase: 0.8 }
+  { heading: 0.35, length: 31, height: 0.945, phase: 1.57 }, { heading: -0.08, length: 27, height: 0.567, phase: 2.04 }, { heading: 0.8, length: 36, height: 0.567, phase: 4.4 },
+  { heading: 0.75, length: 19, height: 0.462, phase: 3.93 }, { heading: 1.25, length: 16.2, height: 0.308, phase: 5.65 }, { heading: 0.3, length: 22.5, height: 0.308, phase: 2.67 },
+  { heading: -0.1, length: 11.5, height: 0.29, phase: 4.4 }, { heading: -0.55, length: 10.1, height: 0.198, phase: 0.79 }, { heading: 0.36, length: 13.2, height: 0.198, phase: 1.26 },
+  { heading: 1.15, length: 7.3, height: 0.168, phase: 1.26 }, { heading: 0.62, length: 6.5, height: 0.14, phase: 1.57 }, { heading: 1.68, length: 8.3, height: 0.14, phase: 1.26 },
+  { heading: 0.2, length: 4.4, height: 0.119, phase: 5.18 }, { heading: -0.3, length: 4.9, height: 0.085, phase: 1.26 }, { heading: 1.6, length: 2.9, height: 0.07, phase: 0.63 }, { heading: 1.05, length: 3.3, height: 0.06, phase: 3.14 }
 ];
 /** Where the ship rides, and which way her prow points: turned from +z towards +x. */
 const BERTH = [6.6, -17.5] as const;
@@ -70,7 +74,7 @@ export async function sea(stage: SceneStage): Promise<void> {
     const pitch = -Math.atan2(bow - stern, 11) * 0.75;
     const roll = Math.atan2(port - starboard, 3.2) * 0.85 - 0.02;
     const turn = new Quaternion().setFromAxisAngle(abeam, pitch).multiply(new Quaternion().setFromAxisAngle(ahead, roll));
-    const matrix = new Matrix4().makeTranslation(centre.x, (bow + waist * 2 + stern) / 4 - 0.07, centre.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-centre.x, 0, -centre.z));
+    const matrix = new Matrix4().makeTranslation(centre.x, (bow + waist * 2 + stern) / 4 - 0.14, centre.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-centre.x, 0, -centre.z));
     righted.value.copy(matrix).invert();
     for (const mesh of pose) {
       mesh.matrixAutoUpdate = false;
