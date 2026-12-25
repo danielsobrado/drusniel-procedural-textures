@@ -34,7 +34,7 @@ weather:
   # of the surface it covers. 0 for none. Weather that comes and goes belongs in the layers.
   coat: 0
   coatDepth: 0.002
-  # How far a thick coat levels what it lies on.
+  # How far a thick coat levels what it lies on. Above 1, thinner coat levels it too.
   coatBury: 0
   # 1 settles in hollows, -1 on crests; coatUpward adds faces that look up a wall.
   coatHollow: 0.5

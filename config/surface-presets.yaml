@@ -758,8 +758,8 @@ presets:
     family: ground
     seed: 439
     tileMetres: 2.2
-    shape: { fineCover: 0.4, mediumCover: 0.18, coarseCover: 0, clods: 0.01, clodScale: 24, soilRelief: 0.05, soilScale: 5, grain: 0.001, reliefMetres: 0.05, flooded: 1, waterLevel: 0.001, waterColour: '#0f1209', waterClarity: 0.014, scum: 0.35, scumColour: '#5b6a35', pieceDark: '#33281b', pieceMiddle: '#5a4930', pieceLight: '#8c7650', soilDark: '#1c130c', soilMiddle: '#4a3622', soilLight: '#80623f', soilRoughness: 0.5, shape: needle, fineCount: 34, mediumCount: 22, pieceSize: 1, pieceAspect: 1, pieceHeight: 0.05, pieceBurial: 0, pieceVariation: 0.5 }
-    weather: { dirt: 0.3, dirtColour: '#0e0b07', edgeWear: 0.2, edgeColour: '#6b5a42', streak: 0 }
+    shape: { fineCover: 0.12, mediumCover: 0.05, coarseCover: 0, clods: 0.01, clodScale: 24, soilRelief: 0.05, soilScale: 4, grain: 0.001, reliefMetres: 0.05, flooded: 1, waterLevel: 0.002, waterColour: '#0f1209', waterClarity: 0.008, scum: 0.35, scumColour: '#5b6a35', pieceDark: '#33281b', pieceMiddle: '#5a4930', pieceLight: '#8c7650', soilDark: '#120c08', soilMiddle: '#33241a', soilLight: '#5a4129', soilRoughness: 0.5, shape: needle, fineCount: 34, mediumCount: 22, pieceSize: 1, pieceAspect: 1, pieceHeight: 0.05, pieceBurial: 0, pieceVariation: 0.5 }
+    weather: { dirt: 0.3, dirtColour: '#0e0b07', edgeWear: 0.2, edgeColour: '#6b5a42', streak: 0, coat: 0.44, coatDepth: 0.012, coatHollow: -0.8, coatPatch: 3, coatGrain: 26, coatRelief: 0.006, coatBillow: 1, coatDark: '#26330f', coatLight: '#8a9440' }
   swamp-duckweed:
     label: Duckweed on black water
     group: swamp
@@ -948,7 +948,7 @@ presets:
     family: facet
     seed: 593
     tileMetres: 1.2
-    shape: { form: scoop, scoopScale: 3, scoopDepth: 0.19, scoopSoft: 0.02, ripples: 6, rippleRelief: 0.0007, bedRelief: 0.03, faceRelief: 0.0003, faceScale: 12, reliefMetres: 0.09, dark: '#0b0b0d', middle: '#17171b', light: '#62606c', edgeTint: '#7d7a86', edgeTinting: 0.45, stain: '#3a1a14', staining: 0, faceVariation: 0.95, bands: 0, bandColour: '#3a343c', roughness: 0.14, roughVariation: 0.08, scoopSpread: 0.9, scoopCut: 1 }
+    shape: { form: scoop, scoopScale: 4, scoopDepth: 0.19, scoopSoft: 0.02, ripples: 5, rippleRelief: 0.0016, bedRelief: 0.03, faceRelief: 0.0003, faceScale: 12, reliefMetres: 0.09, dark: '#0b0b0d', middle: '#17171b', light: '#55525f', edgeTint: '#7d7a86', edgeTinting: 0.3, staining: 0, faceVariation: 0.8, bands: 0.4, bandColour: '#3a343c', roughness: 0.07, roughVariation: 0.08, scoopSpread: 0.9, scoopCut: 1 }
     weather: { fineMetres: 0.005, broadMetres: 0.05, occlusionMetres: 0.05, edgeWear: 0.15, edgeColour: '#a79ea8', dirt: 0.2, dirtColour: '#080708', streak: 0, painterlyTexels: 0 }
 
   # Open sea: hull, sail, rope, and the shore they put in at.
@@ -998,7 +998,7 @@ presets:
     family: blades
     seed: 619
     tileMetres: 1.4
-    shape: { bladeCount: 6, bladeLength: 1.5, bladeWidth: 0.1, bladeHeight: 0.016, bladeBlunt: 0.9, lean: 0.1, leanSpread: 0.22, leanSway: 0.6, curl: 2, ruffle: 0.7, tussockHeight: 0.012, reliefMetres: 0.04, dark: '#17170a', middle: '#5c5a20', light: '#a39236', accent: '#3c2a14', accentShare: 0.25, patchColour: '#2f4420', patches: 0.35, soil: '#22241c', midrib: 0.4, roughness: 0.22 }
+    shape: { bladeCount: 4, bladeLength: 1.5, bladeWidth: 0.115, bladeHeight: 0.018, bladeBlunt: 0.8, lean: 0.1, leanSpread: 0.2, leanSway: 0.5, curl: 1.6, ruffle: 0.8, tussockHeight: 0.012, reliefMetres: 0.04, dark: '#1c1a0a', middle: '#4a4218', light: '#95802f', accent: '#38240f', accentShare: 0.2, patchColour: '#2f4420', patches: 0.25, soil: '#75654a', midrib: 0.25, roughness: 0.14 }
     weather: { dirt: 0.35, dirtColour: '#0b0c05', edgeWear: 0.1, edgeColour: '#b9a24a', streak: 0, painterlyTexels: 1, broadMetres: 0.04, occlusionMetres: 0.05 }
 
   # Frozen north: blue ice and rime under a night sky.
@@ -1016,8 +1016,8 @@ presets:
     family: bark
     seed: 641
     tileMetres: 1
-    shape: { columns: 5, rows: 1, wander: 1.2, furrowDepth: 0.012, furrowWidth: 0.08, swell: 0.008, crossCuts: 0, crossDepth: 0.002, crossRows: 24, flakes: 2, flakeDepth: 0.004, flakeColumns: 3, flakeRows: 10, fibreRelief: 0.0005, lenticels: 0.55, reliefMetres: 0.015, dark: '#a8aab0', middle: '#dfe2e6', light: '#fafafa', inner: '#c9a68c', innerShare: 0.35, furrowColour: '#1f1d1f', roughness: 0.7, furrowShare: 0.22, lenticelRows: 30 }
-    weather: { fineMetres: 0.004, broadMetres: 0.03, occlusionMetres: 0.02, edgeWear: 0.1, dirt: 0.3, dirtColour: '#33363f', streak: 0, painterlyTexels: 1, coat: 0.46, coatDepth: 0.004, coatHollow: -0.2, coatUpward: 0.3, coatPatch: 5, coatGrain: 40, coatRelief: 0.003, coatDark: '#b4c8dc', coatLight: '#f3f7fa', coatRoughness: 0.72, coatGlint: 0.6, coatBillow: 0.4 }
+    shape: { columns: 5, rows: 1, wander: 0.5, furrowDepth: 0.012, furrowWidth: 0.08, swell: 0.008, crossCuts: 0, flakes: 2, flakeDepth: 0.004, flakeColumns: 3, flakeRows: 10, fibreRelief: 0.0005, lenticels: 0.4, reliefMetres: 0.015, dark: '#98a3b4', middle: '#d0d9e4', light: '#f1f6fc', inner: '#c9a68c', innerShare: 0.08, furrowColour: '#1f1d1f', roughness: 0.7, furrowShare: 0.3, lenticelRows: 44 }
+    weather: { fineMetres: 0.004, broadMetres: 0.03, occlusionMetres: 0.02, edgeWear: 0.1, dirt: 0.15, dirtColour: '#33363f', streak: 0, painterlyTexels: 1, coat: 0.46, coatDepth: 0.004, coatHollow: -0.2, coatUpward: 0.3, coatPatch: 5, coatGrain: 40, coatRelief: 0.003, coatDark: '#b4c8dc', coatLight: '#f3f7fa', coatRoughness: 0.72, coatGlint: 0.6, coatBillow: 0.4 }
   aurora-crust:
     label: Rimed snow crust
     group: aurora
@@ -1048,5 +1048,5 @@ presets:
     family: roof
     seed: 659
     tileMetres: 1.8
-    shape: { columns: 9, courses: 8, widthJitter: 0.4, gap: 0.006, slip: 0.06, tailRound: 0.5, tailRagged: 0.02, thickness: 0.016, flake: 0, cup: 0.006, tilt: 0.003, faceRelief: 0.003, faceScale: 3, faceStretch: 24, pits: 0, reliefMetres: 0.04, dark: '#2a211c', middle: '#4d3e34', light: '#7a6a5c', accent: '#5a4030', mottle: 0.5, mottleScale: 3, mottleStretch: 24, roughness: 0.84 }
-    weather: { dirt: 0.45, dirtColour: '#14110f', edgeWear: 0.2, edgeColour: '#a8988a', streak: 0.2, coat: 0.56, coatDepth: 0.03, coatBury: 0.8, coatHollow: 0.35, coatUpward: 0.3, coatPatch: 3, coatEdge: 0.1, coatGrain: 16, coatRelief: 0.0015, coatDark: '#b4c8de', coatLight: '#f4f8fb', coatRoughness: 0.75, coatGlint: 0.5, coatPatchiness: 1, coatWander: 0.15 }
+    shape: { columns: 9, courses: 8, widthJitter: 0.4, gap: 0.003, slip: 0.06, tailRound: 0.5, tailRagged: 0.02, thickness: 0.016, flake: 0, cup: 0.006, tilt: 0.003, faceRelief: 0.003, faceScale: 3, faceStretch: 24, pits: 0, reliefMetres: 0.04, dark: '#2a211c', middle: '#4d3e34', light: '#7a6a5c', accent: '#5a4030', mottle: 0.5, mottleScale: 3, mottleStretch: 24, roughness: 0.84 }
+    weather: { dirt: 0.25, dirtColour: '#14110f', edgeWear: 0, streak: 0.2, coat: 0.6, coatDepth: 0.016, coatBury: 3, coatHollow: 0, coatUpward: 0.3, coatPatch: 3, coatEdge: 0.07, coatGrain: 16, coatRelief: 0.001, coatDark: '#b4c8de', coatLight: '#f4f8fb', coatRoughness: 0.75, coatGlint: 0.5, coatPatchiness: 1.5, coatWander: 0.15, occlusionStrength: 0.6, broadMetres: 0.028 }
