@@ -124,8 +124,8 @@ export function rockForm(seed: number, planes = 11, scars = 0.06, least = 0.66):
   };
 }
 
-/** How far out a raised slab of `size` lies along a unit direction: split flat sides, a top broken off aslant, chipped arrises and a few deep fractures. Breaks are measured in metres, so a tall stone is not scarred in stretched streaks. */
-export function slabForm(seed: number, size: Point, sides = 6): (direction: Point) => number {
+/** How far out a raised slab of `size` lies along a unit direction: split flat sides, a top broken off aslant, chipped arrises and a few deep fractures. Breaks are measured in metres, so a tall stone is not scarred in stretched streaks. `isEven` keeps them as shallow at the top of a very tall one as at its sides. */
+export function slabForm(seed: number, size: Point, sides = 6, isEven = false): (direction: Point) => number {
   const random = new Random(seed);
   const [sx, sy, sz] = size;
   const least = Math.min(sx, sy, sz);
@@ -148,10 +148,12 @@ export function slabForm(seed: number, size: Point, sides = 6): (direction: Poin
       if (cut < reach) [reach, second] = [cut, reach];
       else second = Math.min(second, cut);
     }
-    metres.set(x * sx, y * sy, z * sz).multiplyScalar(reach);
+    // On a peak everything that breaks it is larger too.
+    const grow = isEven ? Math.max(least / 1.1, 1) : 1;
+    metres.set(x * sx, y * sy, z * sz).multiplyScalar(reach / grow);
     const { x: mx, y: my, z: mz } = metres;
     // Arrises have been knocked off here and there, never along their whole length.
-    const arris = Math.max(1 - (second - reach) * least / 0.24, 0);
+    const arris = Math.max(1 - (second - reach) * least / grow / 0.24, 0);
     const chips = arris * Math.max(0.35 + fractal(mx * 1.5 + place, my * 1.5, mz * 1.5, seed + 1, 3) * 1.6, 0) * 0.16;
     const planes = facets(mx * 0.62 + place, my * 0.5, mz * 0.62, seed + 2, 0.02) * 0.17 + facets(mx * 2.1, my * 1.8 + place, mz * 2.1, seed + 3, 0.03) * 0.055;
     let split = 0;
@@ -159,6 +161,7 @@ export function slabForm(seed: number, size: Point, sides = 6): (direction: Poin
       const off = normal.dot(metres) - at + 0.16 * fractal(mx * 0.9, my * 0.9, mz * 0.9 + place, seed + 4, 3);
       split = Math.max(split, Math.exp(-((off / wide) ** 2)) * step(-0.25, 0.2, fractal(mx * 0.5 + at, my * 0.5, mz * 0.5, seed + 5, 2)));
     }
-    return reach + (planes + fractal(mx * 5, my * 5, mz * 5 + place, seed + 6, 3) * 0.018 - chips - split * 0.15) / least;
+    const span = isEven ? Math.hypot(x * sx, y * sy, z * sz) : least;
+    return reach + (planes + fractal(mx * 5, my * 5, mz * 5 + place, seed + 6, 3) * 0.018 - chips - split * 0.15) * grow * (isEven ? 1.9 : 1) / span;
   };
 }

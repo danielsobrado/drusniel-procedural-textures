@@ -1,24 +1,28 @@
-import { Matrix4, Vector3 } from 'three/webgpu';
-import { float, max, mix, smoothstep, vec3 } from 'three/tsl';
+import { Matrix4, Vector3, type BufferGeometry } from 'three/webgpu';
+import { float, max, mix, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import type { Glow } from './atmosphere';
-import { addCrag, addSheaf } from './crags';
+import { addRib } from './bones';
+import { addCrag, addSheaf, slabForm } from './crags';
 import { blow } from './dust';
+import { scatterField } from './field';
 import { COLD_FIRE, flame } from './flame';
-import { addTube, addTurned, curve } from './forms';
+import { addTurned, curve } from './forms';
 import { plantGrass, strewn, type Blade } from './grass';
-import { calmed, carved, cloud, drift, ground, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped } from './layers';
+import { calmed, carved, cloud, drift, ground, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped, type Layer } from './layers';
 import { addMasonry } from './masonry';
 import { Random, fractal, noise, smoothstep as step } from './noise';
-import { Sculpture, addBlock, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
+import { Sculpture, addBlock, addBoulder, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
 import type { SceneStage, Triple } from './stage';
+import { plantUndergrowth, type Plant } from './undergrowth';
+import { wisp } from './vapour';
+import { addLimbs, addRoot, addTrunk, footholds, hangFronds, type Hung, type Trunk } from './wildwood';
 
 const SUN = [-0.5, 0.17, -0.85] as const;
-const CLOUDS = -4.6;
+const CLOUDS = -5.4;
 /** The ruined gate at the far end of the ledge. */
 const GATE = [2.1, -17.4] as const;
 const GATE_YAW = -0.14;
-const CUT: BlockStyle = { bevel: 0.018, bevelSteps: 2, spacing: 0.07, lumps: 0.008, lumpMetres: 0.4, chips: 0.05, chipMetres: 0.2 };
 
 const pathAt = (z: number): number => -0.35 + 2.4 * step(-2.5, -15.5, z) + 0.45 * Math.sin(z * 0.38) * step(-16, -11, z) - 0.9 * step(1, 10, z);
 
@@ -26,7 +30,7 @@ const pathAt = (z: number): number => -0.35 + 2.4 * step(-2.5, -15.5, z) + 0.45 
 function inland(x: number, z: number): number {
   const [dx, dz] = [x - 0.8, z + 5.6];
   const angle = Math.atan2(dx, -dz);
-  const reach = 12.4 + 3 * Math.cos(angle) ** 2 + 3.4 * fractal(Math.cos(angle) * 1.4, Math.sin(angle) * 1.4, 3, 121, 3);
+  const reach = 11.4 + 2.6 * Math.cos(angle) ** 2 + 3.4 * fractal(Math.cos(angle) * 1.4, Math.sin(angle) * 1.4, 3, 121, 3);
   return reach - Math.hypot(dx, dz) + fractal(x * 0.6, 3, z * 0.6, 123, 3) * 0.8;
 }
 
@@ -34,15 +38,17 @@ function lie(x: number, z: number): number {
   const deep = inland(x, z);
   const top = fractal(x * 0.16, 1, z * 0.16, 125, 3) * 0.75 + fractal(x * 0.7, 2, z * 0.7, 127, 3) * 0.14 + 1.5 * step(3, 12, z) * step(2, 9, Math.abs(x + 1));
   const way = step(1.7, 0.7, Math.abs(x - pathAt(z))) * step(-19.5, -17, z);
-  return top * (1 - way * 0.75) - Math.max(-deep + 0.4, 0) * 2.1 - 0.5 * step(1.5, -0.2, deep);
+  // The whole isle leans down towards its far brink, so that the clouds stand open beyond it.
+  const fall = 3 * step(-5, -19, z) + 0.9 * step(-1, -7, z);
+  return top * (1 - way * 0.75) - fall - Math.max(-deep + 0.4, 0) * 2.1 - 0.5 * step(1.5, -0.2, deep);
 }
 
 /** Isles of black slate in a sea of cloud: an old paved way runs under the ribs of something vast to a gate that opens on nothing. */
 export async function mist(stage: SceneStage): Promise<void> {
-  const [slab, moss, carvedStone, bone, chitin, turf] = [
-    await stage.bake('mist-slab', 2048), await stage.bake('mist-moss', 2048), await stage.bake('mist-carved', 2048), await stage.bake('mist-bone', 2048), await stage.bake('mist-chitin', 1024), await stage.bake('mist-turf', 1024)
+  const [slab, moss, carvedStone, bone, chitin, turf, bark] = [
+    await stage.bake('mist-slab', 2048), await stage.bake('mist-moss', 2048), await stage.bake('mist-carved', 2048), await stage.bake('mist-bone', 2048), await stage.bake('mist-chitin', 1024), await stage.bake('mist-turf', 1024), await stage.bake('pinewood-bark', 1024)
   ];
-  stage.view({ position: [-0.5, lie(-0.5, 0.6) + 1.65, 0.6], yaw: -5, pitch: 6.2, fov: 60, orbit: { ahead: 4.6, far: 1.2, sink: 1 } });
+  stage.view({ position: [-0.5, lie(-0.5, 0.6) + 1.65, 0.6], yaw: -5, pitch: 3.6, fov: 60, orbit: { ahead: 4.6, far: 1.2, sink: 1 } });
   const random = new Random(131);
   const glows: Glow[] = [];
 
@@ -55,8 +61,10 @@ export async function mist(stage: SceneStage): Promise<void> {
   };
   const vapour = (material: Parameters<Extract<Parameters<SceneStage['add']>[1], (material: never) => void>>[0]): void => {
     const crest = smoothstep(float(CLOUDS - 1.6), float(CLOUDS + 2.4), worldPosition.y.add(cloud(0.25, 3).mul(0.7)));
-    material.colorNode = mix(vec3(0.3, 0.4, 0.45), vec3(0.78, 0.82, 0.82), crest);
-    material.emissiveNode = mix(vec3(0.03, 0.05, 0.06), vec3(0.16, 0.15, 0.13), crest);
+    // Billows turned to the low sun are gilded; the hollows between them lie in blue shade.
+    const lit = smoothstep(float(-0.15), float(0.55), worldNormal.x.mul(-0.5).add(worldNormal.z.mul(-0.75)));
+    material.colorNode = mix(vec3(0.17, 0.27, 0.34), vec3(0.74, 0.78, 0.78), crest);
+    material.emissiveNode = mix(vec3(0.015, 0.04, 0.055), vec3(0.1, 0.1, 0.1), crest).add(vec3(0.3, 0.17, 0.07).mul(lit).mul(crest));
     material.roughness = 1;
   };
   stage.add(terrain({ x: [-280, 280], z: [-280, 3] }, 420, 380, top, 2.1, undefined, 1.9), vapour, false);
@@ -64,7 +72,7 @@ export async function mist(stage: SceneStage): Promise<void> {
 
   // Slab spires, in crowds with gaps between; the nearest grow from the ledge itself.
   const [spires, distant] = [new Sculpture(), new Sculpture()];
-  for (const [x, z, reach, tall, count, seed] of [[-6.6, -9.4, 1.9, 8.6, 11, 1], [-9.2, -13.4, 2.2, 12.5, 9, 2], [-4.7, -6.6, 0.7, 1.9, 7, 3], [10.8, -7.4, 1.8, 6.2, 10, 4], [12.8, -12, 2.1, 9.8, 8, 5], [-10.6, -1.4, 1.9, 6.8, 9, 6], [-5.6, 8.6, 1.6, 5.2, 9, 7], [7.6, 6.8, 1.8, 7.4, 9, 8], [5.4, -4.2, 0.45, 0.9, 6, 9]] as const) {
+  for (const [x, z, reach, tall, count, seed] of [[-6.6, -9.4, 1.9, 8.6, 11, 1], [-9.2, -13.4, 2.2, 12.5, 9, 2], [-4.7, -6.6, 0.7, 1.9, 7, 3], [10.8, -7.4, 1.8, 6.2, 10, 4], [12.8, -12, 2.1, 9.8, 8, 5], [-10.6, -1.4, 1.9, 6.8, 9, 6], [-5.6, 8.6, 1.6, 5.2, 9, 7], [7.6, 6.8, 1.8, 7.4, 9, 8], [5.9, -4.4, 0.45, 0.8, 5, 9]] as const) {
     addSheaf(spires, [x, lie(x, z) - 0.2, z], reach, tall, count, [0.07 * Math.sign(-x), 0.05], 0.09, 160 + seed, 0.1);
   }
   for (let index = 0; index < 70; index += 1) {
@@ -78,74 +86,132 @@ export async function mist(stage: SceneStage): Promise<void> {
       size: [random.between(1.2, 2.6), tall, random.between(1, 1.9)], sides: 6, taper: 0.12, cut: [random.around(0.3), random.around(0.3)], rough: 0.16, roughMetres: 0.7, spacing: 0.13
     }, 200 + index);
   }
+  // Far isles: broken fins of rock, each crowd leaning one way, with moss and trees on their shoulders.
+  const crowns: Array<readonly [number, number, number, number]> = [];
   for (const [x, z, reach, tall, count, seed] of [
-    [-19, -34, 5, 26, 9, 1], [-27, -46, 6, 38, 8, 2], [-13, -58, 4, 21, 6, 3], [15, -44, 4.5, 24, 8, 4], [30, -40, 6, 33, 8, 5], [24, -75, 7, 44, 8, 6], [4, -92, 6, 30, 7, 7], [-44, -88, 9, 56, 8, 8], [48, -96, 9, 50, 7, 9], [-12, -140, 9, 46, 7, 10], [36, -150, 10, 62, 7, 11],
-    [-36, -8, 6, 30, 8, 12], [-52, 22, 8, 42, 8, 13], [-24, 34, 5, 25, 8, 14], [8, 40, 6, 34, 8, 15], [34, 26, 6, 28, 8, 16], [42, -6, 6, 36, 8, 17], [20, 78, 9, 52, 7, 18], [-46, 76, 9, 48, 7, 19]
-  ] as const) addSheaf(distant, [x, CLOUDS - 5, z], reach, tall, count, [random.around(0.14), random.around(0.08)], 0.32, 300 + seed * 5, 0.12);
-  const wetSlab = tinted(carved(slab, 1.4, 1), piece.x.mul(0.45).add(0.95) as unknown as Float);
-  const growth = tinted(ground(moss, 1.2), vec3(0.85, 1, 1) as unknown as Vec3);
-  const clothed = smoothstep(float(0.35), float(0.8), worldNormal.y.add(cloud(0.7, 11).mul(0.45)).add(drift(5, 3).mul(0.1)));
+    [-17, -36, 6, 21, 4, 1], [-30, -52, 8, 34, 4, 2], [-9, -66, 5, 13, 3, 3], [13, -40, 5, 15, 4, 4], [31, -43, 8, 27, 4, 5], [22, -78, 9, 36, 4, 6], [2, -98, 7, 20, 3, 7], [-50, -92, 11, 52, 4, 8], [54, -96, 12, 44, 4, 9], [-14, -150, 12, 38, 4, 10], [40, -160, 14, 58, 4, 11],
+    [-37, -8, 8, 25, 4, 12], [-54, 24, 10, 38, 4, 13], [-25, 36, 7, 18, 4, 14], [7, 42, 8, 27, 4, 15], [35, 27, 7, 20, 4, 16], [43, -7, 8, 30, 4, 17], [22, 80, 12, 44, 4, 18], [-48, 78, 12, 40, 4, 19]
+  ] as const) {
+    const lean = random.around(0.16);
+    for (let part = 0; part < count; part += 1) {
+      const share = part / (count - 1);
+      const size: Triple = [reach * random.between(0.42, 0.75) * (1 - share * 0.35), tall * (1 - share * 0.72) * random.between(0.8, 1.15) * 0.62, reach * random.between(0.2, 0.42)];
+      const [px, pz] = [x + (part === 0 ? 0 : Math.cos(part * 2.2 + seed) * reach * random.between(0.5, 0.95)), z + (part === 0 ? 0 : Math.sin(part * 2.2 + seed) * reach * random.between(0.4, 0.8))];
+      const matrix = new Matrix4().makeRotationZ(lean * random.between(0.5, 1.5)).multiply(new Matrix4().makeRotationX(random.around(0.1))).multiply(new Matrix4().makeRotationY(random.around(0.9))).multiply(new Matrix4().makeScale(...size)).setPosition(px, CLOUDS - 3 + size[1] * 0.62, pz);
+      const form = slabForm(300 + seed * 7 + part, size, 6, true);
+      addBoulder(distant, matrix, Math.hypot(x, z) < 60 ? 110 : 60, form, 300 + seed * 7 + part);
+      const summit = new Vector3(0, form([0, 1, 0]), 0).applyMatrix4(matrix);
+      if (part > 0 && Math.hypot(x, z) < 70) crowns.push([summit.x, summit.y, summit.z, reach * 0.5]);
+    }
+  }
+  // Joints of the slate are pale in the bake; on so tall a face they would read as courses of brick, so they are only half shown.
+  const slate = (layer: Layer, joint: number): Layer => ({ ...layer, colour: mix(vec3(0.045, 0.055, 0.062), layer.colour, joint) as unknown as Vec3, bend: layer.bend.mul(0.75) as unknown as Vec3 });
+  const wetSlab = tinted(slate(wrapped(slab, 1.1, 0.5), 0.35), piece.x.mul(0.5).add(1.1) as unknown as Float);
+  const growth = tinted(wrapped(moss, 1.2), mix(vec3(0.95, 1.15, 1.2), vec3(1.75, 1.75, 1.05), smoothstep(float(-0.3), float(0.4), cloud(0.5, 71))) as unknown as Vec3);
+  const clothed = smoothstep(float(-0.02), float(0.3), worldNormal.y.mul(0.85).add(cloud(0.42, 11).mul(0.75)).add(drift(3.4, 3).mul(0.16)).add(smoothstep(float(3), float(-1), worldPosition.y).mul(0.12)));
   stage.add(spires.geometry(), await stage.coat(mixLayers(wetSlab, growth, clothed as unknown as Float), [{ layer: 'streaks', amount: 0.35 }, { layer: 'wet', amount: 0.35 }]));
-  stage.add(distant.geometry(), mixLayers(tinted(carved(slab, 1.3, 0.45), 1.1), tinted(wrapped(moss, 0.6, 0.5), vec3(0.8, 1, 1) as unknown as Vec3), smoothstep(float(0.4), float(0.8), worldNormal.y.add(cloud(0.2, 11).mul(0.4))) as unknown as Float), false);
+  stage.add(distant.geometry(), mixLayers(tinted(slate(wrapped(slab, 1, 0.24), 0.4), 1.25), tinted(wrapped(moss, 0.6, 0.4), vec3(0.8, 1, 0.95) as unknown as Vec3), smoothstep(float(0.1), float(0.5), worldNormal.y.add(cloud(0.12, 11).mul(0.7)).add(drift(1.3, 3).mul(0.15))) as unknown as Float), false);
 
   // Ribs. The first still stands whole over the way; time has had the others.
   const [bones, shell] = [new Sculpture(), new Sculpture()];
-  const rib = (points: ReadonlyArray<readonly [number, number, number]>, girth: number, tip: number, seed: number, isBroken: boolean): void => {
-    const path = curve(points.map(([x, y, z], index) => [x, y + (index === 0 || (!isBroken && index === points.length - 1) ? lie(x, z) : 0), z]), 26);
-    addTube(bones, path, (t) => (girth + (tip - girth) * t) * (1 + 0.45 * Math.exp(-(((t - 0.02) / 0.07) ** 2)) + 0.12 * Math.exp(-(((t - 0.5) / 0.16) ** 2)) + (isBroken ? 0 : 0.25 * Math.exp(-(((t - 1) / 0.05) ** 2)))), {
-      around: 56, flat: 1.45, lumps: girth * 0.13, lumpMetres: 0.9, flutes: 0.07, fluteCount: 3, twist: 0.12, sawn: true
-    }, seed);
+  const rib = (points: ReadonlyArray<readonly [number, number, number]>, breadth: number, end: number, turn: readonly [number, number], headed: boolean, snapped: boolean, seed: number): void => {
+    const path = curve(points.map(([x, y, z]): readonly [number, number, number] => [x, y, z]), 22);
+    addRib(bones, { path, breadth, end, flat: 0.4, turn, headed, snapped, around: 72 }, seed);
   };
-  rib([[-3.5, -0.7, -9.7], [-4.3, 2.4, -9.9], [-4, 5.2, -10.2], [-2.3, 7.7, -10.7], [0.6, 8.75, -11.3], [3.9, 7.5, -11.9], [6.4, 4.7, -12.4], [7.7, 1.9, -12.6], [8.1, -0.8, -12.6]], 0.72, 0.27, 401, false);
-  rib([[-4.6, -0.7, -13.2], [-5, 2, -13.5], [-4, 4.6, -13.9], [-1.9, 6.3, -14.3], [-0.5, 6.9, -14.6]], 0.5, 0.3, 402, true);
-  rib([[8.1, -0.7, -15.4], [8.6, 1.6, -15.6], [8.2, 3.7, -15.9]], 0.46, 0.33, 403, true);
-  rib([[-6.3, -0.7, -12.2], [-6.9, 0.9, -12.4], [-6.8, 2.5, -12.6]], 0.42, 0.3, 404, true);
-  rib([[7.1, -0.5, -8.7], [6.4, 0.5, -8.2], [4.9, 0.35, -7.3], [3.75, -0.25, -6.4]], 0.34, 0.2, 405, true);
-  let hoary = tinted(carved(bone, 1.4, 1, false, false), cloud(0.6, 5).mul(0.3).add(0.95) as unknown as Float);
-  hoary = tinted(hoary, mix(vec3(0.5, 0.56, 0.5), vec3(1), smoothstep(float(0), float(2.6), worldPosition.y.add(cloud(0.9, 7)))) as unknown as Vec3);
-  stage.add(bones.geometry(), await stage.coat(mixLayers(hoary, growth, smoothstep(float(0.5), float(0.95), worldNormal.y.mul(0.62).add(cloud(0.9, 21).mul(0.5)).add(smoothstep(float(1.4), float(0), worldPosition.y).mul(0.4))) as unknown as Float), [{ layer: 'streaks', amount: 0.45 }]));
+  const on = (x: number, z: number, up: number): Triple => [x, lie(x, z) + up, z];
+  rib([on(-3.7, -9.6, -0.35), [-4.4, 2.1, -9.8], [-4.1, 4.7, -10.1], [-2.5, 6.9, -10.6], [0.4, 7.7, -11.2], [3.6, 6.4, -11.8], [6, 3.7, -12.3], [7.2, 0.9, -12.6], on(7.5, -12.7, -0.7)], 0.66, 0.42, [0.75, 0.5], true, false, 401);
+  rib([on(-4.9, -13.4, -0.3), [-5.3, 0.6, -13.6], [-4.6, 3.1, -14], [-2.8, 4.9, -14.4], [-1.4, 5.5, -14.7]], 0.52, 0.72, [0.9, 0.3], true, true, 402);
+  rib([on(8, -15.6, -0.5), [8.7, -0.6, -15.8], [8.6, 1.4, -16], [8, 2.6, -16.1]], 0.46, 0.8, [0.5, 0.3], true, true, 403);
+  // One lies where it fell, its head pushed up the bank and moss grown over its middle.
+  rib([on(7.9, -10.2, -0.2), on(7.2, -9, 0.2), on(6.1, -7.6, 0.4), on(4.7, -6.5, 0.3), on(3.4, -5.7, 0.02)], 0.4, 0.75, [1.2, 0.3], true, true, 405);
+  // Behind the viewer two more stand up from the turf.
+  rib([on(3.6, 7.4, -0.3), [4.6, 2.6, 7.7], [4.3, 4.7, 8.1], [2.9, 6.1, 8.5]], 0.5, 0.7, [0.8, 0.3], true, true, 406);
+  rib([on(-1.2, 9.8, -0.4), [-2, 2.6, 10], [-1.9, 3.7, 10.2]], 0.44, 0.85, [0.7, 0.2], true, true, 407);
+  const dryBone = carved(bone, 1.1, 0.8, false, false);
+  // The bake is spattered with lichen; at this size only its tone and grain are wanted.
+  const worn = mix(mix(vec3(0.25, 0.2, 0.135), vec3(0.72, 0.62, 0.45), smoothstep(float(-0.5), float(0.5), cloud(0.45, 5).add(drift(1, 9, vec3(uv().x.mul(0.35), uv().y.mul(9), piece.x) as unknown as Vec3).mul(0.4)))), dryBone.colour, 0.16);
+  const cracked = mix(worn, vec3(0.035, 0.03, 0.022), piece.y.mul(0.95));
+  // Broken ends show the honeycomb of the marrow.
+  const pores = smoothstep(float(0.34), float(0.16), scatterField(worldPosition.mul(15) as unknown as Vec3));
+  const marrow = mix(vec3(0.33, 0.24, 0.14), vec3(0.03, 0.022, 0.015), pores);
+  let hoary: Layer = { ...calmed(dryBone, float(0.7) as unknown as Float), colour: mix(cracked, marrow, piece.w) as unknown as Vec3 };
+  const grown = smoothstep(float(0.3), float(0.62), worldNormal.y.mul(0.55).add(cloud(0.8, 21).mul(0.6)).add(drift(6, 23).mul(0.08)));
+  hoary = tinted(hoary, mix(vec3(0.62, 0.62, 0.52), vec3(1), smoothstep(float(-2), float(2.6), worldPosition.y.add(cloud(0.9, 7)))) as unknown as Vec3);
+  stage.add(bones.geometry(), mixLayers(hoary, growth, grown as unknown as Float));
   // Cast shells of the things that gnawed them, heaped in the lee.
-  for (const [index, [x, z, size]] of ([[4.55, -5.3, 0.36], [5.2, -5.7, 0.26], [4.1, -5.9, 0.2], [-2.3, -5.4, 0.22], [-6.9, -4.4, 0.4]] as const).entries()) {
+  for (const [index, [x, z, size]] of ([[3.2, -4.75, 0.3], [3.75, -4.65, 0.2], [2.95, -5.2, 0.16], [-2.3, -5.4, 0.22], [-6.9, -4.4, 0.4]] as const).entries()) {
     addTurned(shell, new Matrix4().makeRotationY(random.between(0, 6)).multiply(new Matrix4().makeRotationZ(random.around(0.5))).setPosition(x, lie(x, z) - size * 0.1, z), Array.from({ length: 12 }, (_, turn) => { const t = turn / 11; return [size * Math.cos(t * Math.PI / 2) ** 0.7 * (1 + (turn % 2) * 0.05), size * 0.75 * Math.sin(t * Math.PI / 2)] as const; }), { around: 44, lumps: size * 0.09, lumpMetres: size * 0.7 }, 420 + index);
   }
   stage.add(shell.geometry(), carved(chitin, 1.3, 1.6, true));
 
   // The paved way: slabs of inlaid stone, sunk, split and shifted, more of them lost towards the viewer.
   const paving = new Sculpture();
-  for (let z = 3.4; z > -18.4; z -= 0.86) {
-    const middle = pathAt(z);
-    const turn = Math.atan2(pathAt(z - 0.5) - pathAt(z + 0.5), -1) + Math.PI;
-    for (const side of [-1, 0, 1]) {
-      const kept = random.next();
-      if (kept < (side === 0 ? 0.08 : 0.3) - (z < -12 ? 0.2 : 0)) continue;
-      const [x, pz] = [middle + side * 0.88 + random.around(0.05) + (side === 0 ? 0 : side * kept * 0.12), z + random.around(0.05) + (side === 0 ? 0.2 : 0)];
-      addBlock(paving, new Matrix4().makeRotationY(-turn + random.around(0.05)).multiply(new Matrix4().makeRotationX(-Math.PI / 2 + random.around(0.035))).multiply(new Matrix4().makeRotationY(random.around(0.035))).setPosition(x, lie(x, pz) + random.between(-0.11, -0.05), pz), [0.84, 0.82, 0.24], CUT, Math.round(500 + z * 10 + side));
+  for (let z = 3.6; z > -18.2;) {
+    // Courses are of any depth, and each is cut into two, three or four stones as they came.
+    const deep = random.between(0.55, 1.1);
+    const middle = pathAt(z - deep / 2);
+    const turn = Math.atan2(pathAt(z - deep) - pathAt(z), deep);
+    let from = -1.3 + random.around(0.12);
+    while (from < 1.15) {
+      const wide = Math.min(random.between(0.6, 1.35), 1.42 - from);
+      const u = from + wide / 2;
+      from += wide + 0.025;
+      const isLost = random.next() < 0.1 + 0.34 * step(0.5, 1.2, Math.abs(u)) + 0.12 * step(-6, 2, z) || fractal(u * 0.7, 3, z * 0.4, 499, 2) > 0.36;
+      if (isLost) continue;
+      const [x, pz] = [middle + u * Math.cos(turn), z - deep / 2 + u * Math.sin(turn)];
+      // Each has sunk on its own bed; those at the edge have slid down and out.
+      const slope = [Math.atan2(lie(x + 0.4, pz) - lie(x - 0.4, pz), 0.8), Math.atan2(lie(x, pz + 0.4) - lie(x, pz - 0.4), 0.8)] as const;
+      const matrix = new Matrix4().makeRotationZ(slope[0] + random.around(0.02)).multiply(new Matrix4().makeRotationX(-slope[1] + random.around(0.025))).multiply(new Matrix4().makeRotationY(-turn + random.around(0.03))).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).setPosition(x, lie(x, pz) + random.between(-0.16, -0.1), pz);
+      addBlock(paving, matrix, [wide, deep - 0.02, 0.36], { bevel: 0.03, bevelSteps: 3, spacing: 0.055, lumps: 0.004, lumpMetres: 0.5, chips: 0.11, chipMetres: 0.16 }, Math.round(500 + z * 40 + u * 10));
     }
+    z -= deep + 0.02;
   }
-  const inlaid = tinted(carved(carvedStone, 1.3, 1, true), piece.x.mul(0.35).add(0.85) as unknown as Float);
-  const trodden = mixLayers(inlaid, growth, smoothstep(float(0.32), float(0.62), cloud(1.3, 31).add(smoothstep(float(0.1), float(0), piece.z).mul(0.45))) as unknown as Float);
-  stage.add(paving.geometry(), await stage.coat(trodden, [{ layer: 'damp', amount: 0.5 }]));
+  // Feet and weather have taken most of the carving; it is left in patches, and its metal inlay in fewer still.
+  const inlaid = (strength: number, left: number): Layer => {
+    const cut = carved(carvedStone, strength, 0.8, true);
+    const plain = calmed(slate(wrapped(slab, 1.1, 1.5), 0.3), float(0.5) as unknown as Float);
+    const keeps = smoothstep(float(0.3 - left), float(0.55 - left), cloud(0.8, 35).add(drift(3, 37).mul(0.15))) as unknown as Float;
+    const faint: Layer = { ...cut, colour: mix(vec3(cut.colour.g.mul(0.9)).mul(vec3(0.95, 1, 1.04)), cut.colour, 0.35) as unknown as Vec3 };
+    return tinted(mixLayers({ ...plain, metal: float(0) as unknown as Float, glow: vec3(0) as unknown as Vec3 }, faint, keeps), piece.x.mul(0.55).add(0.75) as unknown as Float);
+  };
+  const joints = smoothstep(float(0.09), float(0), piece.z).mul(0.3);
+  const trodden = mixLayers(inlaid(0.9, 0.12), growth, smoothstep(float(0.28), float(0.5), cloud(0.75, 31).add(drift(5, 33).mul(0.12)).add(joints)) as unknown as Float);
+  stage.add(paving.geometry(), trodden);
 
   // The gate: two leaning pylons, and what is left of the lintel.
   const walls = new Sculpture();
   const frame = new Matrix4().makeRotationY(GATE_YAW).setPosition(GATE[0], lie(...GATE) - 0.25, GATE[1]);
   const at = (x: number, y: number, z: number, yaw = 0): Matrix4 => frame.clone().multiply(new Matrix4().makeRotationY(yaw).setPosition(x, y, z));
-  const pylon = (x: number, tall: number, seed: number, broken: (u: number, y: number) => boolean): void => {
-    const [wide, deep] = [1.6, 1.6];
-    const course = { thick: 0.4, stone: [0.8, 0.48] as const, height: tall, bulge: 0.015, loose: 0.006, batter: 0.045 };
-    addMasonry(walls, at(x - wide / 2, 0, deep / 2), { ...course, width: wide, keep: broken }, seed);
-    addMasonry(walls, at(x + wide / 2, 0, -deep / 2, Math.PI), { ...course, width: wide, keep: (u, y) => broken(wide - u, y) }, seed + 1);
-    addMasonry(walls, at(x - wide / 2, 0, -deep / 2, -Math.PI / 2), { ...course, width: deep, keep: (_u, y) => broken(0.1, y) }, seed + 2);
-    addMasonry(walls, at(x + wide / 2, 0, deep / 2, Math.PI / 2), { ...course, width: deep, keep: (_u, y) => broken(1.5, y) }, seed + 3);
+  const hewn: BlockStyle = { bevel: 0.05, bevelSteps: 3, spacing: 0.075, lumps: 0.02, lumpMetres: 0.5, chips: 0.14, chipMetres: 0.22 };
+  /** One stage of a pylon: four battered walls round a filled core. */
+  const mass = (x: number, z: number, wide: number, deep: number, tall: number, seed: number, broken: (u: number, y: number) => boolean): void => {
+    const course = { thick: 0.42, stone: [0.92, 0.56] as const, height: tall, bulge: 0.04, loose: 0.035, uneven: 0.24 };
+    addMasonry(walls, at(x - wide / 2, -1.2, z + deep / 2), { ...course, width: wide, keep: broken }, seed);
+    addMasonry(walls, at(x + wide / 2, -1.2, z - deep / 2, Math.PI), { ...course, width: wide, keep: (u, y) => broken(wide - u, y) }, seed + 1);
+    addMasonry(walls, at(x - wide / 2, -1.2, z - deep / 2, -Math.PI / 2), { ...course, width: deep, keep: (_u, y) => broken(0.2, y) }, seed + 2);
+    addMasonry(walls, at(x + wide / 2, -1.2, z + deep / 2, Math.PI / 2), { ...course, width: deep, keep: (_u, y) => broken(wide - 0.2, y) }, seed + 3);
   };
-  pylon(-2.05, 5.76, 520, (u, y) => y < 4.8 + (u < 0.5 ? 0.4 : 0));
-  pylon(2.05, 4.8, 530, (u, y) => y < 2.4 + u * 1.25);
-  addBlock(walls, at(-0.95, 5.06, 0).multiply(new Matrix4().makeRotationZ(-0.05)), [2.3, 0.62, 1.1], CUT, 540);
-  // The rest of the lintel broke its back on the step below.
-  addBlock(walls, at(1.15, 0.52, 1.2, 0.5).multiply(new Matrix4().makeRotationZ(0.42)), [1.9, 0.6, 1.05], CUT, 541);
-  addBlock(walls, at(2.4, 0.3, 2.3, 1.2).multiply(new Matrix4().makeRotationZ(-0.16)), [0.9, 0.6, 0.8], CUT, 542);
-  const old = mixLayers(inlaid, growth, smoothstep(float(0.5), float(0.9), worldNormal.y.mul(0.75).add(cloud(0.8, 41).mul(0.55))) as unknown as Float);
-  stage.add(walls.geometry(), await stage.coat(old, [{ layer: 'streaks', amount: 0.4 }]));
+  // Left: whole to its capstone, with two stepped buttresses. Right: burst open and slumped outwards.
+  mass(-2.75, 0, 2.7, 2.4, 7.84, 520, (u, y) => y < 7.2 - 1.3 * step(0.9, 0, u) + 1.2 * fractal(u * 0.9, 0, 0, 521, 2) || (u > 1.3 && y < 7.4));
+  mass(-4.5, 0.1, 1.5, 1.9, 5.04, 524, (u, y) => y < 3.9 + 2.4 * fractal(u * 1.1, 4, 0, 525, 2));
+  mass(-5.6, 0.15, 1.2, 1.5, 3.36, 528, (u, y) => y < 1.9 + 1.8 * fractal(u * 1.3, 4, 0, 529, 2));
+  mass(2.75, 0, 2.7, 2.4, 6.72, 532, (u, y) => y < 5.2 - 2.1 * step(0.7, 1.5, u) + 2.2 * fractal(u * 0.9, 3, 0, 533, 2));
+  mass(4.5, 0.1, 1.6, 1.9, 3.92, 536, (u, y) => y < 2.3 + 2 * fractal(u * 1.2, 3, 0, 537, 2));
+  // Rubble and mortar fill the walls, and stand up ragged where the facing has gone.
+  for (const [x, wide, deep, high, seed] of [[-2.75, 2.1, 1.8, 7.3, 1], [-4.5, 1.2, 1.4, 4.7, 2], [-5.5, 1, 1.05, 2.9, 3], [2.55, 2, 1.8, 4.9, 4], [4.4, 1.3, 1.4, 3.1, 5]] as const) addCrag(walls, at(x, -1.2, 0), { size: [wide * 1.15, high, deep * 1.15], sides: 8, taper: 0.03, cut: [random.around(0.3), random.around(0.2)], rough: 0.13, roughMetres: 0.45, spacing: 0.09 }, 1500 + seed);
+  addBlock(walls, at(-2.75, 6.2, 0, 0.03), [3, 0.42, 2.6], hewn, 539);
+  addBlock(walls, at(-0.75, 5.55, 0.05).multiply(new Matrix4().makeRotationZ(-0.07)), [3.1, 0.85, 1.5], hewn, 540);
+  // The rest of the lintel broke its back on the sill, and blocks have gone down the slope towards the viewer.
+  addBlock(walls, at(1.1, 0.35, 0.9, 0.5).multiply(new Matrix4().makeRotationZ(0.46)), [2.5, 0.85, 1.4], hewn, 541);
+  for (let index = 0; index < 34; index += 1) {
+    const isRight = index < 23;
+    const [u, v] = isRight ? [random.between(1.2, 6), 1.2 + random.next() ** 1.6 * 3.4] : [-random.between(2.2, 6.4), 1.2 + random.next() ** 1.6 * 1.7];
+    const spot = new Vector3(u, 0, v).applyMatrix4(frame);
+    const size = random.between(0.28, 0.95) * random.between(0.6, 1);
+    addBlock(walls, new Matrix4().makeRotationY(random.between(0, 6)).multiply(new Matrix4().makeRotationX(random.around(0.45))).multiply(new Matrix4().makeRotationZ(random.around(0.5))).setPosition(spot.x, lie(spot.x, spot.z) + size * 0.14, spot.z), [size * random.between(1, 1.6), size * 0.72, size], { ...hewn, bevel: Math.min(0.05, size * 0.14) }, 1540 + index);
+  }
+  const old = mixLayers(inlaid(1.1, 0.2), growth, smoothstep(float(0.2), float(0.55), worldNormal.y.mul(0.7).add(cloud(0.5, 41).mul(0.75)).add(drift(4, 43).mul(0.14))) as unknown as Float);
+  stage.add(walls.geometry(), old);
 
   // Cold lights still stand in their bowls along the way.
   const bowls = new Sculpture();
@@ -153,15 +219,17 @@ export async function mist(stage: SceneStage): Promise<void> {
     addTurned(bowls, new Matrix4().setPosition(x, y, z), [[0, 0], [size * 0.45, 0], [size * 0.5, size * 0.12], [size * 0.2, size * 0.3], [size * 0.22, size * 0.5], [size * 0.9, size * 0.9], [size, size * 1.15], [size * 0.86, size * 1.12], [size * 0.5, size * 0.85], [0, size * 0.8]], { around: 32 }, seed);
     flame(stage, [x, y + size * 0.85, z], size * 2.3, COLD_FIRE, seed);
     stage.lamp('#4fc4ff', power, [x, y + size * 1.9, z], casts);
-    glows.push({ at: [x, y + size * 1.9, z], colour: '#4fbcff', strength: 0.045, core: 0.22, reach: 2.2 });
+    glows.push({ at: [x, y + size * 1.9, z], colour: '#4fbcff', strength: 0.028, core: 0.18, reach: 1.7 });
   };
   const upon = (x: number, y: number, z: number): Triple => { const point = new Vector3(x, y, z).applyMatrix4(frame); return [point.x, point.y, point.z]; };
   for (const [x, z, seed] of [[-1.95, -4.9, 3], [2.95, -8.2, 5]] as const) {
     const y = lie(x, z);
     light(x, y + 0.62, z, 0.15, 5, seed === 3, seed);
   }
-  light(...upon(-1.05, 0.25, 1.35), 0.2, 9, false, 7);
-  light(...upon(0.4, 0.25, -1.1), 0.2, 9, false, 9);
+  for (const [u, v, power, seed] of [[-1.1, 1.75, 12, 7], [0.55, -1.7, 14, 9]] as const) {
+    const [x, , z] = upon(u, 0, v);
+    light(x, lie(x, z) - 0.02, z, 0.24, power, false, seed);
+  }
   const plinths = new Sculpture();
   for (const [x, z, seed] of [[-1.95, -4.9, 3], [2.95, -8.2, 5]] as const) addCrag(plinths, new Matrix4().setPosition(x, lie(x, z) - 0.1, z), { size: [0.52, 0.74, 0.46], sides: 6, taper: 0.1, cut: [0, 0], rough: 0.05, roughMetres: 0.2, spacing: 0.04 }, 560 + seed);
   stage.add(plinths.geometry(), await stage.coat(tinted(carved(slab, 1.3, 1.4), 1.1), [{ layer: 'moss', amount: 0.4 }]));
@@ -184,22 +252,66 @@ export async function mist(stage: SceneStage): Promise<void> {
   for (const [x, z, size] of [[-1.7, -2.5, 0.16], [-2.05, -2.9, 0.3], [2.2, -3, 0.24], [2.6, -3.4, 0.13], [-3.7, -4.6, 0.42], [3.6, -10, 0.45], [4.4, -10.8, 0.3], [-1.6, -11.6, 0.26], [5.6, -14, 0.5], [-0.7, -15.8, 0.3], [3.2, 3.8, 0.4], [-3.4, 5, 0.5]] as const) addStone(rubble, [x, lie(x, z) + size * 0.2, z], size, 44, Math.round(x * 60) + 600, 0.6);
   stage.add(rubble.geometry(), await stage.coat(mixLayers(wrapped(slab, 1.4, 0.9), growth, smoothstep(float(0.4), float(0.8), worldNormal.y.add(cloud(1.7, 51).mul(0.5))) as unknown as Float), [{ layer: 'wet', amount: 0.3 }]));
 
-  const blades: Blade[] = [];
-  for (const [x, z] of strewn(random, 70000, [0, -4], 0.8, 18, 0.9)) {
-    const patch = fractal(x * 0.55, 7, z * 0.55, 173, 3);
-    if (patch < 0.02 || inland(x, z) < 0.7 || Math.abs(x - pathAt(z)) < 1 + patch) continue;
-    blades.push({ root: [x, lie(x, z) - 0.02, z], height: random.between(0.1, 0.34) * (1 + patch * 1.5), heading: 0.6 + patch * 2 + random.around(0.7), lean: random.between(0.35, 1), width: 0.005 + Math.max(Math.hypot(x, z) - 7, 0) * 0.0005, tone: random.next() });
+  // Low trees hold on at the brink, bent by the same wind, their crowns pressed flat.
+  const wood = new Sculpture();
+  const leaves: Plant[] = [];
+  const tree = (x: number, y: number, z: number, tall: number, lean: readonly [number, number], isNear: boolean, seed: number): void => {
+    const girth = tall * 0.062;
+    const trunk: Trunk = { at: [x, y, z], height: tall, girth, top: 0.45, lean, crook: tall * 0.2, ribs: 4, flare: 0.9, rise: tall * 0.09, sharp: 2, around: isNear ? 40 : 14, rows: isNear ? 60 : 20, barkMetres: bark.tileMetres };
+    const stem = addTrunk(wood, trunk, seed);
+    if (isNear) for (const [index, [heading, reach]] of stem.ribs.entries()) addRoot(wood, [x + Math.cos(heading) * girth, z + Math.sin(heading) * girth], heading, tall * 0.3 * reach + 0.3, girth * 0.3, lie, seed * 3 + index);
+    const perches = addLimbs(wood, trunk, stem, { from: 0.42, to: 0.98, count: isNear ? 9 : 6, metres: tall * 0.62, shrink: 0.45, thick: 0.5, climb: 0.42, crook: 0.3, forks: isNear ? 2 : 1, tip: 0.004, towards: Math.atan2(lean[1], lean[0]) }, seed + 5);
+    const own = new Random(seed + 9);
+    for (const perch of perches) for (let leaf = 0; leaf < (isNear ? 3 : 4); leaf += 1) if (own.next() < 0.8) leaves.push({ at: [perch.x + own.around(tall * 0.05), perch.y + own.between(-0.02, 0.05) * tall, perch.z + own.around(tall * 0.05)], size: tall * own.between(0.055, 0.1) * (isNear ? 1 : 1.35), turn: own.between(0, 6.28), tilt: [own.around(0.7), own.around(0.7)] });
+  };
+  for (const [x, z, tall, lx, lz, seed] of [[8.3, -8.6, 3.4, 1.7, -0.3, 821], [-7.9, -4.6, 2.6, -0.7, 0.8, 834], [6.6, 3.4, 3, 1.4, 0.5, 847], [-6.2, 4.6, 3.6, -1.1, 0.9, 853], [1.2, 9.8, 2.8, 0.7, 1, 866]] as const) tree(x, lie(x, z) - 0.1, z, tall, [lx, lz], true, seed);
+  for (const [index, [x, y, z, size]] of crowns.entries()) if (index % 2 === 0) tree(x, y - 0.25, z, size * 0.7 + 1.2, [random.around(1.4), random.around(0.8)], false, 880 + index * 7);
+  stage.add(wood.geometry(), mixLayers(tinted(carved(bark, 1.3, 1, false, true), vec3(0.5, 0.56, 0.55) as unknown as Vec3), growth, smoothstep(float(0.1), float(0.5), worldNormal.y.mul(0.5).add(cloud(1.6, 61).mul(0.6))) as unknown as Float));
+  // Moss hangs in beards wherever an edge drips: from the arch, the broken gate and the lee of the spires.
+  const beards: Hung[] = [];
+  const on3 = (geometry: BufferGeometry, count: number, long: number, seed: number, takes: (at: Vector3, normal: Vector3) => boolean): void => {
+    for (const { at, normal } of footholds(geometry, count, seed, takes)) beards.push({ at: [at.x + normal.x * 0.02, at.y, at.z + normal.z * 0.02], heading: random.between(0, 6.28), size: long * random.between(0.35, 1.15) });
+  };
+  const patchy = (at: Vector3, scale: number, least: number): boolean => fractal(at.x * scale, at.y * scale, at.z * scale, 873, 2) > least;
+  on3(bones.geometry(), 170, 1.1, 1, (at, normal) => normal.y < -0.55 && at.y > 1.2 && patchy(at, 0.7, 0));
+  on3(walls.geometry(), 210, 1, 2, (at, normal) => at.y > -1.5 && Math.abs(normal.y) < 0.5 && patchy(at, 0.55, 0.12));
+  on3(spires.geometry(), 330, 1.3, 3, (at, normal) => at.y > 0.8 && normal.y < 0.15 && patchy(at, 0.4, 0.13));
+  hangFronds(stage, 'veil', beards, { dark: [0.02, 0.04, 0.025], light: [0.08, 0.125, 0.065], through: [0.15, 0.2, 0.07], strength: 0.9 }, 875);
+  plantUndergrowth(stage, 'herb', leaves, { dark: [0.02, 0.05, 0.03], light: [0.13, 0.2, 0.07], through: [0.42, 0.5, 0.14], strength: 1.6 }, 871);
+
+  // Mist lies between the spires in banks and spills over the brink.
+  for (const [x, y, z, wide, high, amount, seed] of [[-9, -2.4, -21, 20, 5, 0.75, 3], [9, -3, -23, 22, 4.6, 0.7, 4], [-13, 1.5, -29, 26, 6, 0.5, 5], [20, 0.5, -34, 30, 8, 0.5, 6], [0, -2, -46, 50, 9, 0.6, 7], [-26, 5, -43, 34, 9, 0.4, 8], [26, 7, -62, 50, 12, 0.4, 9], [-13, -0.4, -12, 9, 3, 0.4, 10], [13.5, -1.8, -9, 9, 3, 0.45, 11], [-15, -1, 6, 14, 4, 0.55, 12], [14, -1, 8, 14, 4, 0.55, 13], [0, -1.6, 19, 26, 5, 0.6, 14], [-20, 3, 27, 26, 7, 0.45, 15], [18, 4, 30, 26, 7, 0.45, 16]] as const) wisp(stage, [x, y, z], wide, high, [0.6, 0.63, 0.6], amount, seed);
+
+  // Fern and leaf crowd the edges of the paving, the feet of the stones and the fallen rib.
+  const [ferns, herbs]: [Plant[], Plant[]] = [[], []];
+  for (const [cx, cz, reach, count] of [[-2.5, -2.4, 0.7, 12], [-2.6, -5.4, 0.9, 14], [1.7, -2.9, 0.6, 10], [3.6, -5.3, 1.1, 16], [5.6, -8.2, 1.2, 14], [-4.1, -8.6, 1, 14], [2.2, -1.2, 0.5, 7], [-1.9, -0.6, 0.5, 7], [3.4, -8.8, 0.6, 8], [-5.4, -3.4, 1.6, 16], [4.6, 2.4, 1.7, 18], [-4, 4, 1.8, 18], [2.6, 7.2, 1.4, 14], [-1.6, 10, 1.4, 12]] as const) {
+    for (let index = 0; index < count; index += 1) {
+      const [angle, away] = [random.between(0, 6.28), reach * random.next() ** 0.7];
+      const [x, z] = [cx + Math.cos(angle) * away, cz + Math.sin(angle) * away];
+      if (Math.abs(x - pathAt(z)) < 1.25 || inland(x, z) < 0.5) continue;
+      (index % 3 === 0 ? herbs : ferns).push({ at: [x, lie(x, z) - 0.02, z], size: random.between(0.22, 0.62) * (1.2 - away / reach * 0.5), turn: random.between(0, 6.28), tilt: [random.around(0.2), random.around(0.2)] });
+    }
   }
-  plantGrass(stage, blades, { root: [0.012, 0.04, 0.035], middle: [0.05, 0.14, 0.11], tip: [0.17, 0.3, 0.22], dry: [0.32, 0.31, 0.2], dryness: 0.25, glow: 0.02, through: [0.24, 0.42, 0.28] }, false, [0, -4]);
+  const leaf = { dark: [0.012, 0.045, 0.028], light: [0.07, 0.17, 0.075], through: [0.2, 0.36, 0.11], strength: 1.3 } as const;
+  plantUndergrowth(stage, 'fern', ferns, { ...leaf, dark: [...leaf.dark], light: [...leaf.light], through: [...leaf.through] }, 877);
+  plantUndergrowth(stage, 'herb', herbs, { ...leaf, dark: [...leaf.dark], light: [...leaf.light], through: [...leaf.through] }, 878);
+
+  const blades: Blade[] = [];
+  for (const [x, z] of strewn(random, 120000, [0, -4], 0.8, 18, 0.9)) {
+    const patch = fractal(x * 0.55, 7, z * 0.55, 173, 3);
+    if (patch < -0.08 || inland(x, z) < 0.7 || Math.abs(x - pathAt(z)) < 1 + patch) continue;
+    blades.push({ root: [x, lie(x, z) - 0.02, z], height: random.between(0.1, 0.3) * Math.max(1 + patch * 2, 0.4), heading: 0.6 + patch * 2 + random.around(0.7), lean: random.between(0.35, 1), width: 0.005 + Math.max(Math.hypot(x, z) - 7, 0) * 0.0005, tone: random.next() });
+  }
+  plantGrass(stage, blades, { root: [0.014, 0.045, 0.03], middle: [0.06, 0.16, 0.08], tip: [0.18, 0.31, 0.14], dry: [0.34, 0.31, 0.17], dryness: 0.16, glow: 0.03, through: [0.3, 0.46, 0.18] }, false, [0, -4]);
 
   stage.sky('#4d7488', '#c9b9a0', '#6d8790', 0.72, { colour: '#ffd3a0', direction: SUN, strength: 0.85, tightness: 14, veils: true }, { colour: '#e6d8c6', shade: '#728c98', amount: 0.55, seed: 41 });
-  stage.sun('#ffcf9c', 4.6, SUN, [0.8, 1.5, -9], 17, 2.2, 0.03);
-  stage.fill('#9cc4d2', '#4c6a70', 0.8);
-  stage.haze('#a3b6ba', 0.0135, 0.022, 7, 0.55);
-  blow(stage, { count: 260, centre: [0, 1.8, -6], box: [16, 5, 14], wind: [0.4, 0.02, 0.1], size: 0.014, colour: [0.8, 0.95, 1], opacity: 0.4, sway: 0.25, seed: 13 });
+  stage.sun('#ffcb94', 5.4, SUN, [0.8, 1.5, -9], 17, 2.2, 0.03);
+  stage.fill('#a4c4cc', '#5c6f68', 1);
+  stage.haze('#a3b1b0', 0.0105, 0.022, 7, 0.55);
+  blow(stage, { count: 140, centre: [0, 1.8, -6], box: [16, 5, 14], wind: [0.4, 0.02, 0.1], size: 0.007, colour: [0.8, 0.95, 1], opacity: 0.4, sway: 0.25, seed: 13 });
   const ahead = new Vector3(...SUN).normalize();
   glows.push({ at: [ahead.x * 280, ahead.y * 280, ahead.z * 280], colour: '#ffcf96', strength: 5, core: 5, reach: 26 });
   stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 0.95, shadows: [0.92, 1.01, 1.06], highlights: [1.03, 1, 0.95], lift: [0.008, 0.014, 0.018], contrast: 1.1, saturation: 1.05, occlusion: 0.85, occlusionMetres: 0.4, bloom: 0.17, bloomThreshold: 1.05 }, {
-    glows, mist: { colour: '#b4c6c9', density: 0.09, height: 1.7, level: CLOUDS + 0.6, banks: 0.07 }
+    glows, mist: { colour: '#b4c6c9', density: 0.05, height: 1.4, level: CLOUDS + 0.4, banks: 0.07 }
   });
 }

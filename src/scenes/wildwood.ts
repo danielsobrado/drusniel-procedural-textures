@@ -213,6 +213,20 @@ export function hangFronds(stage: SceneStage, kind: 'bough' | 'fineBough' | 'vei
   }
 }
 
+/** Places on a finished surface where something could take hold: vertices that `takes` accepts, drawn at random. */
+export function footholds(geometry: BufferGeometry, count: number, seed: number, takes: (at: Vector3, normal: Vector3) => boolean): Array<{ at: Vector3; normal: Vector3 }> {
+  const random = new Random(seed);
+  const [points, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')];
+  const found: Array<{ at: Vector3; normal: Vector3 }> = [];
+  for (let trial = 0; trial < count * 60 && found.length < count; trial += 1) {
+    const vertex = Math.floor(random.next() * points.count);
+    const at = new Vector3().fromBufferAttribute(points as BufferAttribute, vertex);
+    const normal = new Vector3().fromBufferAttribute(normals as BufferAttribute, vertex);
+    if (takes(at, normal)) found.push({ at, normal });
+  }
+  return found;
+}
+
 /** A modelled piece moved to its place, with the directions its surface runs in turned too. */
 export function placed(geometry: BufferGeometry, matrix: Matrix4): BufferGeometry {
   const moved = geometry.clone().applyMatrix4(matrix);
