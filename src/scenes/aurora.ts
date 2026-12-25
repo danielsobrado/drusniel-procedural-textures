@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import { dot, float, fract, max, mix, screenCoordinate, sin, smoothstep, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, dot, float, fract, max, mix, screenCoordinate, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { plume } from './air';
 import { addIcefall } from './icefall';
@@ -12,13 +12,13 @@ import { plantGrass, type Blade } from './grass';
 import { Yard, buildHouse, lantern, raiseYard, slopes, type House, type Opening } from './homestead';
 import { plantConifers, raiseHills } from './horizon';
 import { calmed, carved, cloud, drift, ground, mixLayers, paint, piece, raise, tinted, wear, worldNormal, worldPosition, wrapped } from './layers';
-import { Random, fractal, smoothstep as step } from './noise';
+import { Random, facets, fractal, smoothstep as step } from './noise';
 import { Sculpture, addBlock, addSnowCap, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
 import type { SceneStage, Triple } from './stage';
 import { woodpile } from './stores';
 import { addLimbs, addTrunk, type Trunk } from './wildwood';
 
-const MOON = [0.78, 0.55, 0.22] as const;
+const MOON = [0.86, 0.4, 0.06] as const;
 /** The hall: its middle, and which way its door looks. */
 const HALL = [7.4, -15.6] as const;
 const HALL_YAW = -0.95;
@@ -37,7 +37,34 @@ const byHall = (x: number, z: number): readonly [number, number] => {
   return [dx * Math.cos(HALL_YAW) - dz * Math.sin(HALL_YAW), dx * Math.sin(HALL_YAW) + dz * Math.cos(HALL_YAW)];
 };
 const ROCKS = [[2.7, -2.3, 0.4, 0.62], [3.2, -2.75, 0.2, 0.7], [-3.5, -4.7, 0.45, 0.6], [-4, -5.4, 0.25, 0.7], [0.8, -8.4, 0.2, 0.7], [-4.3, -9.4, 0.62, 0.6], [-3, 4.6, 0.6, 0.6], [4.6, 5.2, 0.8, 0.6], [9.8, -9.4, 0.7, 0.6]] as const;
+/** Where the sledge stands, and which way it looks. */
+const SLEDGE = [2.35, -6.1, 0.42] as const;
 const bankAt = (x: number, z: number): number => Math.abs(x - streamAt(z)) - halfAt(z) + fractal(x * 0.5, 1, z * 0.5, 301, 2) * 0.35;
+
+/** What feet and runners have pressed into the snow on the way to the door. */
+function tread(x: number, z: number): number {
+  if (z < -10.8 || z > 6 || Math.abs(x - 1.6) > 3) return 0;
+  const worn = Math.abs(x - pathAt(z) + fractal(z * 1.7, 0, 0, 309, 2) * 0.14);
+  let deep = 0.045 * step(0.5, 0.2, worn) * step(-10.6, -9.8, z);
+  // One pair of boots came out, another went back in a longer stride.
+  for (const [stride, wide, aside, turn] of [[0.37, 0.095, 0, 0.12], [0.5, 0.085, 0.55, -0.16]] as const) {
+    const near = Math.round(z / stride);
+    for (let count = near - 1; count <= near + 1; count += 1) {
+      const foot = count % 2 === 0 ? 1 : -1;
+      const own = fractal(count * 3.7, 2, aside * 9, 329, 2);
+      const cz = count * stride + own * 0.07;
+      const [dx, dz] = [x - pathAt(cz) - aside - foot * wide - own * 0.05, z - cz];
+      const angle = turn * foot + own * 0.4;
+      const [u, v] = [(dx * Math.cos(angle) - dz * Math.sin(angle)) / 0.046, (dx * Math.sin(angle) + dz * Math.cos(angle)) / 0.135];
+      const away = Math.hypot(u * (1 + 0.18 * v), v);
+      deep += ((0.066 + 0.02 * step(-0.2, 0.6, v) + 0.012 * step(-0.3, -0.8, v)) * step(1.12, 0.86, away) - 0.012 * Math.exp(-(((away - 1.4) / 0.3) ** 2))) * step(-10.4, -9.8, z);
+    }
+  }
+  const [dx, dz] = [x - SLEDGE[0], z - SLEDGE[1]];
+  const [u, v] = [dx * Math.cos(SLEDGE[2]) - dz * Math.sin(SLEDGE[2]), dx * Math.sin(SLEDGE[2]) + dz * Math.cos(SLEDGE[2])];
+  const runner = Math.abs(Math.abs(u + 0.1 * Math.min(v + 0.8, 0) ** 2 * 0.35) - 0.36);
+  return deep + (0.05 * step(0.055, 0.03, runner) - 0.012 * Math.exp(-(((runner - 0.09) / 0.03) ** 2))) * step(-0.5, -0.8, v) * step(-3.4, -2.6, v);
+}
 
 function lie(x: number, z: number): number {
   const off = bankAt(x, z);
@@ -46,40 +73,51 @@ function lie(x: number, z: number): number {
   const [u, v] = byHall(x, z);
   let wall = 9;
   for (const [cu, cv, wide, deep] of FLOORS) wall = Math.min(wall, Math.hypot(Math.max(Math.abs(u - cu) - wide, 0), Math.max(Math.abs(v - cv) - deep, 0)));
-  const doorway = step(1.5, 0.8, Math.abs(u)) * step(6.8, 7.4, v);
-  snow += step(1.7, 0, wall) ** 1.4 * (0.95 + 0.6 * fractal(x * 0.5, 3, z * 0.5, 307, 2)) * (1 - doorway * 0.92);
+  const doorway = step(2.6, 1.3, Math.abs(u - 0.1)) * step(6.6, 7.3, v);
+  snow += step(2.3, 0, wall) ** 1.35 * (1.42 + 0.7 * fractal(x * 0.5, 3, z * 0.5, 307, 2)) * (1 - doorway * 0.92);
   // Drifts have run up against the stones and trail away behind them.
   for (const [cx, cz, size] of ROCKS) {
     const [dx, dz] = [(x - cx) / size, (z - cz) / size];
     if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
     snow += size * (0.42 * step(2.6, 0.7, Math.hypot(dx, dz)) + 0.3 * step(0, 1, dx) * step(4.6, 1, dx) * step(1, 0.2, Math.abs(dz)));
   }
-  const trod = Math.abs(x - pathAt(z) + fractal(z * 1.7, 0, 0, 309, 2) * 0.14);
-  snow -= (0.1 + 0.035 * fractal(x * 5, 1, z * 5, 311, 2)) * step(0.44, 0.24, trod) * step(-10.6, -9.8, z);
+  // Wind has cut the open crust into low overlapping scales, steep on one side.
+  if (Math.hypot(x, z + 5) < 22) {
+    const [down, side] = [x * 0.8 + z * 0.6, z * 0.8 - x * 0.6];
+    const scale = down * 1.5 + 1.1 * fractal(side * 0.55, 3, down * 0.35, 317, 3);
+    const share = scale - Math.floor(scale);
+    snow += 0.03 * share * step(1, 0.86, share) * step(-0.15, 0.25, fractal(x * 0.35, 5, z * 0.35, 319, 2)) + 0.012 * fractal(down * 2.2, 1, side * 7, 323, 2);
+  }
+  snow -= tread(x, z);
   // Ice lies dead level; the snow stops at it in a low rounded lip.
-  return off <= 0 ? 0 : Math.min(Math.max(snow, 0.16), 0.13 + off * 0.62) * Math.sqrt(step(0, 0.16, off));
+  const slab = 0.1 + 0.12 * fractal(x * 1.1, 4, z * 1.1, 325, 3);
+  return off <= 0 ? 0 : Math.min(Math.max(snow, 0.14), Math.max(slab, 0.04) + off * 0.85 + (0.12 * fractal(x * 1.7, 6, z * 1.7, 327, 2) + 0.16 * facets(x * 2.3, 1, z * 2.3, 331, 0.06)) * step(0, 0.4, off) * step(1.1, 0.5, off)) * step(0, 0.07, off) ** 0.6;
 }
 
 /** Curtains of light hung in the high air: thin winding sheets, looked at through many levels, green at the hem and violet above. */
 function curtains(direction: Vec3, seconds: Float): Vec3 {
   const up = max(direction.y, 0.02);
   let light = vec3(0) as unknown as Vec3;
-  const layers = 30;
+  const layers = 19;
   // Each pixel looks at levels of its own, so that the levels do not show as steps.
+  const slow = seconds.mul(0.012);
+  const middle = direction.xz.div(up.add(0.1)).mul(1.25).toVar();
+  const ripple = drift(1.3, 9, vec3(middle.x, slow.mul(1.6), middle.y) as unknown as Vec3).mul(0.3).toVar();
+  const patch = smoothstep(float(-0.35), float(0.3), cloud(0.42, 31, vec3(middle.x, 2, middle.y) as unknown as Vec3)).mul(0.95).add(0.18).toVar();
   const step0 = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5);
   for (let index = 0; index < layers; index += 1) {
     const high = index / (layers - 1);
     const at = direction.xz.div(up.add(0.1)).mul(step0.mul(0.62 / layers).add(1 + high * 0.62)).toVar();
-    const slow = seconds.mul(0.012);
-    const bend = drift(0.42, 3, vec3(at.x, slow, at.y) as unknown as Vec3).mul(1.5).add(drift(1.3, 9, vec3(at.x, slow.mul(1.6), at.y) as unknown as Vec3).mul(0.3));
+    const bend = drift(0.42, 3, vec3(at.x, slow, at.y) as unknown as Vec3).mul(1.5).add(ripple);
     const line = at.y.mul(0.85).add(at.x.mul(0.42)).add(bend).toVar();
     // Three sheets one behind another.
     const sheet = (where: number, thick: number): Float => smoothstep(float(thick), float(0), line.sub(where).abs()).pow(1.6) as unknown as Float;
     const along = at.x.mul(0.9).sub(at.y.mul(0.42)).toVar();
-    const rays = drift(5.5, 21, vec3(along, slow.mul(5), 0) as unknown as Vec3).mul(0.5).add(drift(15, 25, vec3(along, slow.mul(8), 0) as unknown as Vec3).mul(0.3)).add(0.62).clamp(0.05, 1.4);
-    const strength = sheet(-1.62, 0.085).mul(1.9).add(sheet(-2.75, 0.16).mul(0.7)).add(sheet(1.6, 0.14).mul(0.7)).mul(rays).mul(smoothstep(float(-0.4), float(0.3), cloud(0.3, 31, vec3(along, 2, line) as unknown as Vec3)).mul(0.8).add(0.25));
+    // Fine rays stand upright in the sheet, so they are cut across it at every level alike.
+    const rays = drift(3.1, 21, vec3(along, slow.mul(5), 0) as unknown as Vec3).mul(0.85).add(drift(26, 25, vec3(along, slow.mul(8), 0) as unknown as Vec3).mul(0.5).mul(ripple.mul(2.6).add(0.7))).add(0.66).clamp(0.05, 1.6);
+    const strength = sheet(-1.62, 0.085).mul(1.9).add(sheet(-2.75, 0.16).mul(0.7)).add(sheet(1.6, 0.14).mul(0.7)).mul(rays).mul(patch);
     const hue = new Vector3(0.05, 1, 0.42).lerp(new Vector3(0.12, 0.55, 0.75), Math.min(high * 1.7, 1)).lerp(new Vector3(0.62, 0.16, 0.75), Math.max(high * 1.7 - 0.7, 0) * 0.9);
-    light = light.add(vec3(hue.x, hue.y, hue.z).mul(strength.mul((1 - high) ** 1.15 * 0.25))) as unknown as Vec3;
+    light = light.add(vec3(hue.x, hue.y, hue.z).mul(strength.mul((1 - high) ** 1.15 * 0.36))) as unknown as Vec3;
   }
   return light.mul(smoothstep(float(0.03), float(0.2), direction.y)) as unknown as Vec3;
 }
@@ -93,16 +131,35 @@ export async function aurora(stage: SceneStage): Promise<void> {
   const random = new Random(321);
 
   // Snow, with the stream's ice swept clear by the wind and blown over in tongues.
-  let white = calmed(ground(crust, 1, 1.7), cloud(0.4, 7).mul(0.16).add(0.13).clamp(0.02, 0.28) as unknown as Float);
+  let white = calmed(ground(crust, 1, 1.7), cloud(0.4, 7).mul(0.3).add(0.3).clamp(0.08, 0.6) as unknown as Float);
   // The baked crust is deeply carved. Fresh powder has filled it, and only its fine grain is left to see.
-  white = { ...white, colour: mix(white.colour, vec3(0.74, 0.79, 0.85), 0.8) as unknown as Vec3 };
+  white = { ...white, colour: mix(white.colour, vec3(0.74, 0.79, 0.85), 0.62) as unknown as Vec3 };
   white = tinted({ ...white, occlusion: mix(float(1), white.occlusion, 0.2) as unknown as Float }, mix(vec3(0.86, 0.93, 1.02), vec3(1.02), smoothstep(float(-0.35), float(0.4), cloud(0.4, 3))) as unknown as Vec3);
-  white = raise(white, drift(160, 5).mul(0.0003).add(cloud(2.2, 21).mul(0.008)).add(drift(1, 27, vec3(worldPosition.x.mul(3.1).add(worldPosition.z.mul(1.2)), 0, worldPosition.z.mul(8.5).sub(worldPosition.x.mul(3))) as unknown as Vec3).mul(0.0045)) as unknown as Float);
+  white = raise(white, drift(160, 5).mul(0.0003).add(cloud(2.2, 21).mul(0.0025)).add(drift(1, 27, vec3(worldPosition.x.mul(3.1).add(worldPosition.z.mul(1.2)), 0, worldPosition.z.mul(8.5).sub(worldPosition.x.mul(3))) as unknown as Vec3).mul(0.0045)) as unknown as Float);
+  // Grains turned just so catch a light: each facet of crust has its own angle, and only a few answer the eye.
+  const look = worldPosition.sub(cameraPosition).toVar();
+  const reach = look.length().toVar();
+  const glint = (perMetre: number, from: number, to: number): Float => {
+    const grain = worldPosition.mul(perMetre).floor().toVar();
+    const lot = fract(sin(dot(grain, vec3(12.99, 78.23, 37.72))).mul(43758.5453)).toVar();
+    const facing = fract(lot.mul(91.7).add(dot(look.div(reach), vec3(3.1, 5.3, 2.7)).mul(1.7)));
+    const inside = smoothstep(float(0.5), float(0.12), worldPosition.mul(perMetre).fract().sub(0.5).length());
+    return smoothstep(float(0.985), float(1), lot).mul(smoothstep(float(0.6), float(1), facing)).mul(inside).mul(smoothstep(float(to), float(from), reach)) as unknown as Float;
+  };
+  const sparkle = glint(230, 2.5, 5).add(glint(85, 6, 13)).toVar();
+  // A little of the light goes in and comes out blue, most of it where the snow is thin or pressed.
+  white = { ...white, roughness: white.roughness.max(0.78) as unknown as Float, glow: vec3(0.55, 0.8, 0.95).mul(sparkle).mul(1.5).add(vec3(0.002, 0.012, 0.022)).add(vec3(0.004, 0.05, 0.028).mul(dot(worldNormal, vec3(-0.25, 0.5, -0.83)).max(0).pow(1.6))) as unknown as Vec3 };
   const lens = ground(ice, 1);
+  /** The same place seen through some depth of ice, shifted as the eye moves. */
+  const under = (depth: number): Vec3 => {
+    const slide = look.xz.div(look.y.negate().max(0.05).add(reach.mul(0.62))).mul(depth);
+    return vec3(worldPosition.x.add(slide.x), 0, worldPosition.z.add(slide.y)) as unknown as Vec3;
+  };
+  const [shallow, deepDown] = [under(0.14).toVar() as unknown as Vec3, under(0.55).toVar() as unknown as Vec3];
   const flat = vec3(worldPosition.x, 0, worldPosition.z) as unknown as Vec3;
   // Straight fractures run out from one another; each is a pale plane going down into the ice beside its bright edge.
   let cracks = float(0) as unknown as Float;
-  for (const [index, [turn, apart, wide]] of ([[0.3, 2.3, 0.03], [1.25, 3.1, 0.034], [2.2, 1.9, 0.02], [2.75, 2.6, 0.024], [0.85, 1.2, 0.012], [1.8, 0.9, 0.01]] as const).entries()) {
+  for (const [index, [turn, apart, wide]] of ([[0.3, 2.3, 0.03], [1.25, 3.1, 0.034], [2.2, 1.9, 0.02], [0.85, 1.2, 0.012]] as const).entries()) {
     const across = worldPosition.x.mul(Math.cos(turn)).add(worldPosition.z.mul(Math.sin(turn))).add(drift(0.8, index * 5, flat).mul(0.16)).add(drift(4.5, index * 3, flat).mul(0.018)).div(apart).add(index * 0.37);
     const off = across.fract().sub(0.5).mul(apart).toVar();
     const lives = smoothstep(float(-0.16), float(0.02), drift(0.42, 70 + index * 9, vec3(worldPosition.x, across.floor().mul(7.3), worldPosition.z) as unknown as Vec3));
@@ -111,16 +168,18 @@ export async function aurora(stage: SceneStage): Promise<void> {
     cracks = max(cracks, edge.mul(0.8).add(plane).mul(lives)) as unknown as Float;
   }
   const crowded = smoothstep(float(0.05), float(0.45), cloud(0.55, 31, flat));
-  const bubbles = max(smoothstep(float(0.2), float(0.12), scatterField(flat.mul(11) as unknown as Vec3)).mul(0.22), smoothstep(float(0.22), float(0.1), scatterField(flat.mul(27) as unknown as Vec3)).mul(0.35)).mul(crowded);
-  const cloudy = smoothstep(float(-0.1), float(0.55), cloud(0.38, 41, flat)).mul(0.32);
-  const clear = mix(vec3(0.006, 0.028, 0.04), lens.colour.mul(vec3(0.3, 0.5, 0.6)), cloudy);
+  const bubbles = max(smoothstep(float(0.2), float(0.12), scatterField(shallow.mul(11) as unknown as Vec3)).mul(0.22), smoothstep(float(0.22), float(0.1), scatterField(deepDown.mul(17) as unknown as Vec3)).mul(0.35)).mul(crowded);
+  // Milky ice floats in the clear, sheets of old fracture hang below, and under them the bed is black.
+  const cloudy = smoothstep(float(-0.1), float(0.5), cloud(0.6, 41, shallow).add(drift(5, 43, shallow).mul(0.12))).mul(0.45).toVar();
+  const veils = smoothstep(float(0.07), float(0), drift(0.7, 47, deepDown).abs()).mul(0.5).add(smoothstep(float(0), float(0.5), cloud(0.8, 49, deepDown)).mul(0.5)).toVar();
+  const clear = mix(mix(vec3(0.003, 0.014, 0.022), vec3(0.012, 0.1, 0.13), veils), lens.colour.mul(vec3(0.34, 0.6, 0.7)), cloudy);
   const sheet = {
     ...calmed(lens, float(0.03) as unknown as Float), colour: mix(clear, vec3(0.5, 0.68, 0.76), max(cracks, bubbles).clamp(0, 1)) as unknown as Vec3,
     roughness: mix(float(0.07), float(0.3), max(cracks, cloudy)) as unknown as Float, occlusion: float(1) as unknown as Float
   };
   // Dry snow blows along the ice in tongues and lodges against the banks.
   const blown = cloud(0.5, 11, vec3(worldPosition.x.mul(0.8).add(worldPosition.z.mul(0.5)), 0, worldPosition.z.mul(2.1).sub(worldPosition.x)) as unknown as Vec3).add(drift(6, 13, flat).mul(0.09)).add(paint.w.mul(0.32));
-  const swept = smoothstep(float(0.52), float(0.48), paint.x).mul(smoothstep(float(0.54), float(0.26), blown).mul(0.93).add(0.07));
+  const swept = smoothstep(float(0.52), float(0.48), paint.x).mul(smoothstep(float(0.44), float(0.33), blown.add(drift(23, 15, flat).mul(0.05))).mul(0.95).add(0.05));
   const turfy = tinted(ground(turf, 1.3), 0.9);
   let floor = mixLayers(white, turfy, smoothstep(float(0.62), float(0.85), paint.y.add(cloud(1.6, 15).mul(0.4))).mul(0.85) as unknown as Float);
   floor = tinted(floor, paint.z.mul(-0.16).add(1) as unknown as Float);
@@ -132,37 +191,51 @@ export async function aurora(stage: SceneStage): Promise<void> {
   stage.add(terrain({ x: [-60, 60], z: [64, 3] }, 360, 260, lie, 2.2, masks, 1.8), floor, false);
 
   // The glacier's end: leaning seracs, blue where they have split.
-  const [cliff, stones, caps, icicles] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
+  const [cliff, fallen, stones, caps, icicles] = [new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture(), new Sculpture()];
   const front = curve([[-19.5, 0, -5], [-15.6, 0, -9.4], [-12.6, 0, -14.2], [-9.4, 0, -18.6], [-5.2, 0, -21.6], [0.4, 0, -25.4], [7, 0, -30], [16, 0, -36], [30, 0, -42]], 14);
-  addIcefall(cliff, icicles, { foot: front, lie, tall: (along) => 0.4 + 8.2 * step(0, 9, along) * (1 + 0.26 * fractal(along * 0.13, 1, 0, 343, 2)) }, 347);
+  addIcefall(cliff, fallen, icicles, { foot: front, lie, tall: (along) => 0.4 + 8.2 * step(0, 9, along) * (1 + 0.26 * fractal(along * 0.13, 1, 0, 343, 2)) }, 347);
   const blue = carved(ice, 1.2, 0.8);
   const steepness = smoothstep(float(0.85), float(0.35), worldNormal.y);
   const deepIn = piece.x.clamp(0, 1);
   // Weather has whitened the skin of the ice; blue shows where it has lately split, and in bands of clear ice.
   const strata = drift(1, 61, vec3(worldPosition.x.mul(0.12), worldPosition.y.mul(1.5).add(cloud(0.3, 63).mul(0.8)), worldPosition.z.mul(0.12)) as unknown as Vec3);
   const fresh = smoothstep(float(-0.1), float(0.5), cloud(0.28, 25).add(strata.mul(0.5))).mul(0.65).add(deepIn.mul(0.6)).clamp(0, 1);
-  const body = mix(vec3(0.42, 0.58, 0.66), vec3(0.07, 0.3, 0.44), fresh).mul(blue.colour.g.mul(0.9).add(0.55));
+  const body = mix(vec3(0.46, 0.62, 0.7), vec3(0.035, 0.24, 0.42), fresh).mul(blue.colour.g.mul(0.9).add(0.55));
   const split = { ...calmed(blue, float(0.6) as unknown as Float), colour: body as unknown as Vec3, roughness: mix(float(0.5), float(0.16), fresh) as unknown as Float };
   const laden = smoothstep(float(0.44), float(0.62), worldNormal.y.add(cloud(1.1, 9).mul(0.18)).add(drift(7, 3).mul(0.05)));
-  const capped = max(laden, smoothstep(float(0.02), float(0.09), piece.z.add(drift(1.3, 77).mul(0.02))));
+  const capped = max(laden, smoothstep(float(0.05), float(0.11), piece.z.add(drift(1.3, 77).mul(0.03))));
   const glacier = mixLayers(split, white, capped as unknown as Float);
   stage.add(cliff.geometry(), (material) => {
     wear(material, glacier);
     // Light that has gone some way into old ice comes out of it blue, and the sky's own light catches along the brink.
     const rim = smoothstep(float(0.86), float(1), piece.y).mul(smoothstep(float(0.02), float(0), piece.z)).mul(steepness);
-    material.emissiveNode = vec3(0.003, 0.05, 0.08).mul(deepIn.mul(1.3).add(fresh.mul(0.4))).add(vec3(0.02, 0.16, 0.1).mul(rim)).mul(capped.oneMinus());
+    material.emissiveNode = vec3(0.002, 0.055, 0.11).mul(deepIn.mul(1.5).add(fresh.mul(0.4))).add(vec3(0.02, 0.16, 0.1).mul(rim)).mul(capped.oneMinus()).add(vec3(0.001, 0.02, 0.032).mul(capped));
   });
+  // The fallen pieces are clear old ice, dusted on top, with a paler bruise here and there.
+  const bruised = smoothstep(float(-0.15), float(0.35), cloud(1.6, 29)).mul(0.75).add(0.1);
+  const lump = mixLayers({ ...calmed(blue, float(0.5) as unknown as Float), colour: mix(vec3(0.05, 0.27, 0.42), vec3(0.42, 0.58, 0.66), bruised).mul(blue.colour.g.mul(0.9).add(0.55)) as unknown as Vec3, roughness: float(0.3) as unknown as Float, glow: vec3(0.001, 0.022, 0.04) as unknown as Vec3 }, white, laden as unknown as Float);
+  stage.add(fallen.geometry(), lump);
   for (const [x, z, size, flat] of ROCKS) {
     const at = [x, lie(x, z) - size * 0.12, z] as const;
     const detail = Math.round(size * 110 + 32);
     addStone(stones, at, size, detail, Math.round(x * 30) + 400, flat);
     addSnowCap(caps, at, size, detail, Math.round(x * 30) + 400, flat, 0.02 + size * 0.07, 0.6);
   }
+  // Bits of the bank have broken off and lie on the ice under it.
+  for (let index = 0; index < 150; index += 1) {
+    const z = random.between(-15, 3);
+    const side = random.next() < 0.5 ? -1 : 1;
+    const x = streamAt(z) + side * (halfAt(z) - random.next() ** 2 * 0.6 + 0.12);
+    if (fractal(z * 0.8, side * 3, 0, 333, 2) < 0) continue;
+    const size = 0.02 + 0.075 * random.next() ** 2.5;
+    if (lie(x, z) > 0.12) continue;
+    addStone(caps, [x, lie(x, z) + size * 0.12, z], size, 10 + Math.round(size * 90), 1700 + index, random.between(0.4, 0.65));
+  }
   stage.add(stones.geometry(), await stage.coat(wrapped(stone, 1.5, 1.3), [{ layer: 'frost', amount: 0.5 }]));
 
   // The hall. Snow has come up to its sills and lies a metre thick along its roof.
   const yard = new Yard();
-  const base = lie(2.4, -11.4) - 0.22;
+  const base = lie(2.4, -11.4) - 0.72;
   const frame = new Matrix4().makeRotationY(HALL_YAW).setPosition(HALL[0], base, HALL[1]);
   const spot = (x: number, y: number, z: number): Triple => { const point = new Vector3(x, y, z).applyMatrix4(frame); return [point.x, point.y, point.z]; };
   const common = { plinth: 0.4, walls: 'logs', roof: 'bare', carved: true } as const;
@@ -178,12 +251,12 @@ export async function aurora(stage: SceneStage): Promise<void> {
   for (const [which, part] of [house, porch, wing].entries()) {
   buildHouse(yard, part);
   const own = new Matrix4().makeRotationY(part.yaw).setPosition(...part.at as Triple);
-  const thick = which === 0 ? 0.62 : 0.44;
+  const thick = which === 0 ? 0.36 : 0.26;
   for (const [side, { matrix, run, long }] of slopes(own, part).entries()) {
     const index = side + which * 10;
     addBlock(roof, matrix.clone().multiply(moved(0, run / 2, 0.05)), [long, run, 0.12], { bevel: 0.02, bevelSteps: 2, spacing: 0.1, lumps: 0.03, lumpMetres: 1.2, chips: 0.04, chipMetres: 0.2 }, 420 + index);
     // The lower courses have been swept by wind; above them a winter's falls lie in one quilt.
-    addBlock(caps, matrix.clone().multiply(new Matrix4().makeRotationX(0.04).setPosition(0, run * 0.53, 0.1 + thick / 2)), [long + 0.16, run * 0.99, thick], { ...PILLOW, bevel: thick * 0.46, lumps: 0.16, lumpMetres: 1.1 }, 430 + index);
+    addBlock(caps, matrix.clone().multiply(new Matrix4().makeRotationX(0.04).setPosition(0, run * 0.53, 0.1 + thick / 2)), [long + 0.16, run * 0.99, thick], { ...PILLOW, bevel: thick * 0.42, lumps: 0.075, lumpMetres: 1.3 }, 430 + index);
     let x = -long / 2 + 0.1;
     while (x < long / 2) {
       const cluster = fractal(x * 0.9, index, 0, 433, 2);
@@ -195,7 +268,7 @@ export async function aurora(stage: SceneStage): Promise<void> {
       x += random.between(0.06, 0.2);
     }
   }
-  addBlock(caps, own.clone().multiply(moved(0, part.wall + part.rise + thick * 0.72, 0)), [thick * 1.9, thick * 0.95, part.depth + part.over![0] * 2 + 0.1], { ...PILLOW, bevel: thick * 0.4, lumps: 0.12 }, 436 + which);
+  addBlock(caps, own.clone().multiply(moved(0, part.wall + part.rise + thick * 0.8, 0)), [thick * 2.3, thick * 0.95, part.depth + part.over![0] * 2 + 0.1], { ...PILLOW, bevel: thick * 0.4, lumps: 0.06 }, 436 + which);
   // Heavy beams cross over each gable and stand up beyond it.
   for (const end of [1, -1]) {
     const z = end * (part.depth / 2 + part.over![0] - 0.08);
@@ -219,7 +292,7 @@ export async function aurora(stage: SceneStage): Promise<void> {
   plume(stage, spot(0, 6.6, -1.2), 8, 3.4, [0.2, 0.24, 0.26], 0.45, 5);
 
   // Somebody has just come in with wood: the sledge stands by the path, a torch stuck in the drift beside it.
-  const sledge = turned(2.35, lie(2.35, -6.1) + 0.03, -6.1, 0.42);
+  const sledge = turned(SLEDGE[0], lie(SLEDGE[0], SLEDGE[1]) + 0.03, SLEDGE[1], SLEDGE[2]);
   const on = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z).applyMatrix4(sledge);
   for (const side of [-1, 1]) {
     addTube(yard.wood, curve([[side * 0.36, 0.03, -0.85], [side * 0.36, 0.03, 0.55], [side * 0.36, 0.14, 0.85], [side * 0.33, 0.42, 1.02], [side * 0.3, 0.5, 0.9]], 8).map((point) => point.applyMatrix4(sledge)), () => 0.032, { around: 10 }, 480 + side);
@@ -290,10 +363,10 @@ export async function aurora(stage: SceneStage): Promise<void> {
   raiseHills(stage, { near: 62, far: 120, foot: 0, rise: 17, hills: 0.12, from: 65, to: -65, low: '#5b7688', high: '#8fa9b6', trees: 380, treeMetres: 8, leaf: '#14262c', seed: 81, snow: 0.35 });
   raiseHills(stage, { near: 140, far: 260, foot: 0, rise: 74, hills: 0.085, from: 65, to: -65, low: '#40586c', high: '#9bb4c2', trees: 0, treeMetres: 1, leaf: '#000000', seed: 87 });
   stage.sun('#a9dce4', 1.05, MOON, [0.8, 1, -8], 17, 2.6, 0.02);
-  stage.fill('#5c9fb4', '#40567c', 0.42);
+  stage.fill('#5cb0a8', '#40567c', 0.5);
   stage.haze('#1f4450', 0.0088, 0.02, 8, 0.35);
   blow(stage, { count: 260, centre: [0, 2.2, -5], box: [15, 6, 15], wind: [0.22, -0.18, 0.08], size: 0.007, colour: [0.7, 0.9, 0.95], opacity: 0.6, sway: 0.25, seed: 19 });
-  stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 1.18, shadows: [0.92, 1, 1.07], highlights: [1.03, 1, 0.96], lift: [0.006, 0.012, 0.02], contrast: 1.08, saturation: 1.06, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.2, bloomThreshold: 0.95, vignette: 0.2 }, {
+  stage.compose({ occlusionSamples: 6, occlusionScale: 0.6, exposure: 1.18, shadows: [0.92, 1, 1.07], highlights: [1.03, 1, 0.96], lift: [0.006, 0.012, 0.02], contrast: 1.08, saturation: 1.06, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.2, bloomThreshold: 0.95, vignette: 0.2 }, {
     glows: yard.glows, mist: { colour: '#3c7078', density: 0.014, height: 1.2, level: 0.3, banks: 0.1 }
   });
 }
