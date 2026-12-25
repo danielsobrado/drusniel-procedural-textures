@@ -13,7 +13,7 @@ import { Sculpture, addBlock, addStone, groundAndPatch, terrain } from './shapes
 import type { SceneStage, Triple } from './stage';
 import { basket, handcart, pail, woodpile } from './stores';
 import { growTree, plantTrees } from './trees';
-import { plantUndergrowth, type Plant } from './undergrowth';
+import { plantUndergrowth, type CabbageKind, type Plant } from './undergrowth';
 
 const PITCH = 0.82;
 const SLANT = 0.17;
@@ -171,7 +171,8 @@ function crops(stage: SceneStage, random: Random): void {
   for (const row of [-1, -2]) sow(heads, row, 0.9, -9.4, 0.46, 0.34, 0.72, 0.08);
   sow(heads, 2, 0.4, -5.2, 0.48, 0.3, 0.64, 0.12);
   // Two already cut, in the basket.
-  for (const [dx, dz, high] of [[-0.04, 0.03, 0.12], [0.08, -0.05, 0.14]] as const) heads.push({ at: [rowAt(1.55, -0.35) + dx, lie(rowAt(1.55, -0.35), -0.35) + high, -0.35 + dz], size: 0.27, turn: dx * 40, tilt: [dx * 4, 0.2] });
+  const cut: Plant[] = [];
+  for (const [dx, dz, high] of [[-0.045, 0.03, 0.15], [0.07, -0.05, 0.165]] as const) cut.push({ at: [rowAt(1.55, -0.35) + dx, lie(rowAt(1.55, -0.35), -0.35) + high, -0.35 + dz], size: 0.25, turn: dx * 40, tilt: [dx * 4, 0.2] });
   sow(leeks, 1, -1.7, -9.4, 0.13, 0.7, 1.15, 0.1);
   sow(leeks, 2, -5.7, -9.4, 0.14, 0.7, 1.1, 0.1);
   sow(sprouts, 0, 1.3, -9.2, 0.17, 0.13, 0.27, 0.15);
@@ -183,14 +184,24 @@ function crops(stage: SceneStage, random: Random): void {
   plantUndergrowth(stage, 'leek', stalks, { dark: [0.04, 0.1, 0.04], light: [0.17, 0.27, 0.11], through: [0.3, 0.44, 0.12] }, 82);
   plantUndergrowth(stage, 'herb', shoots, LEAFY, 83);
   const greens = (list: readonly Plant[]): void => {
-    // Three plants of different age and make, and no two in a row alike.
-    for (const kind of [0, 1, 2]) {
-      plantUndergrowth(stage, 'cabbage', list.filter((_, index) => (index * 7 + Math.floor(index / 3)) % 3 === kind).map((plant) => ({ ...plant, size: plant.size * [1, 0.86, 1.14][kind]! })), {
-        ...([{ dark: [0.03, 0.075, 0.035], light: [0.17, 0.27, 0.13] }, { dark: [0.05, 0.085, 0.022], light: [0.27, 0.34, 0.1] }, { dark: [0.03, 0.06, 0.045], light: [0.14, 0.215, 0.145] }] as const)[kind]!, through: [0.19, 0.31, 0.06], strength: 1
-      }, 81 + kind * 5);
+    // They were not all set out in one week, nor did all of them thrive.
+    const draw = new Random(list.length + 5);
+    const sorts: Array<{ kind: CabbageKind; scale: number; share: number; dark: Triple; light: Triple; plants: Plant[] }> = [
+      { kind: 'cabbage', scale: 1.05, share: 0.2, dark: [0.03, 0.075, 0.035], light: [0.17, 0.27, 0.13], plants: [] },
+      { kind: 'hearted', scale: 1.08, share: 0.46, dark: [0.03, 0.062, 0.042], light: [0.19, 0.27, 0.165], plants: [] },
+      { kind: 'rosette', scale: 0.62, share: 0.66, dark: [0.045, 0.09, 0.025], light: [0.22, 0.32, 0.1], plants: [] },
+      { kind: 'ragged', scale: 1.12, share: 0.86, dark: [0.05, 0.07, 0.028], light: [0.24, 0.26, 0.1], plants: [] },
+      { kind: 'stunted', scale: 0.46, share: 1, dark: [0.06, 0.075, 0.025], light: [0.3, 0.29, 0.09], plants: [] }
+    ];
+    for (const plant of list) {
+      const lot = draw.next();
+      const sort = sorts.find(({ share }) => lot <= share)!;
+      sort.plants.push({ ...plant, size: plant.size * sort.scale * draw.between(0.85, 1.15) });
     }
+    for (const [index, { kind, plants, dark, light }] of sorts.entries()) if (plants.length > 0) plantUndergrowth(stage, kind, plants, { dark, light, through: [0.17, 0.28, 0.06], strength: 0.85 }, 81 + index * 5);
   };
   greens(hind);
+  plantUndergrowth(stage, 'cabbage', cut, { dark: [0.03, 0.075, 0.035], light: [0.17, 0.27, 0.13], through: [0.17, 0.28, 0.06], strength: 0.85 }, 81);
   greens(heads);
   plantUndergrowth(stage, 'leek', leeks, { dark: [0.04, 0.1, 0.04], light: [0.17, 0.27, 0.11], through: [0.3, 0.44, 0.12] }, 82);
   plantUndergrowth(stage, 'herb', sprouts, LEAFY, 83);
@@ -210,39 +221,48 @@ function crops(stage: SceneStage, random: Random): void {
   plantGrass(stage, barley, { root: [0.06, 0.11, 0.03], middle: [0.17, 0.29, 0.07], tip: [0.42, 0.46, 0.16], dry: [0.6, 0.46, 0.18], dryness: 0.22, glow: 0.04, through: [0.45, 0.55, 0.12] });
 }
 
-/** Beans up crossed poles, two rows leaning together under one long rod. */
+/** Beans up paired poles: each pair leans together from two ridges, is tied where it crosses, and carries one long rod in its forks. */
 function beans(stage: SceneStage, yard: Yard, random: Random): void {
   const vines: Plant[] = [];
-  const [near, far, cross] = [-2.2, -8.6, 1.86];
-  const frames = 11;
+  const [near, far, cross] = [-2.35, -8.5, 1.9];
+  const frames = 8;
   const ridge = (z: number): number => (rowAt(-4, z) + rowAt(-3, z)) / 2;
+  const level = (lie(ridge(near), near) + lie(ridge(far), far)) / 2 + cross;
+  /** Withy bound round a crossing whose rod runs along z. */
+  const tie = (at: Vector3, girth: number, long: number, seed: number): void => {
+    addTube(yard.straw, Array.from({ length: 52 }, (_, step) => at.clone().add(new Vector3(Math.cos(step * 0.6) * girth, Math.sin(step * 0.6) * girth, (step / 51 - 0.5) * long))), () => 0.0058, { around: 5, tone: 0.5 }, seed);
+  };
+  const rails: [Vector3[], Vector3[]] = [[], []];
   for (let index = 0; index < frames; index += 1) {
-    const z = near + (far - near) * index / (frames - 1);
-    const middle = ridge(z);
-    // Each pair crosses at one height, one pole just before the other, and is bound there under the ridge pole.
+    const z = near + (far - near) * index / (frames - 1) + (index % (frames - 1) === 0 ? 0 : random.around(0.07));
+    const fork = new Vector3(ridge(z), level, z);
     for (const side of [-1, 1]) {
-      const foot = new Vector3(rowAt(side < 0 ? -4 : -3, z), 0, z + side * 0.022);
+      // The two of a pair pass each other just under the rod, one before and one behind.
+      const past = side * 0.021;
+      const foot = new Vector3(rowAt(side < 0 ? -4 : -3, z), 0, z + past);
       foot.y = lie(foot.x, z);
-      const crotch = new Vector3(middle, lie(middle, z) + cross + 0.12, z + side * 0.022);
-      const way = crotch.clone().sub(foot);
+      const way = new Vector3(fork.x, fork.y, z + past).sub(foot);
       const point = (t: number): Vector3 => foot.clone().addScaledVector(way, t);
-      addTube(yard.wood, [point(-0.06), point(0.5).add(new Vector3(random.around(0.012), 0, random.around(0.012))), point(1), point(1.14 + random.next() * 0.05)], (t) => 0.021 - t * 0.007, { around: 8, sawn: true, lumps: 0.003, lumpMetres: 0.12 }, 900 + index * 2 + side);
-      if (random.next() < 0.06) continue;
-      vines.push({ at: [foot.x, foot.y, foot.z], size: random.between(1.3, 1.95), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
-      vines.push({ at: [foot.x, foot.y, foot.z], size: random.between(0.7, 1.3), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
+      const bow = random.around(0.014);
+      addTube(yard.wood, [point(-0.07), point(0.5).add(new Vector3(bow, 0, 0)), point(1), point(1.075 + random.next() * 0.035)], (t) => 0.021 - t * 0.006, { around: 9, sawn: true, lumps: 0.003, lumpMetres: 0.12 }, 900 + index * 2 + (side + 1) / 2);
+      rails[side < 0 ? 0 : 1].push(point(0.42).add(new Vector3(side * 0.03 + bow, 0, 0)));
+      if (index === 3 && side > 0) continue;
+      vines.push({ at: [foot.x, foot.y - 0.02, foot.z], size: random.between(1.45, 1.95), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
+      vines.push({ at: [foot.x, foot.y - 0.02, foot.z], size: random.between(0.8, 1.35), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
     }
-    const knot = new Vector3(middle, lie(middle, z) + cross + 0.12, z);
-    addTube(yard.straw, Array.from({ length: 46 }, (_, step) => knot.clone().add(new Vector3(Math.cos(step * 0.55) * 0.036, Math.sin(step * 0.55) * 0.036 + 0.012, (step / 45 - 0.5) * 0.085))), () => 0.0055, { around: 5, tone: 0.5 }, 930 + index);
+    tie(fork.clone().add(new Vector3(0, 0.012, 0)), 0.046, 0.075, 930 + index);
   }
-  const high = (z: number): number => lie(ridge(z), z) + cross + 0.162;
-  for (const [from, to] of [[near + 0.22, -5.6], [-5.2, far - 0.22]] as const) addTube(yard.wood, [from, (from * 2 + to) / 3, (from + to * 2) / 3, to].map((z) => new Vector3(ridge(z) + (from > -5 ? 0.012 : -0.012), high(z), z)), (t) => 0.021 - t * 0.004, { around: 8, sawn: true, lumps: 0.003, lumpMetres: 0.15 }, 950);
-  // A stay at either end keeps the row from racking.
-  for (const [z, lean] of [[near, -1], [far, 1]] as const) {
-    const foot = new Vector3(ridge(z + lean * 1.05) - 0.1, 0, z + lean * 1.05);
-    foot.y = lie(foot.x, foot.z) - 0.06;
-    addTube(yard.wood, [foot, new Vector3(ridge(z), high(z) - 0.05, z)], () => 0.018, { around: 8, sawn: true }, 960 + lean);
+  // The rod lies in the forks from one end to the other, in two lengths that overlap; a thin rail runs along either side.
+  for (const [from, to, aside] of [[near + 0.28, -5.7, 0.013], [-5.1, far - 0.28, -0.013]] as const) {
+    addTube(yard.wood, [from, (from * 2 + to) / 3, (from + to * 2) / 3, to].map((z, at) => new Vector3(ridge(z) + aside, level + 0.047 + (at % 3 === 0 ? 0 : random.around(0.008)), z)), (t) => 0.021 - t * 0.004, { around: 9, sawn: true, lumps: 0.003, lumpMetres: 0.15 }, 950);
   }
-  plantUndergrowth(stage, 'bean', vines, LEAFY, 84);
+  for (const [index, rail] of rails.entries()) {
+    const [first, last] = [rail[0]!, rail[rail.length - 1]!];
+    addTube(yard.wood, [first.clone().add(new Vector3(0, 0, 0.16)), ...rail, last.clone().add(new Vector3(0, 0, -0.16))], () => 0.0125, { around: 7, sawn: true, lumps: 0.002, lumpMetres: 0.1 }, 956 + index);
+    for (const [at, place] of rail.entries()) tie(place.clone().add(new Vector3(index === 0 ? 0.015 : -0.015, 0, 0)), 0.031, 0.035, 970 + index * 10 + at);
+  }
+  plantUndergrowth(stage, 'bean', vines.filter((_, index) => index % 3 !== 0), LEAFY, 84);
+  plantUndergrowth(stage, 'bean', vines.filter((_, index) => index % 3 === 0), LEAFY, 89);
 }
 
 /** Rough grass round the plot, weeds along the fence, an apple tree by the hut and spruces beyond. */
