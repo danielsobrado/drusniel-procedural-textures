@@ -22,7 +22,7 @@ const HEADING = -0.92;
 const STACK = [-13.5, -30] as const;
 /** Rock that stands clear of the sea: [x, z, half widths, height, lean x and z, share of girth at the top, bed, spacing, seed]. */
 const STACKS = [
-  [-13.8, -30, 3.7, 3.1, 16.5, 1.1, 0, 0.55, 1.15, 0.1, 231], [-17.4, -31.2, 2.7, 2.6, 8.6, -0.5, 0, 0.62, 1, 0.1, 232], [-7.6, -28.6, 1.15, 1, 4.6, 0.5, 0, 0.5, 0.8, 0.08, 233],
+  [-13.8, -30, 3.7, 3.1, 16.5, 1.1, 0, 0.55, 1.15, 0.1, 231], [-17.4, -31.2, 2.7, 2.6, 8.6, -0.5, 0, 0.62, 1, 0.1, 232], [-7.4, -28.4, 1.7, 1.2, 3.5, 1.3, 0.2, 0.5, 0.62, 0.08, 243],
   [-58, -122, 11, 9, 31, 5, 0, 0.6, 3, 0.45, 234], [-79, -130, 15, 10, 19, 0, 0, 0.75, 2.6, 0.5, 235],
   [31, 47, 5, 4, 15, -2, 0, 0.55, 1.6, 0.22, 236], [37.5, 49, 3.4, 3, 6.5, 1, 0, 0.6, 1.2, 0.22, 237], [-30, 40, 3.2, 3.6, 8.5, 0.8, 0, 0.6, 1.2, 0.2, 238],
   [-95, 190, 70, 26, 24, 0, 0, 0.72, 5, 1.6, 239], [20, 230, 60, 24, 13, 0, 0, 0.75, 4, 1.6, 240]
@@ -66,9 +66,9 @@ export async function sea(stage: SceneStage): Promise<void> {
     const [bow, waist, stern] = [level(5.5, 0, seconds), level(0, 0, seconds), level(-5.5, 0, seconds)];
     const [port, starboard] = [level(0, 1.6, seconds), level(0, -1.6, seconds)];
     const pitch = -Math.atan2(bow - stern, 11) * 0.75;
-    const roll = Math.atan2(port - starboard, 3.2) * 0.45 - 0.035;
+    const roll = Math.atan2(port - starboard, 3.2) * 0.85 - 0.02;
     const turn = new Quaternion().setFromAxisAngle(abeam, pitch).multiply(new Quaternion().setFromAxisAngle(ahead, roll));
-    const matrix = new Matrix4().makeTranslation(centre.x, (bow + waist * 2 + stern) / 4, centre.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-centre.x, 0, -centre.z));
+    const matrix = new Matrix4().makeTranslation(centre.x, (bow + waist * 2 + stern) / 4 - 0.07, centre.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-centre.x, 0, -centre.z));
     for (const mesh of pose) {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(matrix);
@@ -81,7 +81,10 @@ export async function sea(stage: SceneStage): Promise<void> {
   for (const [x, z, rx, rz, tall, lx, lz, top, bed, spacing, seed] of STACKS) addSeaStack(stack, { at: [x, 0, z], reach: [rx, rz], tall, lean: [lx, lz], top, bed, spacing }, seed);
   for (const [index, [x, z, reach]] of SKERRIES.entries()) addStone(skerries, [x, reach * 0.12 - 0.12, z], reach, Math.round(60 + (z > -8 ? reach * 70 : reach * 16)), 240 + index, 0.5);
   for (const [x, z, size, y] of [[-3.35, -3.95, 0.3, 0.42], [-3, -3.8, 0.18, 0.32], [-2.2, -4.2, 0.24, 0.3], [-5.1, -4.9, 0.4, 0.4]] as const) addStone(skerries, [x, y, z], size, 34, Math.round(260 + x * 10), 0.7);
-  const barnacled = tinted(wrapped(rock, 1.5, 1), cloud(0.3, 5).mul(0.35).add(1.05) as unknown as Float);
+  // Two cuts of the rock at unlike sizes take turns, so that neither can be counted up the stack.
+  const slid = vec3(worldPosition.x.mul(0.86).add(worldPosition.z.mul(0.5)), worldPosition.y.add(3.7), worldPosition.z.mul(0.86).sub(worldPosition.x.mul(0.5))) as unknown as Vec3;
+  const twice = mixLayers(wrapped(rock, 1.5, 1), wrapped(rock, 1.7, 0.41, slid), smoothstep(float(-0.16), float(0.16), cloud(0.31, 35).add(drift(1.9, 37).mul(0.12))) as unknown as Float);
+  const barnacled = tinted(twice, cloud(0.3, 5).mul(0.35).add(1.05) as unknown as Float);
   // Barnacles keep to the reach of the waves. Above it the beds of the rock show, each a little different.
   const beds = mix(vec3(0.15, 0.125, 0.105), vec3(0.32, 0.25, 0.185), smoothstep(float(0.2), float(0.8), piece.x.add(cloud(0.22, 27).mul(0.45)).add(drift(1, 29, vec3(worldPosition.x.mul(0.2), worldPosition.y.mul(2.4), worldPosition.z.mul(0.2)) as unknown as Vec3).mul(0.3))));
   const dry = smoothstep(float(2.2), float(4.2), worldPosition.y.add(cloud(0.7, 25).mul(1.2)));
@@ -125,27 +128,42 @@ export async function sea(stage: SceneStage): Promise<void> {
     // Water that has moved sideways with the swell foams where it is now, not where it came from.
     const { along, across } = place(worldPosition.xz as unknown as Vec2);
     const aside = abs(across);
-    const beside = collar(aside.sub(drawn(along)) as unknown as Float, 1.25, at).mul(1.5).mul(smoothstep(float(-SHIP.long - 0.5), float(-SHIP.long + 1), along)).mul(smoothstep(float(SHIP.long + 0.6), float(SHIP.long - 0.8), along));
+    const fray = cloud(0.5, 53, vec3(along.mul(0.45), 0, across.mul(1.5)) as unknown as Vec3).toVar();
+    const beside = collar(aside.sub(drawn(along)) as unknown as Float, 1.05, at).mul(fray.mul(0.9).add(1.25)).mul(smoothstep(float(-SHIP.long - 0.5), float(-SHIP.long + 1), along)).mul(smoothstep(float(SHIP.long + 0.6), float(SHIP.long - 0.8), along));
     // Two waves open from her stem, and a road of broken water lies behind her.
     const back = float(SHIP.long).sub(along);
-    const arms = smoothstep(back.mul(0.07).add(0.7), float(0), abs(aside.sub(back.mul(0.27).add(0.15)))).mul(1.2).mul(smoothstep(float(17), float(1), back)).mul(smoothstep(float(-0.5), float(0.4), back));
+    const arms = smoothstep(back.mul(0.07).add(0.7), float(0), abs(aside.sub(back.mul(0.27).add(0.3)))).mul(fray.mul(0.9).add(1.2)).mul(smoothstep(float(17), float(1), back)).mul(smoothstep(float(-0.5), float(0.4), back));
     const astern = float(-SHIP.long + 0.8).sub(along);
-    const wake = smoothstep(astern.mul(0.075).add(1.5), float(0.2), aside).mul(smoothstep(float(0), float(1), astern)).mul(smoothstep(float(46), float(3), astern)).mul(0.85);
+    const wake = smoothstep(astern.mul(0.075).add(1.5), float(0.2), aside).mul(smoothstep(float(0), float(1), astern)).mul(smoothstep(float(46), float(3), astern)).mul(fray.mul(1.1).add(0.72));
     return max(white, max(beside, max(arms, wake))) as unknown as Float;
   };
+  // She weighs tons: water piles up at her stem, falls away along her waist and closes in a heap behind the sternpost.
+  const pushed = (at: Vec2): Float => {
+    const { along, across } = place(at);
+    const aside = abs(across);
+    const clear = max(aside.sub(drawn(along)), 0);
+    const bell = (from: Float): Float => from.mul(from).negate().exp() as unknown as Float;
+    const back = max(float(SHIP.long).sub(along), 0);
+    const near = smoothstep(float(SHIP.long + 1.6), float(SHIP.long + 0.1), along);
+    const heap = bell(along.sub(SHIP.long - 0.9).div(1.35) as unknown as Float).mul(bell(clear.div(0.75) as unknown as Float)).mul(0.5);
+    const arm = bell(aside.sub(back.mul(0.27).add(0.45)).div(back.mul(0.035).add(0.42)) as unknown as Float).mul(back.div(-7.5).exp()).mul(near).mul(0.36);
+    const trough = bell(along.add(0.6).div(3.4) as unknown as Float).mul(bell(clear.sub(0.1).div(1) as unknown as Float)).mul(-0.1);
+    const close = bell(along.add(SHIP.long + 0.7).div(1.3) as unknown as Float).mul(bell(across.div(1.3) as unknown as Float)).mul(0.3);
+    return heap.add(arm).add(trough).add(close) as unknown as Float;
+  };
   layOcean(stage, {
-    swells: SWELLS, centre: [0, 0], deep: [0.008, 0.032, 0.042], shallow: [0.02, 0.085, 0.09], through: [0.05, 0.3, 0.22], foam: [0.78, 0.83, 0.84], sun: SUN, churned,
+    swells: SWELLS, centre: [0, 0], deep: [0.008, 0.032, 0.042], shallow: [0.02, 0.085, 0.09], through: [0.05, 0.3, 0.22], foam: [0.78, 0.83, 0.84], sun: SUN, churned, pushed,
     kept: () => {
       // Water is kept out of the hull itself, wherever the swell has carried it from.
       const { along, across } = place(worldPosition.xz as unknown as Vec2);
-      return smoothstep(float(-0.02), float(0.02), drawn(along).sub(abs(across))) as unknown as Float;
+      return smoothstep(float(-0.02), float(0.02), drawn(along).mul(0.96).sub(abs(across))) as unknown as Float;
     }
   });
   const spray = (x: number, y: number, z: number, box: readonly [number, number, number], count: number, size: number, wind: readonly [number, number, number], seed: number): void => {
     blow(stage, { count, centre: [x, y, z], box, wind, size, colour: [1.1, 1.05, 0.98], opacity: 0.42, sway: 0.2, seed });
   };
   const stem = centre.clone().addScaledVector(ahead, SHIP.long - 0.3);
-  spray(stem.x, 0.5, stem.z, [2.4, 1.1, 2.4], 500, 0.01, [0.9, 0.7, 0.6], 281);
+  spray(stem.x, 0.5, stem.z, [2.6, 1.3, 2.6], 1500, 0.011, [0.9, 0.7, 0.6], 281);
   burst(stage, [stem.x + 0.25, 0, stem.z + 0.9], 3.4, 1.7, 0.16, 0.75, 41);
   burst(stage, [stem.x + 2, -0.1, stem.z + 1.7], 3.2, 0.95, 0.2, 0.6, 42);
   for (const [x, z, wide, high, amount, seed] of [[-15.9, -27, 6.5, 4.2, 0.8, 43], [-11, -26.6, 5, 2.6, 0.7, 44], [-8.2, -27.2, 3, 1.6, 0.6, 45], [-19.8, -28.4, 4, 2, 0.6, 46], [29, 42.5, 8, 4.4, 0.7, 47], [-29, 36, 6, 3, 0.7, 48], [10.6, 10.2, 3.4, 1.5, 0.6, 49]] as const) burst(stage, [x, -0.3, z], wide, high, 0.14, amount, seed);

@@ -18,6 +18,8 @@ export interface Sea {
   foam: Triple;
   /** Further foam at a place: about ships and rocks. 1 is unbroken white. */
   churned?: (at: Vec2) => Float;
+  /** Metres by which something heavy lifts or sinks the water at a place in the world, over and above the swell. */
+  pushed?: (at: Vec2) => Float;
   /** 1 where a hull keeps the water out. */
   kept?: (at: Vec2) => Float;
   /** Direction to the sun. */
@@ -25,7 +27,7 @@ export interface Sea {
 }
 
 const GRAVITY = 9.81;
-const RINGS = 230;
+const RINGS = 310;
 const SECTORS = 420;
 const [NEAREST, FURTHEST] = [0.35, 420];
 const waveNumber = (length: number): number => Math.PI * 2 / length;
@@ -75,7 +77,7 @@ function sheet([cx, cz]: readonly [number, number]): BufferGeometry {
 
 /** An open sea of rolling swells that carry foam on their crests. */
 export function layOcean(stage: SceneStage, sea: Sea): Mesh {
-  const { swells, centre, churned, kept } = sea;
+  const { swells, centre, churned, pushed, kept } = sea;
   const rest = positionGeometry.xz as unknown as Vec2;
   const away = rest.sub(vec2(...centre)).length().toVar() as unknown as Float;
   let shift = vec3(0) as unknown as Vec3;
@@ -86,6 +88,7 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
     shift = shift.add(vec3(sin(angle).mul(-Math.cos(heading)), cos(angle), sin(angle).mul(-Math.sin(heading))).mul(share)) as unknown as Vec3;
   }
   const material = new MeshStandardNodeMaterial();
+  if (pushed !== undefined) shift = shift.add(vec3(0, pushed(rest.add(shift.xz) as unknown as Vec2), 0)) as unknown as Vec3;
   material.positionNode = positionGeometry.add(shift);
 
   const at = varying(rest) as unknown as Vec2;
@@ -105,15 +108,22 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
     crowd = crowd.add(cos(angle).mul(steep)) as unknown as Float;
     tall += height / 2;
   }
+  let heaped = float(0) as unknown as Float;
+  if (pushed !== undefined) {
+    const here = positionWorld.xz as unknown as Vec2;
+    heaped = pushed(here).toVar() as unknown as Float;
+    slope = slope.add(vec2(pushed(here.add(vec2(0.12, 0)) as unknown as Vec2).sub(heaped), pushed(here.add(vec2(0, 0.12)) as unknown as Vec2).sub(heaped)).div(0.12)) as unknown as Vec2;
+    lift = lift.add(heaped.mul(1.6)) as unknown as Float;
+  }
   // Catspaws: small chop blown along the swell, stronger in some places than others.
   const run = stage.clock.mul(0.5);
   const flat = vec3(at.x.add(run), run.mul(0.35), at.y.sub(run.mul(0.6))) as unknown as Vec3;
   const gust = cloud(0.05, 31, flat).mul(0.6).add(0.75).clamp(0.25, 1.3);
   // Wavelets lie across the wind, much longer than they are deep.
   const [wx, wz] = [Math.cos(swells[0]!.heading + 0.3), Math.sin(swells[0]!.heading + 0.3)];
-  const wind = vec3(flat.x.mul(wx).add(flat.z.mul(wz)), flat.y, flat.z.mul(wx).sub(flat.x.mul(wz)).mul(0.42)) as unknown as Vec3;
-  const chop = (perMetre: number, offset: number, share: number): Vec2 => vec2(wx, wz).mul(drift(perMetre, offset, wind)).add(vec2(-wz, wx).mul(drift(perMetre, offset + 11, wind)).mul(0.5)).mul(share).mul(smoothstep(float(330 / perMetre), float(45 / perMetre), far)) as unknown as Vec2;
-  const ripple = chop(0.55, 1, 0.2).add(chop(1.1, 3, 0.26)).add(chop(2.6, 5, 0.27)).add(chop(6.1, 7, 0.22)).add(chop(15, 9, 0.13)).mul(gust);
+  const wind = vec3(flat.x.mul(wx).add(flat.z.mul(wz)), flat.y, flat.z.mul(wx).sub(flat.x.mul(wz)).mul(0.3)) as unknown as Vec3;
+  const chop = (perMetre: number, offset: number, share: number): Vec2 => vec2(wx, wz).mul(drift(perMetre, offset, wind)).add(vec2(-wz, wx).mul(drift(perMetre, offset + 11, wind)).mul(0.5)).mul(share).mul(smoothstep(float(520 / perMetre), float(80 / perMetre), far)) as unknown as Vec2;
+  const ripple = chop(0.55, 1, 0.09).add(chop(1.1, 3, 0.15)).add(chop(2.6, 5, 0.15)).add(chop(6.1, 7, 0.25)).add(chop(15, 9, 0.32)).add(chop(37, 12, 0.24)).mul(gust);
   const bent = slope.add(ripple).toVar() as unknown as Vec2;
   const normal = normalize(vec3(bent.x.negate(), 1, bent.y.negate())).toVar() as unknown as Vec3;
 
@@ -122,8 +132,10 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
   const patches = cloud(0.16, 41, flat);
   const breaking = smoothstep(float(0.12), float(0.42), crowd.add(patches.mul(0.42)).add(drift(1.1, 71, wind).mul(0.1)));
   const stale = smoothstep(float(0.02), float(0.6), crowd.add(patches.mul(0.7))).mul(0.42);
-  const white = max(breaking.mul(1.05), stale).max(churned?.(at) ?? 0).clamp(0, 1.4);
-  const foam = smoothstep(float(0.92), float(1.22), white.add(lace.mul(0.62)).add(drift(9, 3, flat).mul(0.08))).toVar() as unknown as Float;
+  // Even the whitest water has holes in it: nothing is ever covered whole.
+  const torn = cloud(1.7, 45, wind).mul(0.3).add(drift(5.5, 47, flat).mul(0.16)).add(drift(19, 3, flat).mul(0.12));
+  const white = max(breaking.mul(0.95), stale).max(churned?.(at) ?? 0).clamp(0, 1);
+  const foam = smoothstep(float(0.94), float(1.26), white.mul(torn.add(1)).add(lace.mul(0.6))).toVar() as unknown as Float;
 
   // Sun behind a crest shines green through its thin top.
   const sun = new Vector3(...sea.sun).normalize();
@@ -133,7 +145,7 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
   const water = mix(vec3(...sea.deep), vec3(...sea.shallow), smoothstep(float(-0.5), float(0.9), lift.div(tall).add(patches.mul(0.3))));
   material.colorNode = mix(water, vec3(...sea.foam), foam);
   material.emissiveNode = vec3(...sea.through).mul(against.mul(0.85).add(0.15)).mul(thin).mul(foam.oneMinus());
-  material.roughnessNode = mix(smoothstep(float(10), float(260), far).mul(0.26).add(0.13), float(0.85), foam);
+  material.roughnessNode = mix(smoothstep(float(10), float(260), far).mul(0.25).add(0.16), float(0.85), foam);
   material.normalNode = normalize(cameraViewMatrix.transformDirection(normalize(mix(normal, normalize(normal.add(vec3(drift(5, 51, flat), 0, drift(5, 57, flat)).mul(0.5))), foam)))) as never;
   material.metalness = 0;
   if (kept !== undefined) {
@@ -141,7 +153,8 @@ export function layOcean(stage: SceneStage, sea: Sea): Mesh {
   }
   const mesh = new Mesh(sheet(centre), material);
   mesh.userData.isBoundless = true;
-  stage.put(mesh, false);
+  // Clear water takes no hard shadow on its skin; the light that would show one goes on down.
+  stage.put(mesh, false, false);
   return mesh;
 }
 

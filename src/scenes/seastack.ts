@@ -55,7 +55,7 @@ export function addSeaStack(into: Sculpture, stack: Stack, seed: number): void {
       const [px, pz] = [dx * rx * girth, dz * rz * girth];
       const joint = Math.exp(-((fractal(dx * 1.4 + place, y * 0.05, dz * 1.4, seed + 9, 2) / 0.035) ** 2));
       const scars = facets(px * 0.5 + place, y * 0.7, pz * 0.5, seed + 10, 0.012) * 0.75 + facets(px * 1.5, y * 2.1, pz * 1.5 + place, seed + 11, 0.015) * 0.13 + fractal(px * 2.6, y * 3.6, pz * 2.6, seed + 12, 3) * 0.035;
-      const size = Math.min((rx + rz) / 6, 1.4);
+      const size = Math.min(Math.max((rx + rz) / 6, 0.62), 1.4);
       const out = (ledge * 0.95 + scars - joint * 0.5) * size;
       const share = 1 - inwards;
       const [x, z] = [(px + dx * out) * share, (pz + dz * out) * share];
@@ -83,7 +83,9 @@ export function burst(stage: SceneStage, foot: Triple, wide: number, high: numbe
   const streaks = cloud(1, seed, vec3(fan.mul(wide * 1.1), at.y.mul(high * 0.55).sub(pulse), seed) as unknown as Vec3);
   const puffs = cloud(1, seed + 7, vec3(x.mul(wide * 0.9), at.y.mul(high * 1.6).sub(pulse), seed + 3) as unknown as Vec3).add(cloud(2.6, seed + 9, vec3(x.mul(wide), at.y.mul(high * 1.5).sub(pulse), seed) as unknown as Vec3).mul(0.5));
   const crest = float(0.62).add(cloud(1, seed + 13, vec3(x.mul(wide * 0.7), seed, 2) as unknown as Vec3).mul(0.75));
-  const body = smoothstep(float(0.05), float(1.15), crest.sub(at.y).mul(1.35).add(streaks.mul(0.5)).add(puffs.mul(0.95)).sub(fan.abs().pow(2).mul(0.75))) as unknown as Float;
+  // Drops, not smoke: the sheet breaks up into grains that are finer the further they have flown.
+  const grain = cloud(5, seed + 17, vec3(fan.mul(wide * 0.9), at.y.mul(high * 0.8).sub(pulse), seed + 5) as unknown as Vec3).mul(0.75).add(cloud(15, seed + 19, vec3(x.mul(wide * 0.7), at.y.mul(high * 0.9).sub(pulse), seed + 6) as unknown as Vec3).mul(at.y.mul(1.3).add(0.4)));
+  const body = smoothstep(float(0.2), float(0.95), crest.sub(at.y).mul(1.35).add(streaks.mul(0.5)).add(puffs.mul(0.95)).add(grain).sub(fan.abs().pow(2).mul(0.75))) as unknown as Float;
   material.colorNode = vec3(0.86, 0.84, 0.8).mul(puffs.mul(0.3).add(0.95));
   material.opacityNode = body.mul(smoothstep(float(1), float(0.45), at.y)).mul(smoothstep(float(1), float(0.7), at.x.sub(0.5).abs().mul(2))).mul(smoothstep(float(0), float(0.38), at.y.add(puffs.mul(0.16)))).mul(amount);
   const mesh = new Mesh(new PlaneGeometry(wide, high), material);
