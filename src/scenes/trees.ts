@@ -38,6 +38,10 @@ export interface TreeForm {
   roots: number;
   /** Leaf also fills the crown along its boughs, in flatter layers of uneven size, so that it closes to one mass with no bare arm in it. */
   isMassed?: boolean;
+  /** A second stem that parts from the trunk at this share of its height, heading `towards` (radians), and grows this long. */
+  fork?: { at: number; towards: number; metres: number };
+  /** Which way (radians) the crown reaches further, and by what share; it is as much shorter on the other side. */
+  lopsided?: readonly [number, number];
 }
 
 export interface Tree {
@@ -108,18 +112,28 @@ export function growTree(form: TreeForm, seed: number): Tree {
   };
 
   const crotch = bole.at(-1)!;
+  const isUneven = form.lopsided !== undefined || form.fork !== undefined;
+  let second: Vector3[] | null = null;
+  if (form.fork !== undefined) {
+    const { at, towards, metres } = form.fork;
+    second = walk(bole[Math.round(rings * at)]!, new Vector3(Math.cos(towards) * 0.62, 1, Math.sin(towards) * 0.62).normalize(), metres, 9, 0.12 * form.gnarl, 0.03);
+    branch(second, form.girth * 0.78, form.girth * 0.5, form.around, 0.08);
+  }
   for (let limb = 0; limb < form.limbs; limb += 1) {
     const isLeader = limb === 0;
     const angle = (limb + random.around(0.28)) / form.limbs * Math.PI * 2;
     const rise = isLeader ? 1.1 : random.between(0.22, 0.75);
-    const from = bole[bole.length - 1 - (isLeader ? 0 : Math.floor(random.next() * rings * (form.crown ?? 0.22)))]!.clone();
-    if (form.crown === undefined) from.lerp(crotch, 0.3);
+    const stem = second !== null && limb % 2 === 1 ? second : bole;
+    const from = stem[stem.length - 1 - (isLeader ? 0 : Math.floor(random.next() * (stem.length - 1) * (form.crown ?? 0.22)))]!.clone();
+    if (form.crown === undefined) from.lerp(stem.at(-1)!, 0.3);
     const heading = new Vector3(Math.cos(angle), rise, Math.sin(angle)).normalize();
-    const length = form.limbMetres * random.between(0.78, 1.2) * (isLeader ? form.isMassed === true ? 0.5 : 0.68 : 1);
+    const length = form.limbMetres * random.between(0.78, 1.2) * (isLeader ? form.isMassed === true ? 0.5 : 0.68 : 1) * (form.lopsided === undefined ? 1 : 1 + form.lopsided[1] * Math.cos(angle - form.lopsided[0]));
     const path = walk(from, heading, length, 11, 0.2 * form.gnarl, isLeader ? 0.02 : 0.035, form.isMassed === true && !isLeader ? 0.55 : 9);
     const thick = form.girth * random.between(0.42, 0.58);
-    branch(path, thick, thick * 0.3, Math.max(7, Math.round(form.around / 2.4)), 0.05);
+    branch(path, thick, thick * (isUneven ? 0.1 : 0.3), Math.max(7, Math.round(form.around / 2.4)), 0.05);
     if (form.isMassed === true) for (const stop of [7, 9, 11]) fill(path, stop);
+    // An uneven crown has limbs that reach beyond their boughs: they still end in leaf.
+    if (isUneven) for (const stop of [8, 10, 11]) sprays.push({ at: path[stop]!.clone(), reach: form.spray * 1.15, heading: headingAt(path, stop) });
     for (let bough = 0; bough < form.boughs; bough += 1) {
       const t = 0.28 + 0.72 * (bough + random.next() * 0.7) / form.boughs;
       const index = Math.min(Math.round(t * 11), 11);
@@ -223,6 +237,8 @@ export interface Foliage {
   strength?: number;
   /** Birch has white bark. */
   isBirch?: boolean;
+  /** Plain bark is furrowed, and greener towards the ground. */
+  isFurrowed?: boolean;
 }
 
 /** Stands one tree in many places: [x, y, z, scale, turn]. Its bark is a layer, or a plain dark brown for distant trees. */
@@ -240,7 +256,11 @@ export function plantTrees(stage: SceneStage, tree: Tree, places: ReadonlyArray<
     // Birch: chalk white, barred with dark scars, black at the foot and on the thin limbs.
     const bars = smoothstep(float(0.12), float(0.3), drift(1, 7, worldPosition.mul(vec3(3, 17, 3)) as unknown as Vec3));
     const pale = mix(vec3(0.42, 0.4, 0.36), vec3(0.05, 0.045, 0.04), bars.max(smoothstep(float(0.75), float(0.25), positionGeometry.y.add(cloud(3, 9).mul(0.4)))).max(smoothstep(float(3), float(4.6), positionGeometry.y)));
-    wooden.colorNode = foliage.isBirch === true ? pale : dull;
+    const furrows = smoothstep(float(-0.3), float(0.35), drift(1, 11, worldPosition.mul(vec3(9, 1.5, 9)) as unknown as Vec3));
+    // They run up the trunk only; on a limb that lies level they would be rings.
+    const upright = smoothstep(float(1.1), float(0.45), positionGeometry.xz.length());
+    const furrowed = mix(dull.mul(upright.mul(-0.5).add(1.1)), mix(vec3(0.15, 0.12, 0.09), vec3(0.075, 0.1, 0.035), smoothstep(float(1.5), float(0.1), positionGeometry.y.add(cloud(1.4, 13).mul(0.9)))), furrows.mul(upright.mul(0.65).add(0.35)));
+    wooden.colorNode = foliage.isBirch === true ? pale : foliage.isFurrowed === true ? furrowed : dull;
     wooden.roughness = 0.95;
   }
   const [crowns, woods] = [new InstancedMesh(tree.leaves, material, places.length), new InstancedMesh(tree.wood, wooden, places.length)];

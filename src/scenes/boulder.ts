@@ -11,7 +11,7 @@ import { Random, facets, fractal, noise, smoothstep as step } from './noise';
 import { Seats } from './seats';
 import { Sculpture, addBoulder, addStone, terrain, type Point } from './shapes';
 import type { SceneStage, Triple } from './stage';
-import { growTree, plantTrees, type Tree } from './trees';
+import { growTree, plantTrees, type Tree, type TreeForm } from './trees';
 import { plantUndergrowth, type Plant } from './undergrowth';
 
 const TREE = [-4.5, -13.4] as const;
@@ -340,18 +340,37 @@ async function woods(stage: SceneStage, timber: BakedSurface): Promise<void> {
   plantTrees(stage, great, [[x, lie(x, z), z, 0.94, 0.4]], { dark: [0.03, 0.075, 0.018], light: [0.17, 0.27, 0.05], through: [0.16, 0.25, 0.028], strength: 1.15 }, bark);
 
   const random = new Random(15);
+  // Five habits: spreading, tall, forked low down, bent by the wind, and squat; each with its own bole, roots and lopsided crown.
+  const habits: ReadonlyArray<Omit<TreeForm, 'leaves' | 'spray' | 'leafMetres' | 'around'>> = [
+    { trunk: 2.3, girth: 0.25, lean: [0.45, 0.1], limbs: 6, boughs: 4, twigs: 3, limbMetres: 3, boughMetres: 1.45, twigMetres: 0.7, crown: 0.34, gnarl: 1, roots: 6, lopsided: [0.5, 0.28] },
+    { trunk: 3.9, girth: 0.21, lean: [-0.3, 0.25], limbs: 9, boughs: 4, twigs: 2, limbMetres: 2.1, boughMetres: 1.15, twigMetres: 0.65, crown: 0.55, gnarl: 0.8, roots: 5, lopsided: [2.6, 0.18] },
+    { trunk: 2.2, girth: 0.27, lean: [-0.5, -0.1], limbs: 8, boughs: 4, twigs: 2, limbMetres: 2.4, boughMetres: 1.35, twigMetres: 0.7, crown: 0.3, gnarl: 0.95, roots: 6, fork: { at: 0.36, towards: 0.3, metres: 2.7 } },
+    { trunk: 3, girth: 0.22, lean: [1.35, 0.3], limbs: 7, boughs: 4, twigs: 3, limbMetres: 2.5, boughMetres: 1.3, twigMetres: 0.7, crown: 0.42, gnarl: 1.1, roots: 5, lopsided: [0.2, 0.42] },
+    { trunk: 1.7, girth: 0.31, lean: [0.15, -0.35], limbs: 7, boughs: 4, twigs: 3, limbMetres: 3.3, boughMetres: 1.4, twigMetres: 0.7, crown: 0.36, gnarl: 1.3, roots: 7, lopsided: [3.6, 0.24] }
+  ];
   // Those far off have fewer leaves, and larger.
-  const [young, distant, furthest] = [[72, 0.165], [40, 0.215], [20, 0.3]].map(([leaves, leafMetres]) => [0, 1].map((kind) => growTree({
-    trunk: 2.4, girth: 0.24, lean: [0.2, 0], limbs: 6, boughs: 4, twigs: 3, limbMetres: 2.9, boughMetres: 1.4, twigMetres: 0.7, gnarl: 0.8, leaves: leaves!, spray: 0.6, leafMetres: leafMetres!, around: 9, roots: 0
-  }, 90 + kind))) as [Tree[], Tree[], Tree[]];
-  const groves: Array<Array<readonly [number, number, number, number, number]>> = [[], [], [], []];
+  const grown = (kinds: readonly number[], leaves: number, spray: number, leafMetres: number, around: number): Tree[] =>
+    kinds.map((kind) => growTree({ ...habits[kind]!, ...(around < 9 ? { twigs: 2 } : {}), leaves, spray, leafMetres, around }, 90 + kind));
+  const young = grown([0, 1, 2, 3, 4], 82, 0.58, 0.145, 14);
+  const distant = grown([0, 2, 3], 40, 0.6, 0.205, 10);
+  const furthest = grown([1, 4, 0], 18, 0.66, 0.31, 7);
+  type Place = readonly [number, number, number, number, number];
+  const front: Place[] = [];
   for (const [cx, cz, spread, count] of [[-17, -29, 6, 9], [-26, -37, 8, 12], [-12, -47, 6, 8], [17, -33, 5, 7], [27, -42, 8, 12], [13, -58, 6, 7], [-34, -58, 12, 14], [38, -62, 12, 12]] as const) {
     for (let index = 0; index < count; index += 1) {
       const [tx, tz] = [cx + random.around(spread), cz + random.around(spread * 0.7)];
       if (lie(tx, tz) < LAKE + 0.4 || beside(tx, tz) < 2) continue;
-      groves[index % 2 + (tz < -36 ? 2 : 0)]!.push([tx, lie(tx, tz) - 0.1, tz, random.between(0.85, 1.6), random.between(0, 6)]);
+      front.push([tx, lie(tx, tz) - 0.1, tz, random.between(0.85, 1.6), random.between(0, 6)]);
     }
   }
+  // Only the nearest few are looked at closely.
+  const byReach = front.map((place) => ({ place, away: Math.hypot(place[0], place[2]) })).sort((a, b) => a.away - b.away).map(({ place }) => place);
+  const nearest = byReach.slice(0, 6);
+  const groves = [
+    ...young.map((tree, kind) => [tree, nearest.filter((_, index) => index % 5 === kind)] as const),
+    ...distant.map((tree, kind) => [tree, byReach.slice(6).filter(([, , tz], index) => tz >= -36 && index % 3 === kind)] as const),
+    ...furthest.map((tree, kind) => [tree, byReach.slice(6).filter(([, , tz], index) => tz < -36 && index % 3 === kind)] as const)
+  ];
   // Behind the viewer, and on either hand, the same wood closes in along the top of the meadow.
   const [left, back, right]: Array<Array<readonly [number, number, number, number, number]>> = [[], [], []];
   for (const [into, cx, cz, spread, count] of [[left, -25, -3, 6, 6], [left, -36, -10, 8, 7], [back, -14, 21, 6, 6], [back, 9, 27, 7, 7], [back, -2, 40, 10, 7], [right, 26, 1, 6, 6], [right, 38, -8, 8, 7], [right, 26, 14, 5, 4]] as const) {
@@ -360,11 +379,15 @@ async function woods(stage: SceneStage, timber: BakedSurface): Promise<void> {
       if (beside(tx, tz) > 2) into!.push([tx, lie(tx, tz) - 0.1, tz, random.between(0.9, 1.7), random.between(0, 6)]);
     }
   }
-  for (const [index, places] of [left!, back!, right!].entries()) plantTrees(stage, young[index % 2]!, places, { dark: [0.02, 0.055, 0.015], light: [0.1, 0.19, 0.035], through: [0.09, 0.14, 0.015], strength: 0.9 }, null, false);
+  for (const [index, places] of [left!, back!, right!].entries()) {
+    for (let part = 0; part < 3; part += 1) plantTrees(stage, part === 2 ? distant[index]! : young[(index * 2 + part * 2) % 5]!, places.filter((_, at) => at % 3 === part), { dark: [0.02, 0.055, 0.015], light: [0.1, 0.19, 0.035], through: [0.09, 0.14, 0.015], strength: 0.9, isFurrowed: true }, null, false);
+  }
   for (const [index, places] of ([[[-31, 3, 11], [-35, -4, 13], [-28, 9, 9], [-42, 2, 14]], [[-7, 33, 11], [4, 37, 13.5], [15, 33, 10], [-19, 30, 12.5], [20, 26, 9]], [[33, 7, 12], [36, 0, 10], [42, -14, 13.5], [45, 5, 14]]] as const).entries()) {
     plantConifers(stage, places.map(([fx, fz, tall]) => [fx, lie(fx, fz) - 0.2, fz, tall] as const), '#35502a', 41 + index, false, 0, true, '#46621f', 0.3);
   }
-  for (const [kind, places] of groves.entries()) plantTrees(stage, [...distant, ...furthest][kind]!, places, { dark: [0.018, 0.05, 0.014], light: [0.06, 0.125, 0.025], through: [0.035, 0.055, 0.006], strength: 0.8 }, null, false);
+  for (const [tree, places] of groves) {
+    if (places.length > 0) plantTrees(stage, tree, places, { dark: [0.018, 0.05, 0.014], light: [0.06, 0.125, 0.025], through: [0.035, 0.055, 0.006], strength: 0.8, isFurrowed: true }, null, false);
+  }
 
   const firs = ([[15.5, -23, 9], [19, -26, 11.5], [22.5, -24, 10], [17.5, -30, 8.5], [25, -31, 13], [-22, -26, 10], [-27, -30, 12.5], [-19, -35, 9], [30, -35, 12], [-33, -40, 13], [12.5, -40, 9.5]] as const)
     .map(([fx, fz, tall]) => [fx, lie(fx, fz) - 0.2, fz, tall] as const);
