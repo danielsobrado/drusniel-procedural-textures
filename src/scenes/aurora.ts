@@ -51,13 +51,23 @@ function tread(x: number, z: number): number {
     const near = Math.round(z / stride);
     for (let count = near - 1; count <= near + 1; count += 1) {
       const foot = count % 2 === 0 ? 1 : -1;
-      const own = fractal(count * 3.7, 2, aside * 9, 329, 2);
-      const cz = count * stride + own * 0.07;
-      const [dx, dz] = [x - pathAt(cz) - aside - foot * wide - own * 0.05, z - cz];
-      const angle = turn * foot + own * 0.4;
-      const [u, v] = [(dx * Math.cos(angle) - dz * Math.sin(angle)) / 0.046, (dx * Math.sin(angle) + dz * Math.cos(angle)) / 0.135];
-      const away = Math.hypot(u * (1 + 0.18 * v), v);
-      deep += ((0.066 + 0.02 * step(-0.2, 0.6, v) + 0.012 * step(-0.3, -0.8, v)) * step(1.12, 0.86, away) - 0.012 * Math.exp(-(((away - 1.4) / 0.3) ** 2))) * step(-10.4, -9.8, z);
+      const lot = (salt: number): number => { const far = Math.sin(count * 12.9898 + salt * 78.233 + aside * 37.7) * 43758.5453; return far - Math.floor(far); };
+      const cz = count * stride + (lot(1) - 0.5) * 0.2;
+      // The second walker wandered, and trod across the first one's line.
+      const stray = aside * (1 + 0.75 * Math.sin(cz * 0.8 + 1.1)) + (lot(2) - 0.5) * 0.11;
+      const [dx, dz] = [x - pathAt(cz) - stray - foot * wide, z - cz];
+      if (Math.abs(dx) > 0.6 || Math.abs(dz) > 0.6) continue;
+      const angle = turn * foot + (lot(3) - 0.5) * 0.75;
+      const [across, onward] = [dx * Math.cos(angle) - dz * Math.sin(angle), dx * Math.sin(angle) + dz * Math.cos(angle)];
+      // Some feet broke through, some hardly marked the crust; the walls have crumbled in, more on one side.
+      const crumbled = 0.3 * fractal(x * 14, count, z * 14, 329, 3);
+      const [u, v] = [across / (0.045 + 0.016 * lot(4)), onward / (0.125 + 0.03 * lot(5))];
+      const away = Math.hypot(u * (1 + 0.18 * v), v) + crumbled;
+      const press = 0.026 + 0.088 * lot(6) ** 1.3;
+      const tip = (lot(7) - 0.5) * 0.5;
+      deep += (press * (1 + tip * v + 0.25 * step(-0.2, 0.6, v)) * step(1.25, 0.6 + 0.25 * lot(8), away) - (0.006 + 0.012 * lot(9)) * Math.exp(-(((away - 1.45) / 0.32) ** 2)) * (1 + 1.6 * crumbled)) * step(-10.4, -9.8, z);
+      // A tired foot drags: a shallow furrow trails behind, and a little snow is kicked on ahead.
+      if (lot(10) > 0.45) deep += 0.03 * lot(11) * step(1.1, 0.3, Math.abs(across + 0.02 * Math.sin(onward * 9)) / 0.032) * step(0.62, 0.2, onward) * step(-0.05, 0.1, onward) - 0.016 * lot(12) * step(0.09, 0, Math.hypot(across, onward + 0.24) + crumbled * 0.08);
     }
   }
   const [dx, dz] = [x - SLEDGE[0], z - SLEDGE[1]];
@@ -91,7 +101,7 @@ function lie(x: number, z: number): number {
   snow -= tread(x, z);
   // Ice lies dead level; the snow stops at it in a low rounded lip.
   const slab = 0.1 + 0.12 * fractal(x * 1.1, 4, z * 1.1, 325, 3);
-  return off <= 0 ? 0 : Math.min(Math.max(snow, 0.14), Math.max(slab, 0.04) + off * 0.85 + (0.12 * fractal(x * 1.7, 6, z * 1.7, 327, 2) + 0.16 * facets(x * 2.3, 1, z * 2.3, 331, 0.06)) * step(0, 0.4, off) * step(1.1, 0.5, off)) * step(0, 0.07, off) ** 0.6;
+  return off <= 0 ? 0 : Math.min(Math.max(snow, 0.14), Math.max(slab, 0.04) + off * 0.85 + (0.12 * fractal(x * 1.7, 6, z * 1.7, 327, 2) + 0.09 * facets(x * 2.3, 1, z * 2.3, 331, 0.06) + 0.08 * fractal(x * 4.5, 2, z * 4.5, 335, 4)) * step(0, 0.4, off) * step(1.1, 0.5, off)) * step(0, 0.07, off) ** 0.6;
 }
 
 /** Curtains of light hung in the high air: thin winding sheets, looked at through many levels, green at the hem and violet above. */
@@ -99,7 +109,7 @@ function curtains(direction: Vec3, seconds: Float): Vec3 {
   const up = max(direction.y, 0.02);
   let light = vec3(0) as unknown as Vec3;
   const layers = 19;
-  // Each pixel looks at levels of its own, so that the levels do not show as steps.
+  // Each sheet is wide enough to reach the next level but one, so that the levels melt together; a trace of noise takes the last of the steps.
   const slow = seconds.mul(0.012);
   const middle = direction.xz.div(up.add(0.1)).mul(1.25).toVar();
   const ripple = drift(1.3, 9, vec3(middle.x, slow.mul(1.6), middle.y) as unknown as Vec3).mul(0.3).toVar();
@@ -107,15 +117,15 @@ function curtains(direction: Vec3, seconds: Float): Vec3 {
   const step0 = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5);
   for (let index = 0; index < layers; index += 1) {
     const high = index / (layers - 1);
-    const at = direction.xz.div(up.add(0.1)).mul(step0.mul(0.62 / layers).add(1 + high * 0.62)).toVar();
+    const at = direction.xz.div(up.add(0.1)).mul(step0.mul(0.34 / layers).add(1 + high * 0.62)).toVar();
     const bend = drift(0.42, 3, vec3(at.x, slow, at.y) as unknown as Vec3).mul(1.5).add(ripple);
     const line = at.y.mul(0.85).add(at.x.mul(0.42)).add(bend).toVar();
     // Three sheets one behind another.
-    const sheet = (where: number, thick: number): Float => smoothstep(float(thick), float(0), line.sub(where).abs()).pow(1.6) as unknown as Float;
+    const sheet = (where: number, thick: number): Float => smoothstep(float(thick), float(0), line.sub(where).abs()).pow(1.25) as unknown as Float;
     const along = at.x.mul(0.9).sub(at.y.mul(0.42)).toVar();
     // Fine rays stand upright in the sheet, so they are cut across it at every level alike.
-    const rays = drift(3.1, 21, vec3(along, slow.mul(5), 0) as unknown as Vec3).mul(0.85).add(drift(26, 25, vec3(along, slow.mul(8), 0) as unknown as Vec3).mul(0.5).mul(ripple.mul(2.6).add(0.7))).add(0.66).clamp(0.05, 1.6);
-    const strength = sheet(-1.62, 0.085).mul(1.9).add(sheet(-2.75, 0.16).mul(0.7)).add(sheet(1.6, 0.14).mul(0.7)).mul(rays).mul(patch);
+    const rays = drift(3.1, 21, vec3(along, slow.mul(5), 0) as unknown as Vec3).mul(0.85).add(drift(15, 25, vec3(along, slow.mul(8), 0) as unknown as Vec3).mul(0.5).mul(ripple.mul(2.6).add(0.7))).add(0.66).clamp(0.05, 1.6);
+    const strength = sheet(-1.62, 0.125).mul(1.22).add(sheet(-2.75, 0.16).mul(0.7)).add(sheet(1.6, 0.14).mul(0.7)).mul(rays).mul(patch);
     const hue = new Vector3(0.05, 1, 0.42).lerp(new Vector3(0.12, 0.55, 0.75), Math.min(high * 1.7, 1)).lerp(new Vector3(0.62, 0.16, 0.75), Math.max(high * 1.7 - 0.7, 0) * 0.9);
     light = light.add(vec3(hue.x, hue.y, hue.z).mul(strength.mul((1 - high) ** 1.15 * 0.36))) as unknown as Vec3;
   }
@@ -200,8 +210,16 @@ export async function aurora(stage: SceneStage): Promise<void> {
   // Weather has whitened the skin of the ice; blue shows where it has lately split, and in bands of clear ice.
   const strata = drift(1, 61, vec3(worldPosition.x.mul(0.12), worldPosition.y.mul(1.5).add(cloud(0.3, 63).mul(0.8)), worldPosition.z.mul(0.12)) as unknown as Vec3);
   const fresh = smoothstep(float(-0.1), float(0.5), cloud(0.28, 25).add(strata.mul(0.5))).mul(0.65).add(deepIn.mul(0.6)).clamp(0, 1);
-  const body = mix(vec3(0.46, 0.62, 0.7), vec3(0.035, 0.24, 0.42), fresh).mul(blue.colour.g.mul(0.9).add(0.55));
-  const split = { ...calmed(blue, float(0.6) as unknown as Float), colour: body as unknown as Vec3, roughness: mix(float(0.5), float(0.16), fresh) as unknown as Float };
+  // Old ice is laid down in leaves, squeezed upright and streaked with grit; it breaks in dry white cracks, and its skin is rotten and granular.
+  const leaf = worldPosition.x.mul(0.75).sub(worldPosition.z.mul(0.65)).add(worldPosition.y.mul(0.32)).add(cloud(0.5, 65).mul(0.7)).toVar();
+  const leaves = drift(1, 67, vec3(leaf.mul(5.5), worldPosition.y.mul(0.45), 3) as unknown as Vec3).add(drift(1, 69, vec3(leaf.mul(15), worldPosition.y.mul(1.1), 7) as unknown as Vec3).mul(0.6)).toVar();
+  const rotten = drift(6.5, 71).mul(0.7).add(drift(21, 73).mul(0.45)).toVar();
+  const crazed = drift(1.7, 75, worldPosition.add(rotten.mul(0.05)) as unknown as Vec3).abs();
+  const crack = smoothstep(float(0.03), float(0.004), crazed).mul(smoothstep(float(-0.1), float(0.25), leaves.add(0.15))).toVar();
+  const dirt = smoothstep(float(0.28), float(0.6), strata.add(leaves.mul(0.3))).mul(0.55);
+  const clean = mix(vec3(0.5, 0.61, 0.67), vec3(0.05, 0.2, 0.31), fresh).mul(blue.colour.g.mul(0.5).add(0.72)).mul(leaves.mul(0.42).add(1)).mul(rotten.mul(0.4).add(1));
+  const body = mix(mix(clean, vec3(0.14, 0.17, 0.18), dirt), vec3(0.62, 0.73, 0.78), crack.mul(0.75));
+  const split = raise({ ...calmed(blue, float(0.35) as unknown as Float), colour: body as unknown as Vec3, roughness: mix(float(0.78), float(0.36), fresh).add(rotten.mul(0.25)).clamp(0.2, 1) as unknown as Float }, leaves.mul(0.028).add(rotten.mul(0.011)).sub(crack.mul(0.03)) as unknown as Float);
   const laden = smoothstep(float(0.44), float(0.62), worldNormal.y.add(cloud(1.1, 9).mul(0.18)).add(drift(7, 3).mul(0.05)));
   const capped = max(laden, smoothstep(float(0.05), float(0.11), piece.z.add(drift(1.3, 77).mul(0.03))));
   const glacier = mixLayers(split, white, capped as unknown as Float);
@@ -209,11 +227,11 @@ export async function aurora(stage: SceneStage): Promise<void> {
     wear(material, glacier);
     // Light that has gone some way into old ice comes out of it blue, and the sky's own light catches along the brink.
     const rim = smoothstep(float(0.86), float(1), piece.y).mul(smoothstep(float(0.02), float(0), piece.z)).mul(steepness);
-    material.emissiveNode = vec3(0.002, 0.055, 0.11).mul(deepIn.mul(1.5).add(fresh.mul(0.4))).add(vec3(0.02, 0.16, 0.1).mul(rim)).mul(capped.oneMinus()).add(vec3(0.001, 0.02, 0.032).mul(capped));
+    material.emissiveNode = vec3(0.002, 0.042, 0.075).mul(deepIn.mul(1.5).add(fresh.mul(0.5))).mul(leaves.mul(0.9).add(rotten.mul(0.5)).add(0.85).clamp(0.1, 1.7)).add(vec3(0.02, 0.16, 0.1).mul(rim)).mul(capped.oneMinus()).add(vec3(0.001, 0.02, 0.032).mul(capped));
   });
   // The fallen pieces are clear old ice, dusted on top, with a paler bruise here and there.
   const bruised = smoothstep(float(-0.15), float(0.35), cloud(1.6, 29)).mul(0.75).add(0.1);
-  const lump = mixLayers({ ...calmed(blue, float(0.5) as unknown as Float), colour: mix(vec3(0.05, 0.27, 0.42), vec3(0.42, 0.58, 0.66), bruised).mul(blue.colour.g.mul(0.9).add(0.55)) as unknown as Vec3, roughness: float(0.3) as unknown as Float, glow: vec3(0.001, 0.022, 0.04) as unknown as Vec3 }, white, laden as unknown as Float);
+  const lump = mixLayers({ ...calmed(blue, float(0.5) as unknown as Float), colour: mix(vec3(0.06, 0.2, 0.29), vec3(0.45, 0.57, 0.63), bruised).mul(blue.colour.g.mul(0.6).add(0.7)).mul(drift(19, 79).mul(0.5).add(1)) as unknown as Vec3, roughness: float(0.5) as unknown as Float, glow: vec3(0.001, 0.022, 0.04) as unknown as Vec3 }, white, laden as unknown as Float);
   stage.add(fallen.geometry(), lump);
   for (const [x, z, size, flat] of ROCKS) {
     const at = [x, lie(x, z) - size * 0.12, z] as const;
@@ -334,7 +352,7 @@ export async function aurora(stage: SceneStage): Promise<void> {
 
   const plant = (list: ReadonlyArray<readonly [number, number, number]>): Array<readonly [number, number, number, number]> => list.map(([x, z, tall]) => [x, lie(x, z) - 0.2, z, tall] as const);
   plantConifers(stage, plant([[15.6, -13.4, 8.8], [14.2, -9.2, 7], [15.4, -21.4, 10.6], [1.2, -19.4, 7.2], [3.4, -21.6, 9.4], [7, -3.9, 4.6], [8.7, -5.2, 6.8], [-6.9, -10.4, 3.2]]), '#2c4648', 571, true, 0.75, true);
-  plantConifers(stage, plant([[18.5, -9.6, 9.4], [20.4, -14, 11], [8.2, -25.6, 10.6], [20, -23, 11.6], [-12, 1.5, 8.6], [-9.8, 11, 9], [-3, 13, 8], [4.2, 14.4, 10], [11.4, 11, 9.4], [14.6, 2.6, 9.8], [-15.6, 7, 11], [20, -4, 11.4], [0.6, 19, 11], [10.8, 1.2, 2.2]]), '#2c4648', 577, false, 0.75, true);
+  plantConifers(stage, plant([[18.5, -9.6, 9.4], [20.4, -14, 11], [8.2, -25.6, 10.6], [20, -23, 11.6], [-12, 1.5, 8.6], [-9.8, 11, 9], [-3, 13, 8], [4.2, 14.4, 10], [11.4, 11, 9.4], [14.6, 2.6, 9.8], [-15.6, 7, 11], [20, -4, 11.4], [0.6, 19, 11], [10.8, 1.2, 2.2]]), '#2c4648', 577, false, 0.75, true, undefined, 0.3);
 
   const straws: Blade[] = [];
   for (const [cx, cz, spread, count] of [[1.95, -1.9, 0.4, 70], [-2.9, -3.5, 0.5, 80], [-0.05, -4.4, 0.4, 60], [-3.1, -6.6, 0.6, 70], [1.4, -8.6, 0.5, 60], [2.9, -5.2, 0.4, 40], [-2.6, 3.4, 0.7, 80], [3.8, 3.6, 0.8, 80]] as const) {
@@ -366,7 +384,7 @@ export async function aurora(stage: SceneStage): Promise<void> {
   stage.fill('#5cb0a8', '#40567c', 0.5);
   stage.haze('#1f4450', 0.0088, 0.02, 8, 0.35);
   blow(stage, { count: 260, centre: [0, 2.2, -5], box: [15, 6, 15], wind: [0.22, -0.18, 0.08], size: 0.007, colour: [0.7, 0.9, 0.95], opacity: 0.6, sway: 0.25, seed: 19 });
-  stage.compose({ occlusionSamples: 6, occlusionScale: 0.6, exposure: 1.18, shadows: [0.92, 1, 1.07], highlights: [1.03, 1, 0.96], lift: [0.006, 0.012, 0.02], contrast: 1.08, saturation: 1.06, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.2, bloomThreshold: 0.95, vignette: 0.2 }, {
+  stage.compose({ occlusionSamples: 5, occlusionScale: 0.5, exposure: 1.18, shadows: [0.92, 1, 1.07], highlights: [1.03, 1, 0.96], lift: [0.006, 0.012, 0.02], contrast: 1.08, saturation: 1.06, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.2, bloomThreshold: 0.95, vignette: 0.2 }, {
     glows: yard.glows, mist: { colour: '#3c7078', density: 0.014, height: 1.2, level: 0.3, banks: 0.1 }
   });
 }

@@ -33,7 +33,7 @@ export function addIcefall(into: Sculpture, blocks: Sculpture, icicles: Sculptur
     // Every break leans, and the lean itself changes along the front.
     const slant = along + high * 0.75 * fractal(along * 0.1, 1, 0, seed + 1, 2) + 0.35 * fractal(along * 0.5, high * 0.4, 0, seed + 2, 3);
     const slump = slumped(along);
-    const planes = facets(slant * 0.3, high * 0.17, 0, seed + 3, 0.04) * 1.5 + facets(slant * 0.85 + 3, high * 0.5 + slant * 0.2, 4, seed + 5, 0.04) * 0.6 + facets(slant * 2.6, high * 1.7 - slant * 0.4, 8, seed + 6, 0.05) * 0.16;
+    const planes = facets(slant * 0.3, high * 0.17, 0, seed + 3, 0.04) * 1.5 + facets(slant * 0.85 + 3, high * 0.5 + slant * 0.2, 4, seed + 5, 0.04) * 0.6 + facets(slant * 2.6, high * 1.7 - slant * 0.4, 8, seed + 6, 0.05) * 0.16 + facets(slant * 5.2 + high * 0.8, high * 3.1, 11, seed + 15, 0.05) * 0.07;
     const open = step(-0.12, 0.12, fractal(along * 0.28, high * 0.12, 5, seed + 8, 2));
     const rift = step(0.05, 0, Math.abs(fractal(slant * 0.24, high * 0.05, 3, seed + 7, 3))) * open;
     const split = step(0.04, 0, Math.abs(fractal(slant * 0.8, high * 0.22, 6, seed + 9, 2)));
