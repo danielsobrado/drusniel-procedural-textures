@@ -87,26 +87,36 @@ export async function mist(stage: SceneStage): Promise<void> {
     }, 200 + index);
   }
   type Form = (direction: Triple) => number;
-  /** What is left of a summit: 0 a peak, 1 a table broken off aslant, 2 two horns, 3 a high shoulder beside a blunt head, 4 a stump. */
+  /** How a summit has broken: 0 a whole peak, 1 one flank sheared off steeply from the tip, 2 a tall horn and a short one, 3 a fang, broken aslant, above a high shoulder, 4 a stump. */
   const summits = (form: Form, kind: number, own: Random): Form => {
-    const [turn, notch] = [own.between(0, 6.28), own.between(-0.12, 0.12)];
+    const [turn, notch] = [(own.next() < 0.5 ? 0 : Math.PI) + own.around(0.5), own.between(0.04, 0.14)];
     const [tx, tz] = [Math.cos(turn), Math.sin(turn)];
-    const cuts: ReadonlyArray<readonly [number, number]> = kind === 1 ? [[own.between(0.1, 0.3), own.between(0.6, 0.72)]] : kind === 2 ? [[0.12, 0.8]] : kind === 3 ? [[1.5, own.between(0.6, 0.72)], [-0.18, own.between(0.72, 0.84)]] : kind === 4 ? [[0.35, own.between(0.36, 0.5)], [-0.7, own.between(0.55, 0.68)]] : [];
+    const cuts: ReadonlyArray<readonly [number, number]> = kind === 1 ? [[own.between(1.7, 2.6), own.between(0.62, 0.78)]] : kind === 2 ? [[0.7, 0.86]] : kind === 3 ? [[-own.between(0.7, 1.1), own.between(0.6, 0.7)]] : kind === 4 ? [[0.3, own.between(0.4, 0.5)]] : [];
+    const [ledge, wall] = [own.between(0.36, 0.56), own.between(-0.02, 0.1)];
     return ([x, y, z]) => {
       let reach = form([x, y, z]);
       const side = x * tx + z * tz;
+      const ragged = 0.05 * fractal(x * 4, 2, z * 4, 907, 3);
       for (const [slope, high] of cuts) {
         const facing = (y + side * slope) / Math.hypot(1, slope);
-        if (facing > 0.02) reach = Math.min(reach, (high + 0.05 * fractal(x * 4, 2, z * 4, 907, 3)) / facing);
+        if (facing > 0.02) reach = Math.min(reach, (high / Math.hypot(1, slope) * 1.25 + ragged) / facing);
       }
-      if (kind === 2) reach *= 1 - 0.3 * Math.exp(-(((side - notch) / 0.13) ** 2)) * step(0.55, 0.9, y);
+      if (kind === 2) reach *= 1 - 0.34 * Math.exp(-(((side - notch) / 0.12) ** 2)) * step(0.55, 0.9, y);
+      if (kind === 3 && side > 0.02) {
+        // Past the wall nothing is left above the ledge, which falls away a little.
+        // The wall is roughened where it stands, not along the ray, or it would be fluted from top to bottom.
+        const near = Math.min((wall + 0.05) / side, 1.4);
+        const rough = 0.07 * fractal(x * near * 5, y * near * 5, z * near * 5, 909, 3);
+        const [across, up] = [(wall + 0.05 + rough) / side, (ledge + rough) / Math.max(y + side * 0.35, 0.02)];
+        reach = Math.min(reach, Math.max(across, up));
+      }
       return reach;
     };
   };
   // Far isles: broken fins of rock, each crowd leaning one way, with moss and trees on their shoulders.
   const crowns: Array<readonly [number, number, number, number]> = [];
   for (const [x, z, reach, tall, count, seed] of [
-    [-17, -36, 6, 21, 4, 1], [-30, -52, 8, 34, 4, 2], [-9, -66, 5, 13, 3, 3], [13, -40, 5, 15, 4, 4], [31, -43, 8, 27, 4, 5], [22, -78, 9, 36, 4, 6], [2, -98, 7, 20, 3, 7], [-50, -92, 11, 52, 4, 8], [54, -96, 12, 44, 4, 9], [-14, -150, 12, 38, 4, 10], [40, -160, 14, 58, 4, 11],
+    [-17, -36, 6, 21, 4, 1], [-30, -52, 7, 34, 4, 2], [-9, -66, 5, 17, 3, 3], [13, -40, 5, 13, 4, 4], [31, -43, 7, 32, 4, 5], [22, -78, 7.5, 43, 4, 6], [2, -98, 7, 20, 3, 7], [-50, -92, 11, 52, 4, 8], [54, -96, 12, 44, 4, 9], [-14, -150, 12, 38, 4, 10], [40, -160, 14, 58, 4, 11],
     [-37, -8, 8, 25, 4, 12], [-54, 24, 10, 38, 4, 13], [-25, 36, 7, 18, 4, 14], [7, 42, 8, 27, 4, 15], [35, 27, 7, 20, 4, 16], [43, -7, 8, 30, 4, 17], [22, 80, 12, 44, 4, 18], [-48, 78, 12, 40, 4, 19]
   ] as const) {
     const lean = random.around(0.16);
@@ -116,8 +126,8 @@ export async function mist(stage: SceneStage): Promise<void> {
       const [px, pz] = [x + (part === 0 ? 0 : Math.cos(part * 2.2 + seed) * reach * random.between(0.5, 0.95)), z + (part === 0 ? 0 : Math.sin(part * 2.2 + seed) * reach * random.between(0.4, 0.8))];
       const matrix = new Matrix4().makeRotationZ(lean * random.between(0.5, 1.5)).multiply(new Matrix4().makeRotationX(random.around(0.1))).multiply(new Matrix4().makeRotationY(random.around(0.9))).multiply(new Matrix4().makeScale(...size)).setPosition(px, CLOUDS - 3 + size[1] * 0.62, pz);
       const detail = Math.hypot(x, z) < 60 ? 110 : 60;
-      const kind = [0, 1, 3, 2, 1, 4, 3, 0, 1, 2, 4][(seed * 4 + part * 3) % 11]!;
-      const form = summits(slabForm(300 + seed * 7 + part, size, 5 + (seed + part) % 3, true), kind, new Random(910 + seed * 11 + part));
+      const kind = part === 0 ? [3, 1, 0, 1, 3, 0, 2, 0, 1, 4, 1, 3, 0, 2, 1, 0, 3, 1, 0][seed - 1]! : [0, 1, 0, 3, 1][(seed * 2 + part) % 5]!;
+      const form = summits(slabForm(300 + seed * 7 + part, size, 6, true), kind, new Random(910 + seed * 11 + part));
       const first = distant.vertexCount;
       addBoulder(distant, matrix, detail, form, 300 + seed * 7 + part);
       // Nothing out here throws a shadow, so a lone ledge turned to the sun would shine through the rock.
