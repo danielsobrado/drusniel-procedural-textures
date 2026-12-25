@@ -15,6 +15,9 @@ export interface Layer {
   occlusion: Float;
   roughness: Float;
   height: Float;
+  /** Left out by most: how metallic it is, and the light it gives off. */
+  metal?: Float;
+  glow?: Vec3;
 }
 
 export const worldNormal = normalWorldGeometry as unknown as Vec3;
@@ -29,21 +32,34 @@ export function cloud(perMetre: number, offset = 0, at: Vec3 = worldPosition): F
   return drift(perMetre, offset, at).add(drift(perMetre * 2.1, offset + 7, at).mul(0.5)).add(drift(perMetre * 4.3, offset + 13, at).mul(0.25)).mul(0.7);
 }
 
-function sample(surface: BakedSurface, metres: Vec2, along: Vec3, across: Vec3, strength: number): Layer {
+function sample(surface: BakedSurface, metres: Vec2, along: Vec3, across: Vec3, strength: number, isRich = false): Layer {
   const at = metres.div(surface.tileMetres).toVar();
   const albedo = texture(surface.color, at).rgb as unknown as Vec3;
   const tilt = texture(surface.normal, at).xy.mul(2).sub(1).mul(strength);
   const arm = texture(surface.arm, at).toVar() as unknown as Vec4;
-  return {
+  const plain: Layer = {
     colour: albedo.toVar(),
     bend: along.mul(tilt.x).add(across.mul(tilt.y)).toVar(),
     occlusion: arm.x, roughness: arm.y, height: arm.w
   };
+  if (!isRich) return plain;
+  const rich: Layer = { ...plain, metal: arm.z };
+  if (surface.glowColour.some((share) => share > 0)) rich.glow = vec3(...surface.glowColour).mul(texture(surface.masks, at).z).toVar() as unknown as Vec3;
+  return rich;
+}
+
+/** A surface laid by coordinates of one's own, in metres, for ground that flows or runs along a path. */
+export function laid(surface: BakedSurface, metres: Vec2, strength = 1, isRich = true): Layer {
+  return sample(surface, metres, vec3(1, 0, 0) as unknown as Vec3, vec3(0, 0, 1) as unknown as Vec3, strength, isRich);
 }
 
 export function mixLayers(below: Layer, above: Layer, amount: Float): Layer {
   const t = amount.clamp(0, 1).toVar();
+  const rich: Partial<Layer> = {};
+  if (below.metal !== undefined || above.metal !== undefined) rich.metal = mix(below.metal ?? float(0), above.metal ?? float(0), t) as unknown as Float;
+  if (below.glow !== undefined || above.glow !== undefined) rich.glow = mix(below.glow ?? vec3(0), above.glow ?? vec3(0), t) as unknown as Vec3;
   return {
+    ...rich,
     colour: mix(below.colour, above.colour, t),
     bend: mix(below.bend, above.bend, t),
     occlusion: mix(below.occlusion, above.occlusion, t),
@@ -59,27 +75,31 @@ export function cover(below: Layer, above: Layer, amount: Float, softness = 0.12
 }
 
 /** A surface laid flat over ground. Two differently turned copies trade places, so no tiling shows. */
-export function ground(surface: BakedSurface, strength = 1, scale = 1, at: Vec3 = worldPosition): Layer {
+export function ground(surface: BakedSurface, strength = 1, scale = 1, at: Vec3 = worldPosition, isRich = false): Layer {
   const flat = at.xz.mul(scale) as unknown as Vec2;
-  const first = sample(surface, flat, vec3(1, 0, 0), vec3(0, 0, 1), strength);
+  const first = sample(surface, flat, vec3(1, 0, 0), vec3(0, 0, 1), strength, isRich);
   const [cos, sin] = [Math.cos(0.9), Math.sin(0.9)];
   const turned = vec2(flat.x.mul(cos).add(flat.y.mul(sin)), flat.y.mul(cos).sub(flat.x.mul(sin))).mul(0.83).add(3.7);
-  const second = sample(surface, turned, vec3(cos, 0, sin), vec3(-sin, 0, cos), strength);
+  const second = sample(surface, turned, vec3(cos, 0, sin), vec3(-sin, 0, cos), strength, isRich);
   const share = drift(0.75 * scale / surface.tileMetres * 1.6, 31, at).mul(2.2).add(0.5);
   return mixLayers(first, second, smoothstep(float(0.3), float(0.7), share.add(second.height.sub(first.height).mul(0.8))));
 }
 
 /** A surface projected along all three axes, for shapes that have no flat faces. */
-export function wrapped(surface: BakedSurface, strength = 1, scale = 1, at: Vec3 = worldPosition, normal: Vec3 = worldNormal): Layer {
+export function wrapped(surface: BakedSurface, strength = 1, scale = 1, at: Vec3 = worldPosition, normal: Vec3 = worldNormal, isRich = false): Layer {
   const facing = pow(abs(normal), vec3(5)).toVar();
   const weight = facing.div(facing.x.add(facing.y).add(facing.z)).toVar();
   const p = at.mul(scale).toVar();
-  const x = sample(surface, vec2(p.z, p.y).add(1.3), vec3(0, 0, 1), vec3(0, 1, 0), strength);
-  const y = sample(surface, vec2(p.x, p.z), vec3(1, 0, 0), vec3(0, 0, 1), strength);
-  const z = sample(surface, vec2(p.x, p.y).add(2.9), vec3(1, 0, 0), vec3(0, 1, 0), strength);
+  const x = sample(surface, vec2(p.z, p.y).add(1.3), vec3(0, 0, 1), vec3(0, 1, 0), strength, isRich);
+  const y = sample(surface, vec2(p.x, p.z), vec3(1, 0, 0), vec3(0, 0, 1), strength, isRich);
+  const z = sample(surface, vec2(p.x, p.y).add(2.9), vec3(1, 0, 0), vec3(0, 1, 0), strength, isRich);
   const sum = <Kind extends Float | Vec3>(a: Kind, b: Kind, c: Kind): Kind =>
     (a.mul(weight.x) as Float).add((b.mul(weight.y)) as Float).add((c.mul(weight.z)) as Float) as unknown as Kind;
+  const rich: Partial<Layer> = {};
+  if (x.metal !== undefined) rich.metal = sum(x.metal, y.metal!, z.metal!);
+  if (x.glow !== undefined) rich.glow = sum(x.glow, y.glow!, z.glow!);
   return {
+    ...rich,
     colour: sum(x.colour, y.colour, z.colour),
     bend: sum(x.bend, y.bend, z.bend),
     occlusion: sum(x.occlusion, y.occlusion, z.occlusion),
@@ -120,11 +140,12 @@ export function calmed(layer: Layer, share: Float): Layer {
   return { ...layer, bend: layer.bend.mul(share) as unknown as Vec3, occlusion: mix(float(1), layer.occlusion, share.clamp(0, 1)) as unknown as Float };
 }
 
-/** A surface worn by a sculpted piece, on the coordinates it was cut with. */
-export function carved(surface: BakedSurface, strength = 1, scale = 1): Layer {
+/** A surface worn by a sculpted piece, on the coordinates it was cut with. `isUpright` turns a surface that runs up its tile, such as bark, along the piece. */
+export function carved(surface: BakedSurface, strength = 1, scale = 1, isRich = false, isUpright = false): Layer {
   const along = normalize(varying(attribute('along', 'vec3'))) as unknown as Vec3;
   const across = normalize(varying(attribute('across', 'vec3'))) as unknown as Vec3;
-  return sample(surface, (uv() as unknown as Vec2).mul(scale), along, across, strength);
+  const spot = (uv() as unknown as Vec2).mul(scale);
+  return isUpright ? sample(surface, vec2(spot.y, spot.x), across, along, strength, isRich) : sample(surface, spot, along, across, strength, isRich);
 }
 
 /** Unit view normal of a layer. */
@@ -135,7 +156,7 @@ function bentNormal(layer: Layer): Vec3 {
 /** A finished layer as something the runtime's coverings can be laid over. */
 export function wearing(layer: Layer): SurfaceInputs {
   return {
-    color: max(layer.colour, vec3(0.002)) as unknown as Vec3, roughness: layer.roughness.clamp(0.05, 1) as unknown as Float, metalness: float(0) as unknown as Float,
+    color: max(layer.colour, vec3(0.002)) as unknown as Vec3, roughness: layer.roughness.clamp(0.05, 1) as unknown as Float, metalness: layer.metal ?? float(0) as unknown as Float,
     ambientOcclusion: layer.occlusion, normal: bentNormal(layer), relief: layer.height, lowRelief: float(0.5) as unknown as Float
   };
 }
@@ -146,5 +167,7 @@ export function wear(material: MeshStandardNodeMaterial, layer: Layer): void {
   material.roughnessNode = layer.roughness.clamp(0.05, 1);
   material.aoNode = layer.occlusion;
   material.metalness = 0;
+  if (layer.metal !== undefined) material.metalnessNode = layer.metal;
+  if (layer.glow !== undefined) material.emissiveNode = layer.glow;
   material.normalNode = bentNormal(layer) as never;
 }

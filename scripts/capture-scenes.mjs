@@ -14,7 +14,7 @@ import { chromium } from 'playwright';
 const HOST = '127.0.0.1';
 const PORT = 4350;
 const TIMEOUT_MS = 180_000;
-const SCENES = ['cobble', 'dungeon', 'hall', 'deck', 'soil', 'snow', 'boulder'];
+const SCENES = ['cobble', 'dungeon', 'hall', 'deck', 'soil', 'snow', 'boulder', 'pinewood', 'swamp', 'steppe', 'mist', 'cinder', 'sea', 'aurora'];
 const EXPECTED = /GPU stall due to ReadPixels|powerPreference option/u;
 
 function option(name, fallback) {

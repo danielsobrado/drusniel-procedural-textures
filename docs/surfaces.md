@@ -145,8 +145,9 @@ A surface can be drained of hue for a host that tints it: `weather: { fade: 1, e
 - `npm run dev`, then open `/surface-lab.html` to browse presets, seeds and light angles.
 - `npm run surfaces:capture -- --only roof-slate` saves lit renders.
 - `/surface-scenes.html?scene=cobble` shows the `norse-*` presets and the surface layers on full scenes:
-  `cobble` (village lane), `dungeon` (crypt), `hall`, `deck` (jetty), `soil` (garden), `snow` (cabin)
-  and `boulder` (meadow). `node scripts/capture-scenes.mjs` saves them. Each is composed for its
+  `cobble` (village lane), `dungeon` (crypt), `hall`, `deck` (jetty), `soil` (garden), `snow` (cabin),
+  `boulder` (meadow), and one for each biome: `pinewood`, `swamp`, `steppe`, `mist`, `cinder`, `sea`
+  and `aurora`. `node scripts/capture-scenes.mjs` saves them. Each is composed for its
   opening view; some edges show if you orbit far from it.
 - `npm run layers:capture -- --layers moss --amounts 0.5,1` saves layers over six materials on
   walls, a slope and floors. `--sets all` does the named sets.

@@ -9,7 +9,7 @@ import {
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { SurfaceBaker, surfacePreset, type BakedSurface, type SurfacePresetId } from '../surface';
-import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
+import type { Float, Vec2, Vec3, Vec4 } from '../surface/nodes/types';
 import { bakeLayerTextures, dressSurface, type LayerTextures, type LayerUse } from '../layers';
 import { hang, type Air } from './atmosphere';
 import { cloud, drift, wear, wearing, worldPosition, type Layer } from './layers';
@@ -83,6 +83,10 @@ export class SceneStage {
   private air: ((direction: Vec3) => Vec3) | null = null;
   private coverings: LayerTextures | null = null;
   private frames = 0;
+  /** Seconds since the scene began, for what moves by itself. A picture is always taken at 0. */
+  public readonly clock = uniform(0) as unknown as Float & { value: number };
+  private readonly movers: Array<(seconds: number) => void> = [];
+  private isRestless = false;
   private readonly turning: Mesh[] = [];
   private readonly solids: Array<{ mesh: Mesh; bounds: Sphere }> = [];
 
@@ -100,7 +104,12 @@ export class SceneStage {
   public async coat(layer: Layer, layers: readonly LayerUse[]): Promise<(material: MeshStandardNodeMaterial) => void> {
     this.coverings ??= await bakeLayerTextures(this.renderer);
     const dressed = dressSurface(wearing(layer), { layers, textures: this.coverings });
-    return (material) => { dressed.applyTo(material); };
+    return (material) => {
+      dressed.applyTo(material);
+      if (layer.glow === undefined) return;
+      const buried = dressed.coverage.sand ?? dressed.coverage.snow ?? float(0);
+      material.emissiveNode = layer.glow.mul(buried.oneMinus());
+    };
   }
 
   public view({ position, yaw, pitch, fov, orbit }: View): void {
@@ -110,6 +119,25 @@ export class SceneStage {
     this.camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0, 'YXZ');
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+  }
+
+  /** Has something moved by the clock. `castsShadow` keeps shadows drawn afresh, which costs every frame. */
+  public follow(move: (seconds: number) => void, castsShadow = false): void {
+    this.movers.push(move);
+    this.isRestless ||= castsShadow;
+    move(this.clock.value);
+  }
+
+  /** Sets the clock. */
+  public advance(seconds: number): void {
+    this.clock.value = seconds;
+    for (const move of this.movers) move(seconds);
+  }
+
+  /** The plain sky's colour in a direction, without its clouds. */
+  public skyward(direction: Vec3): Vec3 {
+    if (this.air === null) throw new Error('The sky has not been made yet.');
+    return this.air(direction);
   }
 
   /** Where the line of sight through a pixel of the 1920 by 1080 picture meets the ground. */
@@ -181,7 +209,8 @@ export class SceneStage {
   public sky(
     above: ColorRepresentation, horizon: ColorRepresentation, below: ColorRepresentation, intensity: number,
     glow?: { colour: ColorRepresentation; direction: Triple; strength: number; tightness: number; veils?: boolean },
-    clouds?: { colour: ColorRepresentation; shade: ColorRepresentation; amount: number; seed?: number }
+    clouds?: { colour: ColorRepresentation; shade: ColorRepresentation; amount: number; seed?: number },
+    over?: (colour: Vec3, direction: Vec3) => Vec3
   ): void {
     const towards = new Vector3(...(glow?.direction ?? [0, 1, 0])).normalize();
     const air = (direction: Vec3): Vec3 => {
@@ -212,6 +241,7 @@ export class SceneStage {
       const face = mix(linear(clouds.shade), linear(clouds.colour), lit.mul(0.75).add(smoothstep(float(0.55), float(0.05), density).mul(0.25)));
       colour = mix(colour, face, share) as unknown as Vec3;
     }
+    if (over !== undefined) colour = over(colour, looking);
     const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
     material.colorNode = colour;
     const room = new Scene();
@@ -241,10 +271,12 @@ export class SceneStage {
     this.scene.fogNode = fog(veil as never, exp(away.mul(thickness).negate()).oneMinus() as never);
   }
 
-  public compose(overrides: Partial<Grade> = {}, air?: Air): void {
+  /** `shimmer` bends the picture as hot air does: how far to look aside at each place on screen. */
+  public compose(overrides: Partial<Grade> = {}, air?: Air, shimmer?: (spot: Vec2, away: Float) => Vec2): void {
     const grade = { ...DEFAULT_GRADE, ...overrides };
     const picture = pass(this.scene, this.camera, { samples: 0 });
-    const lit = picture.getTextureNode('output');
+    const lit = shimmer === undefined ? picture.getTextureNode('output')
+      : picture.getTextureNode('output').sample(screenUV.add(shimmer(screenUV as unknown as Vec2, picture.getViewZNode().negate() as unknown as Float)) as never);
     const shade = ao(picture.getTextureNode('depth') as never, null as never, this.camera);
     shade.radius.value = grade.occlusionMetres;
     shade.thickness.value = grade.occlusionMetres * 1.5;
@@ -303,9 +335,10 @@ export class SceneStage {
     if (this.frames === SETTLING_FRAMES) {
       this.scene.traverse((thing) => {
         const { shadow } = thing as Partial<DirectionalLight>;
-        if (shadow != null) shadow.autoUpdate = false;
+        if (shadow != null && !this.isRestless) shadow.autoUpdate = false;
         thing.frustumCulled = true;
         const mesh = thing as InstancedMesh;
+        if (mesh.userData.isBoundless === true) mesh.frustumCulled = false;
         if (mesh.isMesh !== true || (mesh.material as Material).transparent) return;
         const owner = mesh.isInstancedMesh ? mesh : mesh.geometry;
         if (owner.boundingSphere === null) owner.computeBoundingSphere();

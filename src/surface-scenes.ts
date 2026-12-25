@@ -1,6 +1,6 @@
 import { MathUtils, Vector3, WebGPURenderer } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SCENES, isSceneId } from './scenes';
+import { SCENES, SCENE_GROUPS, isSceneId } from './scenes';
 import { SceneStage } from './scenes/stage';
 
 interface SurfaceScenes {
@@ -21,12 +21,19 @@ if (!isSceneId(wanted)) throw new Error(`Unknown scene: ${wanted}.`);
 const links = document.getElementById('scenes');
 if (links === null) throw new Error('The scenes page has no #scenes.');
 links.hidden = isCapture;
-for (const id of Object.keys(SCENES)) {
-  const link = document.createElement('a');
-  link.href = `?scene=${id}${query.has('webgl') ? '&webgl' : ''}`;
-  link.textContent = id;
-  if (id === wanted) link.setAttribute('aria-current', 'page');
-  links.append(link);
+for (const { label, scenes } of SCENE_GROUPS) {
+  const row = document.createElement('div');
+  const title = document.createElement('span');
+  title.textContent = label;
+  row.append(title);
+  for (const [id, name] of Object.entries(scenes)) {
+    const link = document.createElement('a');
+    link.href = `?scene=${id}${query.has('webgl') ? '&webgl' : ''}`;
+    link.textContent = name;
+    if (id === wanted) link.setAttribute('aria-current', 'page');
+    row.append(link);
+  }
+  links.append(row);
 }
 
 const renderer = new WebGPURenderer({ antialias: false, forceWebGL: query.has('webgl'), powerPreference: 'high-performance' });
@@ -72,7 +79,8 @@ if (!isCapture) {
   };
   fit();
   addEventListener('resize', fit);
-  await renderer.setAnimationLoop(() => {
+  await renderer.setAnimationLoop((milliseconds: number) => {
+    stage.advance(milliseconds / 1000);
     controls.update();
     stage.render();
   });

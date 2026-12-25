@@ -8,8 +8,10 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #14161a; color: #e6e2da; font: 14px/1.4 system-ui, sans-serif; }
       canvas { display: block; }
-      nav { position: fixed; inset: 12px auto auto 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px; background: #14161acc; border-radius: 8px; }
+      nav { position: fixed; inset: 12px auto auto 12px; display: grid; gap: 4px; padding: 8px 12px; background: #14161acc; border-radius: 8px; }
       nav[hidden] { display: none; }
+      nav div { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+      nav span { width: 6.5em; opacity: 0.6; }
       a { color: inherit; }
       a[aria-current] { color: #f0c27a; }
     </style>
