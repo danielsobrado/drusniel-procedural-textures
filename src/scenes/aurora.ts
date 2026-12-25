@@ -119,14 +119,14 @@ export async function aurora(stage: SceneStage): Promise<void> {
     roughness: mix(float(0.07), float(0.3), max(cracks, cloudy)) as unknown as Float, occlusion: float(1) as unknown as Float
   };
   // Dry snow blows along the ice in tongues and lodges against the banks.
-  const blown = cloud(0.5, 11, vec3(worldPosition.x.mul(0.8).add(worldPosition.z.mul(0.5)), 0, worldPosition.z.mul(2.1).sub(worldPosition.x)) as unknown as Vec3).add(drift(6, 13, flat).mul(0.09)).add(paint.w.mul(0.75));
-  const swept = smoothstep(float(0.52), float(0.48), paint.x).mul(smoothstep(float(0.5), float(0.34), blown).mul(0.93).add(0.07));
+  const blown = cloud(0.5, 11, vec3(worldPosition.x.mul(0.8).add(worldPosition.z.mul(0.5)), 0, worldPosition.z.mul(2.1).sub(worldPosition.x)) as unknown as Vec3).add(drift(6, 13, flat).mul(0.09)).add(paint.w.mul(0.32));
+  const swept = smoothstep(float(0.52), float(0.48), paint.x).mul(smoothstep(float(0.54), float(0.26), blown).mul(0.93).add(0.07));
   const turfy = tinted(ground(turf, 1.3), 0.9);
   let floor = mixLayers(white, turfy, smoothstep(float(0.62), float(0.85), paint.y.add(cloud(1.6, 15).mul(0.4))).mul(0.85) as unknown as Float);
   floor = tinted(floor, paint.z.mul(-0.16).add(1) as unknown as Float);
   floor = mixLayers(floor, sheet, swept as unknown as Float);
   const masks = (x: number, z: number): readonly [number, number, number, number] => [
-    step(-0.03, 0.03, bankAt(x, z)), step(0.35, 0.8, fractal(x * 0.5, 7, z * 0.5, 315, 3) + 0.35 * step(1.3, 0.3, bankAt(x, z))) * step(0.2, 0.7, bankAt(x, z)), step(0.42, 0.25, Math.abs(x - pathAt(z))) * step(-10.6, -9.8, z), step(-0.6, 0, bankAt(x, z))
+    step(-0.25, 0.25, bankAt(x, z)), step(0.35, 0.8, fractal(x * 0.5, 7, z * 0.5, 315, 3) + 0.35 * step(1.3, 0.3, bankAt(x, z))) * step(0.2, 0.7, bankAt(x, z)), step(0.42, 0.25, Math.abs(x - pathAt(z))) * step(-10.6, -9.8, z), step(-0.6, 0, bankAt(x, z))
   ];
   for (const part of groundAndPatch({ x: [-60, 60], z: [-70, 3.2] }, [420, 380], 2.1, { x: [-6, 7.5], z: [-14, 3] }, [640, 760], lie, masks)) stage.add(part, floor);
   stage.add(terrain({ x: [-60, 60], z: [64, 3] }, 360, 260, lie, 2.2, masks, 1.8), floor, false);
@@ -283,7 +283,7 @@ export async function aurora(stage: SceneStage): Promise<void> {
     const spot = cell.add(vec3(chance(12.99, 78.23, 37.72), chance(39.35, 11.14, 83.16), chance(73.16, 52.24, 9.15)).mul(0.6).add(0.2)).toVar();
     const aside = spot.sub(direction.mul(dot(spot, direction))).length();
     const rank = chance(26.65, 61.7, 47.13).pow(7).toVar();
-    const stars = smoothstep(rank.mul(0.08).add(0.042), float(0.01), aside).mul(rank.mul(3).add(0.16)).mul(smoothstep(float(0.5), float(0.62), chance(5.19, 91.7, 23.4))).mul(smoothstep(float(0.02), float(0.3), direction.y));
+    const stars = smoothstep(rank.mul(0.08).add(0.042), float(0.01), aside).mul(rank.mul(3).add(0.16)).mul(smoothstep(float(0.68), float(0.8), chance(5.19, 91.7, 23.4))).mul(smoothstep(float(0.02), float(0.3), direction.y));
     const band = max(dot(direction, vec3(towards.x, towards.y, towards.z)), 0).pow(4);
     return colour.add(vec3(0.012, 0.075, 0.05).mul(band).mul(0.22)).add(vec3(0.75, 0.86, 1).mul(stars)).add(curtains(direction, stage.clock)) as unknown as Vec3;
   });

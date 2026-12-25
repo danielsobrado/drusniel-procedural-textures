@@ -4,21 +4,23 @@ import type { Float, Vec3 } from '../surface/nodes/types';
 import { plume } from './air';
 import type { Glow } from './atmosphere';
 import { BEAM, barrel, shield, timberBetween, turned } from './carpentry';
-import { rockForm } from './crags';
+import { slabForm } from './crags';
 import { blow } from './dust';
 import { FIRE, flame } from './flame';
 import { addTube, curve } from './forms';
 import { plantGrass, strewn, type Blade } from './grass';
 import { raiseHills } from './horizon';
-import { carved, cloud, drift, ground, mixLayers, paint, piece, tinted, worldPosition, wrapped } from './layers';
+import { carved, cloud, drift, ground, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped, calmed, type Layer } from './layers';
 import { Random, fractal, smoothstep as step } from './noise';
 import { Sculpture, addBoulder, addStone, groundAndPatch, terrain } from './shapes';
 import type { SceneStage, Triple } from './stage';
 import { woodpile } from './stores';
 import { Yard } from './homestead';
+import { hangFronds, type Hung } from './wildwood';
 
 const SUN = [0.72, 0.24, -0.6] as const;
 const TAR = [3.7, -5.4, 1.75] as const;
+const TAR_LEVEL = -0.27;
 const FIREPLACE = [0.7, -12.2] as const;
 
 interface Standing { x: number; z: number; size: Triple; yaw: number; lean: readonly [number, number]; seed: number; detail: number }
@@ -32,6 +34,12 @@ const STONES: readonly Standing[] = [
   { x: 25, z: -58, size: [3.4, 9.5, 2.8], yaw: 0.8, lean: [0.06, 0], seed: 37, detail: 70 },
   { x: 34, z: -66, size: [2.6, 6, 2.2], yaw: 2, lean: [-0.12, 0], seed: 38, detail: 60 },
   { x: -34, z: -62, size: [3.6, 8.5, 2.6], yaw: 1.2, lean: [0.1, 0], seed: 39, detail: 60 },
+  // What stands of a ring, out on the plain behind the viewer.
+  { x: -8, z: 44, size: [2, 5.6, 1.5], yaw: 0.2, lean: [0.05, 0.08], seed: 51, detail: 60 },
+  { x: 0.5, z: 41, size: [1.9, 4.2, 1.5], yaw: 0.9, lean: [-0.2, 0], seed: 52, detail: 60 },
+  { x: 8.5, z: 46, size: [2.1, 6.1, 1.6], yaw: 1.4, lean: [0.03, -0.05], seed: 53, detail: 60 },
+  { x: 11.5, z: 55, size: [2, 3, 1.6], yaw: 2.2, lean: [0.1, 0.1], seed: 54, detail: 60 },
+  { x: -11.5, z: 54, size: [2.2, 5.2, 1.6], yaw: 2.9, lean: [-0.08, 0], seed: 55, detail: 60 },
   { x: -19, z: 12, size: [2.2, 5.8, 1.8], yaw: 1.9, lean: [0.12, -0.06], seed: 44, detail: 90 },
   { x: 14, z: 17, size: [2.4, 6.6, 1.7], yaw: 0.3, lean: [-0.07, 0.1], seed: 47, detail: 90 }
 ];
@@ -46,7 +54,11 @@ function lie(x: number, z: number): number {
   const pool = Math.hypot((x - TAR[0]) * 0.8, z - TAR[1]) + fractal(x * 0.8, 5, z * 0.8, 77, 3) * 0.55;
   const dip = 0.42 * step(TAR[2] + 0.55, TAR[2] - 0.4, pool) - 0.09 * Math.exp(-(((pool - TAR[2] - 0.35) / 0.35) ** 2));
   const camp = step(5.4, 3, Math.hypot(x - 1.6, z + 13.4));
-  return rolling * (1 - camp * 0.7) + heaped * (1 - camp * 0.4) - dip - 0.05 * step(0.6, 0.2, Math.abs(x - pathAt(z))) * step(-13, -11, z);
+  // Tar finds its own level.
+  const flat = step(TAR[2] + 0.3, TAR[2] + 0.02, pool);
+  if (flat === 1) return TAR_LEVEL;
+  const land = rolling * (1 - camp * 0.7) + heaped * (1 - camp * 0.4) - dip - 0.05 * step(0.6, 0.2, Math.abs(x - pathAt(z))) * step(-13, -11, z);
+  return land + (TAR_LEVEL - land) * flat;
 }
 
 /** Evening on the dry plains: a camp of hides under a leaning stone older than any road. */
@@ -61,13 +73,28 @@ export async function steppe(stage: SceneStage): Promise<void> {
   const tall = new Sculpture();
   for (const { x, z, size, yaw, lean, seed, detail } of STONES) {
     const matrix = new Matrix4().makeRotationZ(-lean[0]).multiply(new Matrix4().makeRotationX(lean[1])).multiply(new Matrix4().makeRotationY(yaw)).multiply(new Matrix4().makeScale(...size)).setPosition(x, lie(x, z) + size[1] * 0.62, z);
-    addBoulder(tall, matrix, detail, rockForm(seed, 12, 0.05, 0.7), seed);
+    addBoulder(tall, matrix, detail, slabForm(seed, size), seed);
   }
-  let pale = wrapped(monolith, 1.5, 0.7);
+  const raw = wrapped(monolith, 1.3, 0.8);
+  // The baked stone is spattered with rust red. Nearly all of that is taken back to bare stone, and crusts are laid on again where they would grow.
+  const rusty = smoothstep(float(0.03), float(0.12), raw.colour.r.sub(raw.colour.g.mul(1.32)));
+  const bare = mix(raw.colour, vec3(0.42, 0.37, 0.31).mul(raw.colour.b.mul(1.6).add(0.62)), rusty);
+  // They keep to the weather side and to the shelter of ledges, in colonies.
+  const side = worldNormal.x.mul(-0.35).add(worldNormal.z.mul(0.28)).add(worldNormal.y.mul(0.3));
+  const colony = (perMetre: number, seed: number, least: number): Float => {
+    const lace = drift(perMetre * 5, seed + 3).mul(0.2).add(drift(perMetre * 13, seed + 7).mul(0.13));
+    return smoothstep(float(least), float(least + 0.07), cloud(perMetre, seed).add(side.mul(0.5)).add(lace)) as unknown as Float;
+  };
+  const grain = drift(38, 5).mul(0.3).add(1);
+  let crusted = mix(bare, vec3(0.3, 0.3, 0.26).mul(grain), colony(0.9, 61, 0.24).mul(0.75));
+  crusted = mix(crusted, vec3(0.42, 0.27, 0.07).mul(grain), colony(1.15, 71, 0.36).mul(0.85));
+  crusted = mix(crusted, vec3(0.5, 0.17, 0.03).mul(grain), colony(1.7, 81, 0.52).mul(0.85));
+  crusted = mix(crusted, raw.colour, rusty.mul(colony(0.8, 91, 0.55)));
+  let pale: Layer = { ...raw, colour: crusted as unknown as Vec3 };
   pale = tinted(pale, cloud(0.35, 3).mul(0.32).add(0.95) as unknown as Float);
   const banded = drift(1, 21, worldPosition.mul(vec3(0.35, 1.7, 0.35)).add(cloud(0.5, 25).mul(0.6)) as unknown as Vec3);
   pale = tinted(pale, mix(vec3(0.74, 0.7, 0.68), vec3(1.05, 1.02, 0.97), smoothstep(float(-0.4), float(0.35), banded)) as unknown as Vec3);
-  stage.add(tall.geometry(), await stage.coat(pale, [{ layer: 'streaks', amount: 0.4, stain: '#4a3a2a' }, { layer: 'lichen', amount: 0.35 }, { layer: 'dirt', amount: smoothstep(float(1.4), float(0), worldPosition.y.sub(lie(-4.3, -14))).mul(0.6) as never }]));
+  stage.add(tall.geometry(), await stage.coat(pale, [{ layer: 'streaks', amount: 0.12, stain: '#4a3a2a' }, { layer: 'dirt', amount: smoothstep(float(1.4), float(0), worldPosition.y.sub(lie(-4.3, -14))).mul(0.6) as never }]));
 
   // The camp. Poles first, then what is stretched over them.
   const yard = new Yard();
@@ -114,7 +141,7 @@ export async function steppe(stage: SceneStage): Promise<void> {
   tent(-0.4, -17.6, 1.55, 2.7, 0.1, 17);
 
   // Woven cloth stretched from the great stone to two poles makes a roof by the fire.
-  const corners = [[-2.9, 2.95, -14.4], [-0.35, 2.35, -14.9], [-0.55, 1.95, -12.55], [-2.75, 2.1, -12.3]].map(([x, y, z]) => new Vector3(x, y! + lie(-1.5, -13.5), z)) as [Vector3, Vector3, Vector3, Vector3];
+  const corners = [[-2.35, 2.3, -14.5], [-0.35, 2.45, -14.9], [-0.55, 1.95, -12.55], [-2.55, 1.85, -12.3]].map(([x, y, z]) => new Vector3(x, y! + lie(-1.5, -13.5), z)) as [Vector3, Vector3, Vector3, Vector3];
   const [first, start] = [awning.vertexCount, awning.indexCount];
   const [along, across] = [corners[1].clone().sub(corners[0]).normalize(), corners[3].clone().sub(corners[0]).normalize()];
   for (let row = 0; row <= 40; row += 1) {
@@ -131,10 +158,11 @@ export async function steppe(stage: SceneStage): Promise<void> {
   }
   awning.smooth(first, start);
   for (const [index, corner] of corners.entries()) {
-    if (index === 0) continue;
-    const lean = index === 3 ? -0.12 : 0.1;
-    addTube(yard.wood, [new Vector3(corner.x + lean, lie(corner.x, corner.z) - 0.2, corner.z), corner.clone().lerp(new Vector3(corner.x + lean, 0, corner.z), 0.4), corner.clone().add(new Vector3(0, 0.16, 0))], () => 0.042, { around: 10, lumps: 0.012, lumpMetres: 0.2 }, 120 + index);
-    const peg = new Vector3(corner.x + (index === 3 ? -0.7 : 1), 0, corner.z + (index === 1 ? -0.7 : 0.9));
+    const lean = index === 3 || index === 0 ? -0.12 : 0.1;
+    addTube(yard.wood, [new Vector3(corner.x + lean, lie(corner.x, corner.z) - 0.2, corner.z), corner.clone().lerp(new Vector3(corner.x + lean, 0, corner.z), 0.4), corner.clone().add(new Vector3(0, 0.2, 0))], () => 0.045, { around: 10, lumps: 0.012, lumpMetres: 0.2 }, 120 + index);
+    // Its corner is bound to the pole with several turns of cord.
+    addTube(yard.straw, Array.from({ length: 50 }, (_, turn) => corner.clone().add(new Vector3(Math.cos(turn * 0.75) * 0.056, -0.05 + turn * 0.0022, Math.sin(turn * 0.75) * 0.056))), () => 0.012, { around: 5 }, 140 + index);
+    const peg = new Vector3(corner.x + (index === 3 || index === 0 ? -0.7 : 1), 0, corner.z + (index < 2 ? -0.7 : 0.9));
     addTube(yard.straw, [corner.clone().add(new Vector3(0, 0.1, 0)), corner.clone().lerp(peg.setY(lie(peg.x, peg.z)), 0.5), peg], () => 0.01, { around: 5 }, 130 + index);
   }
 
@@ -146,7 +174,11 @@ export async function steppe(stage: SceneStage): Promise<void> {
     addStone(stones, [fx + Math.cos(angle) * 0.5, lie(fx, fz) + 0.05, fz + Math.sin(angle) * 0.5], random.between(0.09, 0.17), 20, 200 + index);
   }
   for (const [x, z, size] of [[-2.1, -4.6, 0.32], [-2.6, -4.9, 0.18], [5.8, -4.5, 0.42], [6.3, -5.2, 0.24], [2, -7.1, 0.2], [-6.2, -11.6, 0.55], [-2.4, -13.2, 0.4], [-5.5, -12.7, 0.3], [6.8, -11, 0.5], [-4.2, 3.8, 0.7], [5.2, 6, 0.9]] as const) addStone(stones, [x, lie(x, z) + size * 0.2, z], size, 40, Math.round(x * 70) + 260, 0.7);
-  stage.add(stones.geometry(), await stage.coat(tinted(wrapped(monolith, 1.3, 1.2), piece.x.mul(0.4).add(0.7) as unknown as Float), [{ layer: 'dirt', amount: 0.45 }]));
+  // A cairn marks where the way forks, a rag of the camp's cloth tied to its staff.
+  const [mx, mz] = [-1.95, 6.4];
+  for (let index = 0; index < 9; index += 1) addStone(stones, [mx + random.around(0.1) + (index < 4 ? Math.cos(index * 1.6) * 0.26 : 0), lie(mx, mz) + (index < 4 ? 0.12 : 0.34 + (index - 4) * 0.17), mz + (index < 4 ? Math.sin(index * 1.6) * 0.26 : 0)], index < 4 ? 0.28 : 0.27 - (index - 4) * 0.035, 30, 280 + index, 0.5);
+  addTube(yard.wood, [new Vector3(mx + 0.2, lie(mx, mz) - 0.2, mz), new Vector3(mx + 0.13, lie(mx, mz) + 1, mz), new Vector3(mx + 0.2, lie(mx, mz) + 2.1, mz + 0.05)], () => 0.028, { around: 8, sawn: true }, 296);
+  stage.add(stones.geometry(), await stage.coat(tinted({ ...wrapped(monolith, 1.3, 1.2), colour: vec3(0.34, 0.3, 0.26).mul(cloud(2.2, 5).mul(0.5).add(1)) as unknown as Vec3 }, piece.x.mul(0.4).add(0.7) as unknown as Float), [{ layer: 'dirt', amount: 0.45 }]));
   for (let index = 0; index < 6; index += 1) {
     const angle = index * 1.05 + 0.3;
     addTube(yard.wood, [new Vector3(fx + Math.cos(angle) * 0.36, lie(fx, fz) + 0.05, fz + Math.sin(angle) * 0.36), new Vector3(fx - Math.cos(angle) * 0.03, lie(fx, fz) + 0.24, fz - Math.sin(angle) * 0.03)], () => 0.04, { around: 8, sawn: true }, 300 + index);
@@ -202,16 +234,23 @@ export async function steppe(stage: SceneStage): Promise<void> {
   let plain = tinted(ground(turf, 1.4), cloud(0.12, 5).mul(0.35).add(1) as unknown as Float);
   const cracked = tinted(ground(earth, 1.5, 0.9), vec3(0.78, 0.72, 0.7) as unknown as Vec3);
   plain = mixLayers(plain, cracked, smoothstep(float(0.35), float(0.62), max(paint.x, paint.z).add(cloud(1.9, 7).mul(0.22))) as unknown as Float);
-  const pitch = ground(tar, 1.6, 1.1);
-  plain = mixLayers(plain, { ...pitch, roughness: pitch.roughness.mul(0.75) as unknown as Float }, smoothstep(float(0.42), float(0.55), paint.y.add(cloud(3.2, 9).mul(0.12))) as unknown as Float);
+  // Thick and glossy, wrinkled only where a skin has begun to set by the edge.
+  const skin = smoothstep(float(0.98), float(0.6), paint.y);
+  const pitch = { ...calmed(ground(tar, 1, 1.1), skin.mul(0.3).add(0.03) as unknown as Float), colour: vec3(0.006, 0.0055, 0.006) as unknown as Vec3, roughness: mix(float(0.06), float(0.24), skin) as unknown as Float };
+  plain = mixLayers(plain, pitch, smoothstep(float(0.46), float(0.52), paint.y.add(cloud(3.2, 9).mul(0.05))) as unknown as Float);
   const masks = (x: number, z: number): readonly [number, number, number, number] => {
     const pool = Math.hypot((x - TAR[0]) * 0.8, z - TAR[1]) + fractal(x * 0.8, 5, z * 0.8, 77, 3) * 0.55;
     const camp = step(3.4, 1.6, Math.hypot((x - 1.1) * 0.8, z + 12.9));
-    return [Math.max(step(0.75, 0.3, Math.abs(x - pathAt(z) + fractal(x, 3, z, 79, 2) * 0.4)) * step(-14, -12, z), camp), step(TAR[2] + 0.35, TAR[2] - 0.35, pool), step(TAR[2] + 1.4, TAR[2] + 0.2, pool), 0];
+    return [Math.max(step(0.75, 0.3, Math.abs(x - pathAt(z) + fractal(x, 3, z, 79, 2) * 0.4)) * step(-14, -12, z), camp), step(TAR[2] + 0.3, TAR[2] - 0.3, pool), step(TAR[2] + 1.4, TAR[2] + 0.2, pool), 0];
   };
-  const dusted = await stage.coat(plain, [{ layer: 'dirt', amount: 0.25 }]);
+  const dusted = await stage.coat(plain, [{ layer: 'dirt', amount: smoothstep(float(0.4), float(0.1), paint.y).mul(0.25) as never }]);
   for (const part of groundAndPatch({ x: [-120, 120], z: [-140, 2.2] }, [460, 380], 2.4, { x: [-6, 8.5], z: [-17, 2] }, [560, 660], lie, masks)) stage.add(part, dusted);
   stage.add(terrain({ x: [-120, 120], z: [130, 2] }, 360, 260, lie, 2.4, masks, 1.8), dusted);
+
+  // Slow bubbles stand in the tar; some have only just begun to rise.
+  const bubbles = new Sculpture();
+  for (const [index, [dx, dz, size]] of ([[-0.5, 0.5, 0.17], [-0.2, 0.68, 0.08], [0.65, 0.1, 0.13], [-0.95, -0.2, 0.07], [0.3, -0.7, 0.11], [0.95, 0.75, 0.09]] as const).entries()) addBoulder(bubbles, new Matrix4().makeScale(size, size * 0.42, size).setPosition(TAR[0] + dx, TAR_LEVEL - size * 0.06, TAR[1] + dz), 18, () => 1, 560 + index);
+  stage.add(bubbles.geometry(), (material) => { material.colorNode = vec3(0.006, 0.0055, 0.006); material.roughness = 0.07; });
 
   // Wind has combed the grass one way; long gusts lie across it as paler bands.
   const [fore, round]: [Blade[], Blade[]] = [[], []];
@@ -234,18 +273,37 @@ export async function steppe(stage: SceneStage): Promise<void> {
   for (const [count, from, to, width, high] of [[120000, 0.8, 10, 0.009, 0.5], [110000, 8, 40, 0.024, 0.6], [50000, 34, 95, 0.06, 0.75]] as const) {
     for (const [x, z] of strewn(random, count, [0, 0.2], from, to, 1.1)) if (z > -0.8 || Math.abs(x) > -z * 1.05 + 1.7) sow(x, z, round, width, high);
   }
-  const straw = { root: [0.12, 0.075, 0.025], middle: [0.4, 0.27, 0.08], tip: [0.72, 0.52, 0.2], dry: [0.62, 0.38, 0.13], dryness: 0.3, glow: 0.05, through: [0.95, 0.6, 0.16] } as const;
+  const straw = { root: [0.12, 0.075, 0.025], middle: [0.4, 0.27, 0.08], tip: [0.56, 0.41, 0.16], dry: [0.5, 0.31, 0.11], dryness: 0.3, glow: 0.03, through: [0.58, 0.36, 0.1] } as const;
   plantGrass(stage, fore, straw);
   plantGrass(stage, round, straw, false, [0, 0.2]);
+
+  // Red heath grows in patches through the grass, with grey thorn bushes here and there in the open.
+  const [heath, thorn]: [Hung[], Hung[]] = [[], []];
+  const free = (x: number, z: number): boolean => {
+    const [open, tarred, border] = masks(x, z);
+    return Math.max(open, tarred, border) < 0.15 && Math.hypot(x - 1.6, z + 13.6) > 6 && !STONES.some((stone) => Math.hypot(x - stone.x, z - stone.z) < Math.max(stone.size[0], stone.size[2]) * 0.9);
+  };
+  for (const [cx, cz, reach, count] of [[-2.7, -6.1, 0.9, 90], [-3.9, -7.6, 1.2, 100], [6.4, -8.2, 1, 80], [-1.5, 5.4, 1.3, 90], [5.6, 3.4, 1.4, 100], [-7.5, 1.5, 1.8, 110], [9.5, -3, 1.6, 90], [-5.5, 11, 2.2, 110], [4, 13.5, 2.4, 110], [-13, -6, 2.4, 100], [14.5, -14, 2.6, 100]] as const) {
+    for (let index = 0; index < count; index += 1) {
+      const [angle, away] = [random.between(0, 6.28), reach * 1.5 * random.next() ** 0.75];
+      const [x, z] = [cx + Math.cos(angle) * away, cz + Math.sin(angle) * away * 0.7];
+      if (free(x, z) && fractal(x * 1.3, 4, z * 1.3, 503, 2) > -0.12) heath.push({ at: [x, lie(x, z) + random.between(0.02, 0.3), z], heading: random.between(0, 6.28), size: random.between(0.2, 0.42), droop: -random.between(0.75, 1.35) });
+    }
+  }
+  for (const [cx, cz, size] of [[-9.8, -7.4, 1.5], [9.2, 7, 1.3], [-6.4, 6.2, 1.1], [1.6, 9.8, 1.2], [18, -22, 2.2], [-17, -30, 2.4], [-14, 21, 2], [21, 8, 1.8], [-22, 3, 2]] as const) {
+    for (let index = 0; index < 90; index += 1) thorn.push({ at: [cx + random.around(size * 0.3), lie(cx, cz) + random.between(0, size * 0.55), cz + random.around(size * 0.3)], heading: random.between(0, 6.28), size: size * random.between(0.45, 0.8), droop: -random.between(0.1, 1.3) });
+  }
+  hangFronds(stage, 'bough', heath, { dark: [0.07, 0.05, 0.025], light: [0.33, 0.062, 0.06], through: [0.32, 0.07, 0.045], strength: 0.6 }, 501);
+  hangFronds(stage, 'bough', thorn, { dark: [0.045, 0.045, 0.02], light: [0.2, 0.17, 0.07], through: [0.25, 0.2, 0.05], strength: 0.6 }, 511);
 
   plume(stage, [fx, lie(fx, fz) + 0.7, fz - 0.2], 6.5, -3.2, [0.62, 0.52, 0.46], 0.26, 5);
   stage.sky('#5d86b8', '#f3c98e', '#7a5a34', 0.72, { colour: '#ffd899', direction: SUN, strength: 0.95, tightness: 13, veils: true }, { colour: '#ffe2b8', shade: '#a98f94', amount: 0.75, seed: 23 });
   raiseHills(stage, { near: 125, far: 190, foot: -1, rise: 15, hills: 0.11, from: 62, to: -62, low: '#a8803c', high: '#c79c52', trees: 60, treeMetres: 5, leaf: '#4d4526', seed: 61 });
   raiseHills(stage, { near: 200, far: 290, foot: 0, rise: 52, hills: 0.17, from: 62, to: -62, low: '#8d7a6a', high: '#b59a88', trees: 0, treeMetres: 1, leaf: '#444444', seed: 67 });
-  stage.sun('#ffb565', 7.2, SUN, [-0.4, 1, -10], 19, 1.8, 0.03);
+  stage.sun('#ffb565', 6.4, SUN, [-0.4, 1, -10], 19, 1.8, 0.03);
   stage.fill('#9db8dc', '#8a6430', 0.8);
   stage.haze('#e2bd8a', 0.0052, 0.015, 9, 0.65);
-  blow(stage, { count: 320, centre: [0, 2, -7], box: [18, 4, 18], wind: [-0.9, 0.05, 0.25], size: 0.016, colour: [1.5, 1.1, 0.55], opacity: 0.55, sway: 0.2, seed: 9 });
+  blow(stage, { count: 160, centre: [0, 2, -7], box: [18, 4, 18], wind: [-0.9, 0.05, 0.25], size: 0.008, colour: [1.5, 1.1, 0.55], opacity: 0.55, sway: 0.2, seed: 9 });
   const ahead = new Vector3(...SUN).normalize();
   glows.push({ at: [ahead.x * 280, ahead.y * 280, ahead.z * 280], colour: '#ffd592', strength: 6, core: 5, reach: 20 });
   stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 0.86, shadows: [0.95, 0.99, 1.07], highlights: [1.04, 1, 0.93], lift: [0.012, 0.012, 0.018], contrast: 1.1, saturation: 1.05, occlusion: 0.82, occlusionMetres: 0.35, bloom: 0.15, bloomThreshold: 1.1 }, {

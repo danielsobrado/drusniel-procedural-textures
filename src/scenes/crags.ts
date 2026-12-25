@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import { Random, facets, fractal } from './noise';
+import { Random, facets, fractal, smoothstep as step } from './noise';
 import type { Point, Sculpture } from './shapes';
 
 export interface Crag {
@@ -121,5 +121,44 @@ export function rockForm(seed: number, planes = 11, scars = 0.06, least = 0.66):
     }
     const calm = 1 - 0.8 * Math.max(Math.abs(y) - 0.6, 0) / 0.4;
     return reach + (facets(x * 2.6 + place, y * 1.9, z * 2.6, seed + 1, 0.05) * scars + facets(x * 6.5, y * 5 + place, z * 6.5, seed + 2, 0.06) * scars * 0.35) * calm + fractal(x * 7, y * 7 + place, z * 7, seed + 3, 4) * 0.014;
+  };
+}
+
+/** How far out a raised slab of `size` lies along a unit direction: split flat sides, a top broken off aslant, chipped arrises and a few deep fractures. Breaks are measured in metres, so a tall stone is not scarred in stretched streaks. */
+export function slabForm(seed: number, size: Point, sides = 6): (direction: Point) => number {
+  const random = new Random(seed);
+  const [sx, sy, sz] = size;
+  const least = Math.min(sx, sy, sz);
+  const faces = Array.from({ length: sides + 3 }, (_, face) => {
+    const angle = (face + random.around(0.3)) / sides * Math.PI * 2;
+    if (face < sides) return [new Vector3(Math.cos(angle), random.between(-0.02, 0.16), Math.sin(angle)).normalize(), random.between(0.66, 0.86)] as const;
+    // Two or three breaks make the top, none of them level.
+    const turn = random.between(0, Math.PI * 2);
+    return [new Vector3(Math.cos(turn) * random.between(0.25, 0.75), 0.8, Math.sin(turn) * random.between(0.25, 0.75)).normalize(), random.between(0.66, 0.84)] as const;
+  });
+  const cracks = Array.from({ length: 4 }, (_, crack) => [new Vector3(random.around(0.7), crack % 2 === 0 ? random.between(0.5, 0.9) : random.around(0.3), random.around(0.8)).normalize(), random.between(-0.5, 0.6) * sy * 0.7, random.between(0.03, 0.065)] as const);
+  const place = seed * 1.93;
+  const metres = new Vector3();
+  return ([x, y, z]) => {
+    let [reach, second] = [0.98 / (Math.abs(x) ** 5 + Math.abs(y) ** 5 + Math.abs(z) ** 5) ** 0.2, 9];
+    for (const [normal, distance] of faces) {
+      const facing = normal.x * x + normal.y * y + normal.z * z;
+      if (facing <= 0.02) continue;
+      const cut = distance / facing;
+      if (cut < reach) [reach, second] = [cut, reach];
+      else second = Math.min(second, cut);
+    }
+    metres.set(x * sx, y * sy, z * sz).multiplyScalar(reach);
+    const { x: mx, y: my, z: mz } = metres;
+    // Arrises have been knocked off here and there, never along their whole length.
+    const arris = Math.max(1 - (second - reach) * least / 0.24, 0);
+    const chips = arris * Math.max(0.35 + fractal(mx * 1.5 + place, my * 1.5, mz * 1.5, seed + 1, 3) * 1.6, 0) * 0.16;
+    const planes = facets(mx * 0.62 + place, my * 0.5, mz * 0.62, seed + 2, 0.02) * 0.17 + facets(mx * 2.1, my * 1.8 + place, mz * 2.1, seed + 3, 0.03) * 0.055;
+    let split = 0;
+    for (const [normal, at, wide] of cracks) {
+      const off = normal.dot(metres) - at + 0.16 * fractal(mx * 0.9, my * 0.9, mz * 0.9 + place, seed + 4, 3);
+      split = Math.max(split, Math.exp(-((off / wide) ** 2)) * step(-0.25, 0.2, fractal(mx * 0.5 + at, my * 0.5, mz * 0.5, seed + 5, 2)));
+    }
+    return reach + (planes + fractal(mx * 5, my * 5, mz * 5 + place, seed + 6, 3) * 0.018 - chips - split * 0.15) / least;
   };
 }
