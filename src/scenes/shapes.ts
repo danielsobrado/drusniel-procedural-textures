@@ -74,6 +74,31 @@ export class Sculpture {
    * Area-weighted normals for everything added since `firstVertex` and `firstIndex`. Vertices
    * that share a `weld` key share a normal, so a box is smooth over the seams between its faces.
    */
+  /** On a grid of `across` by `across` points, turns normals that stand out wildly from those about them back to the general lie. */
+  public settle(first: number, across: number, least = 0.85): void {
+    const n = this.normals.values;
+    const old = n.slice(first * 3, (first + across * across) * 3);
+    for (let row = 0; row < across; row += 1) {
+      for (let column = 0; column < across; column += 1) {
+        const at = (row * across + column) * 3;
+        let [x, y, z] = [0, 0, 0];
+        for (let v = Math.max(row - 4, 0); v <= Math.min(row + 4, across - 1); v += 1) {
+          for (let u = Math.max(column - 4, 0); u <= Math.min(column + 4, across - 1); u += 1) {
+            const from = (v * across + u) * 3;
+            x += old[from]!;
+            y += old[from + 1]!;
+            z += old[from + 2]!;
+          }
+        }
+        const length = Math.hypot(x, y, z) || 1;
+        if ((old[at]! * x + old[at + 1]! * y + old[at + 2]! * z) / length > least) continue;
+        n[first * 3 + at] = x / length;
+        n[first * 3 + at + 1] = y / length;
+        n[first * 3 + at + 2] = z / length;
+      }
+    }
+  }
+
   public smooth(firstVertex: number, firstIndex: number, weld?: readonly number[]): void {
     const [p, n, indices, count] = [this.positions.values, this.normals.values, this.indices.values, this.indices.length];
     const keyed = new Map<number, number>();
