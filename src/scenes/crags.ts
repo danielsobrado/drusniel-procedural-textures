@@ -165,3 +165,94 @@ export function slabForm(seed: number, size: Point, sides = 6, isEven = false): 
     return reach + (planes + fractal(mx * 5, my * 5, mz * 5 + place, seed + 6, 3) * 0.018 - chips - split * 0.15) * grow * (isEven ? 1.9 : 1) / span;
   };
 }
+
+/** A thorn of rock that leans, twists and bends over at its tip. `heading` is the way it bends, `hook` how far in radians from its foot to its point. */
+export function addThorn(into: Sculpture, at: Point, tall: number, girth: number, heading: number, hook: number, seed: number, spacing = 0.12): void {
+  const random = new Random(seed);
+  const sides = 5 + Math.floor(random.next() * 3);
+  const corners = Array.from({ length: sides }, (_, side) => [(side + random.around(0.3)) / sides * Math.PI * 2, random.between(0.72, 1.12)] as const);
+  const [twist, start, tone] = [random.around(1.6), random.between(-0.08, 0.16) * Math.sign(hook), random.next()];
+  // Some come to a point, some have snapped short, and no two thin out alike.
+  const [thinning, stump] = [random.between(0.55, 1.15), random.next() < 0.4 ? random.between(0.12, 0.3) : 0.012];
+  const [swell, swellAt] = [random.between(0.1, 0.4), random.between(0.25, 0.6)];
+  const rows = Math.max(10, Math.round(tall / spacing));
+  const around = Math.max(sides * 4, Math.min(Math.round(girth * 6 / spacing), 90));
+  const [way, out, side, middle, point] = [new Vector3(), new Vector3(Math.cos(heading), 0, Math.sin(heading)), new Vector3(-Math.sin(heading), 0, Math.cos(heading)), new Vector3(...at), new Vector3()];
+  const [first, begin] = [into.vertexCount, into.indexCount];
+  const [lean, normal] = [new Vector3(), new Vector3()];
+  const metres = Math.max(girth * 0.55, 0.12);
+  const weld: number[] = [];
+  /** The flat-sided section: how far out it lies at an angle. */
+  const section = (angle: number): number => {
+    let reach = 9;
+    for (const [face, distance] of corners) {
+      const facing = Math.cos(angle - face);
+      if (facing > 0.05) reach = Math.min(reach, distance / facing);
+    }
+    return Math.min(reach, 1.35);
+  };
+  for (let row = 0; row <= rows; row += 1) {
+    const t = row / rows;
+    const bend = start + hook * t ** 2.1 + 0.3 * t * fractal(t * 4, seed, 0, seed + 1, 2);
+    way.set(0, Math.cos(bend), 0).addScaledVector(out, Math.sin(bend)).normalize();
+    lean.crossVectors(side, way).normalize();
+    if (row > 0) middle.addScaledVector(way, tall / rows);
+    const wide = girth * ((1 - t) ** thinning * (1 + 0.45 * Math.exp(-t * 7) + swell * Math.exp(-(((t - swellAt) / 0.13) ** 2))) * (1 - stump) + stump);
+    for (let column = 0; column <= around; column += 1) {
+      const angle = column / around * Math.PI * 2;
+      const reach = wide * section(angle + twist * t);
+      point.copy(middle).addScaledVector(side, Math.cos(angle) * reach).addScaledVector(lean, Math.sin(angle) * reach);
+      const chip = facets(point.x / metres + seed, point.y / metres * 0.55, point.z / metres, seed + 2, 0.04) * 0.44 + facets(point.x / metres * 2.7, point.y / metres * 1.3 + seed, point.z / metres * 2.7, seed + 4, 0.05) * 0.2 + fractal(point.x / metres * 4, point.y / metres * 4, point.z / metres * 4, seed + 3, 3) * 0.12;
+      normal.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(lean, Math.sin(angle));
+      point.addScaledVector(normal, chip * Math.min(wide, girth * 0.7) * (0.35 + 0.65 * (1 - t)));
+      const across = normal.clone().cross(way);
+      into.vertex(point, [angle * girth, t * tall], way, across, [tone, t, 0, 0], [angle, t, tall, girth]);
+      weld.push(row * 4096 + column % around);
+      if (row === rows || column === around) continue;
+      const a = first + row * (around + 1) + column;
+      into.quad(a, a + 1, a + around + 2, a + around + 1);
+    }
+  }
+  // The break at the top is closed by a crown set a little off its middle.
+  const crown = into.vertex(middle.clone().addScaledVector(way, girth * stump * 0.5).addScaledVector(side, girth * stump * 0.4), [0, tall], way, side, [tone, 1, 0, 0], [0, 1, tall, girth]);
+  weld.push(crown + 1e7);
+  for (let column = 0; column < around; column += 1) into.triangle(first + rows * (around + 1) + column, first + rows * (around + 1) + column + 1, crown);
+  into.smooth(first, begin, weld);
+}
+
+/** Crystals that burst from one place, none like its neighbour. `piece` carries [tone, share along, crystal, 0]. */
+export function addCrystals(into: Sculpture, at: Point, reach: number, tall: number, count: number, lean: readonly [number, number], seed: number): void {
+  const random = new Random(seed);
+  const [side, back, point] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let index = 0; index < count; index += 1) {
+    const share = index / Math.max(count - 1, 1);
+    const angle = index * 2.4 + random.around(0.7);
+    const splay = 0.12 + share * random.between(0.35, 1);
+    const way = new Vector3(Math.cos(angle) * splay + lean[0], 1, Math.sin(angle) * splay + lean[1]).normalize();
+    const long = tall * (1 - share * 0.78) * random.between(0.65, 1.15);
+    const wide = Math.max(long * random.between(0.09, 0.17), 0.02);
+    side.crossVectors(way, new Vector3(0.3, 0.1, 1)).normalize();
+    back.crossVectors(side, way);
+    const foot = new Vector3(at[0] + Math.cos(angle) * reach * share, at[1] - long * 0.12, at[2] + Math.sin(angle) * reach * share);
+    const sides = 5 + Math.floor(random.next() * 2);
+    const slant = Array.from({ length: sides }, () => random.between(0.62, 0.92));
+    const tone = random.next();
+    const ring = Array.from({ length: sides }, (_, corner) => [(corner + random.around(0.28)) / sides * 6.2832, random.between(0.8, 1.15)] as const);
+    const tip = foot.clone().addScaledVector(way, long).addScaledVector(side, random.around(0.4) * wide);
+    const place = (corner: number, along: number): Vector3 => {
+      const [turn, out] = ring[corner % sides]!;
+      return point.copy(foot).addScaledVector(way, long * along).addScaledVector(side, Math.cos(turn) * out * wide * (1 - along * 0.22)).addScaledVector(back, Math.sin(turn) * out * wide * (1 - along * 0.22));
+    };
+    for (let corner = 0; corner < sides; corner += 1) {
+      const next = (corner + 1) % sides;
+      const [first, begin] = [into.vertexCount, into.indexCount];
+      const heads = [slant[corner]!, slant[next]!] as const;
+      const across = back;
+      for (const [who, along, column] of [[corner, 0, 0], [next, 0, 1], [corner, heads[0], 0], [next, heads[1], 1]] as const) into.vertex(place(who, along), [column * wide, along * long], way, across, [tone, along, share, 0], [column, along, long, wide]);
+      into.vertex(tip, [wide * 0.5, long], way, across, [tone, 1, share, 0], [0.5, 1, long, wide]);
+      into.quad(first, first + 1, first + 3, first + 2);
+      into.triangle(first + 2, first + 3, first + 4);
+      into.smooth(first, begin);
+    }
+  }
+}

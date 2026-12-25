@@ -20,3 +20,27 @@ export function wisp(stage: SceneStage, at: Triple, wide: number, high: number, 
   mesh.renderOrder = 800;
   stage.face(mesh);
 }
+
+/** A column of smoke that leans on the wind: lit from beneath by what feeds it, and torn wide and thin at the top. */
+export function smoke(stage: SceneStage, at: Triple, high: number, wide: number, lean: number, lit: Triple, dark: Triple, amount: number, seed: number): void {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  const spot = uv() as unknown as Vec2;
+  const rise = spot.y;
+  const aside = spot.x.sub(0.5).mul(2).add(0.55).sub(rise.pow(1.35).mul(1.1)).mul(lean < 0 ? -1 : 1);
+  const drift = stage.clock.mul(0.035);
+  const curl = cloud(1, seed, vec3(aside.mul(wide * 0.1), rise.mul(high * 0.11).sub(drift), seed) as unknown as Vec3);
+  const fine = cloud(1, seed + 7, vec3(aside.mul(wide * 0.3), rise.mul(high * 0.3).sub(drift.mul(1.7)), seed + 3) as unknown as Vec3);
+  const girth = rise.pow(0.8).mul(0.38).add(0.07);
+  const body = float(1).sub(aside.add(curl.mul(rise).mul(0.55)).abs().div(girth)).add(curl.mul(0.5)).add(fine.mul(0.35));
+  // Billows turned downwards catch the glow; it dies away as they climb.
+  const under = smoothstep(float(0.35), float(-0.35), curl.add(fine.mul(0.8))).mul(smoothstep(float(0.6), float(0), rise));
+  material.colorNode = vec3(...dark).mul(curl.mul(0.5).add(1)).add(vec3(...lit).mul(under.mul(0.75).add(smoothstep(float(0.22), float(0), rise).mul(0.6))));
+  material.opacityNode = smoothstep(float(0.02), float(0.75), body).mul(smoothstep(float(1), float(0.55), rise)).mul(smoothstep(float(0), float(0.06), rise)).mul(smoothstep(float(1), float(0.85), spot.x.sub(0.5).mul(2).abs())).mul(amount);
+  // Its foot, not its middle, stands on the place it rises from.
+  const mesh = new Mesh(new PlaneGeometry(wide, high).translate(wide * 0.275, 0, 0), material);
+  if (lean < 0) mesh.scale.x = -1;
+  material.side = 2;
+  mesh.position.set(at[0], at[1] + high / 2, at[2]);
+  mesh.renderOrder = 700;
+  stage.face(mesh);
+}
