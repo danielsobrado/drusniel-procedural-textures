@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, type MeshSSSNodeMaterial, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { addTube } from './forms';
@@ -158,6 +158,122 @@ function bough(seed: number, sag: number, twigs: number, needles: number): Buffe
   return into.geometry();
 }
 
+/** The same bough for places at hand: twigs fork into twiglets, and thin needles stand out all round each of them. */
+function needledBough(seed: number, sag: number): BufferGeometry {
+  const random = new Random(seed);
+  const into = new Fronds();
+  const up = new Vector3(0, 1, 0);
+  const spine = (t: number): Vector3 => new Vector3(t, 0.16 * t - sag * t * t + 0.05 * sag * t ** 4, 0.035 * Math.sin(t * 5 + seed));
+  /** A twig from `from`, sinking as it goes, needles set about it like the bristles of a brush. */
+  const twig = (from: Vector3, way: Vector3, long: number, girth: number, age: number): ((s: number) => Vector3) => {
+    const at = (s: number): Vector3 => from.clone().addScaledVector(way, long * s).addScaledVector(up, -0.35 * sag * s * s * long);
+    const [first, second] = [new Vector3().crossVectors(way, up).normalize(), new Vector3()];
+    second.crossVectors(first, way);
+    for (const side of [first, second]) into.triangle(at(0).addScaledVector(side, girth), at(0).addScaledVector(side, -girth), at(1), up, 0, 0.1);
+    const count = Math.round(long * 430);
+    for (let needle = 0; needle < count; needle += 1) {
+      const s = (needle + random.next()) / count;
+      const angle = needle * 2.4 + random.around(0.5);
+      const out = first.clone().multiplyScalar(Math.cos(angle)).addScaledVector(second, Math.sin(angle) * 0.8);
+      const size = random.between(0.015, 0.025) * (1.15 - s * 0.4);
+      const root = at(s);
+      const tip = root.clone().addScaledVector(way, size * 0.75).addScaledVector(out, size);
+      const across = new Vector3().crossVectors(out, way).multiplyScalar(0.0026);
+      into.triangle(root.clone().add(across), root.sub(across), tip, new Vector3(out.x * 0.7, 0.55 + out.y * 0.6, out.z * 0.7).normalize(), age + s * 0.25, age + 0.25 + s * 0.35);
+    }
+    return at;
+  };
+  for (let step = 0; step < 6; step += 1) {
+    const [a, b] = [spine(step / 6), spine((step + 1) / 6)];
+    for (const side of [up, new Vector3(0, 0, 1)]) {
+      const [w, v] = [0.009 * (1 - step / 6.5), 0.009 * (1 - (step + 1) / 6.5)];
+      into.triangle(a.clone().addScaledVector(side, w), a.clone().addScaledVector(side, -w), b.clone().addScaledVector(side, v), up, 0, 0);
+      into.triangle(a.clone().addScaledVector(side, -w), b.clone().addScaledVector(side, -v), b.clone().addScaledVector(side, v), up, 0, 0);
+    }
+  }
+  for (let index = 0; index < 22; index += 1) {
+    const t = index === 21 ? 0.97 : 0.2 + 0.78 * (index + random.next() * 0.9) / 21;
+    const hand = index % 2 === 0 ? 1 : -1;
+    const long = (0.3 * Math.sin(Math.min(t * 0.85 + 0.16, 1) * Math.PI) ** 0.8 + 0.05) * random.between(0.6, 1.25);
+    const way = new Vector3(index === 21 ? 1 : random.between(0.45, 1), random.around(0.18) - 0.1, index === 21 ? 0 : hand).normalize();
+    const at = twig(spine(t), way, long, 0.0035, 0.12 + t * 0.2);
+    const forks = Math.round(long * 15);
+    for (let fork = 0; fork < forks; fork += 1) {
+      const s = 0.22 + 0.7 * (fork + random.next()) / forks;
+      const turn = (fork % 2 === 0 ? 1 : -1) * random.between(0.55, 0.95);
+      const out = way.clone().applyAxisAngle(up, turn).add(new Vector3(0, random.around(0.2) - 0.08, 0)).normalize();
+      twig(at(s), out, long * random.between(0.25, 0.5) * (1.15 - s * 0.6), 0.002, 0.2 + t * 0.2 + s * 0.15);
+    }
+  }
+  return into.geometry();
+}
+
+/** The crown of a tall conifer a unit high for the middle distance: every bough is a drooping feather of ragged twigs. */
+function crown(seed: number, form: CrownForm): BufferGeometry {
+  const { bare, girth, taper, boughs, twigs, hasTrunk } = form;
+  const random = new Random(seed);
+  const into = new Fronds();
+  const lean = random.between(0, 6.28);
+  for (let bough = 0; bough < boughs; bough += 1) {
+    const t = ((bough + random.next()) / boughs) ** 1.05;
+    const angle = bough * 2.4 + random.around(0.5);
+    const reach = girth * (Math.sin(Math.min(t * 1.6 + 0.42, 1.571)) * (1 - t) ** taper) * random.between(0.5, 1.15) * (1 + 0.28 * Math.cos(angle - lean)) + 0.008;
+    const [heading, side] = [new Vector3(Math.cos(angle), 0, Math.sin(angle)), new Vector3(-Math.sin(angle), 0, Math.cos(angle))];
+    const [high, sag] = [bare + (0.985 - bare) * t, random.between(0.25, 0.6) * (1 - t * 0.7)];
+    const spine = (u: number): Vector3 => heading.clone().multiplyScalar(reach * u).setY(high + reach * (0.2 * u + 0.45 * t * u - sag * u * u));
+    const normal = heading.clone().multiplyScalar(0.55).setY(0.85).normalize();
+    into.triangle(spine(0).setY(high + 0.002), spine(0).setY(high - 0.002), spine(0.9), normal, 0, 0.2);
+    for (let twig = 0; twig < twigs; twig += 1) {
+      const u = 0.12 + 0.88 * (twig + random.next() * 0.8) / twigs;
+      const from = spine(u);
+      const ahead = spine(u + 0.05).sub(from).normalize();
+      const long = reach * (0.36 * Math.sin(Math.min(u * 0.88 + 0.14, 1) * Math.PI) ** 0.7 + 0.05) * random.between(0.6, 1.3);
+      for (const hand of [-1, 1]) {
+        const way = ahead.clone().multiplyScalar(random.between(0.5, 1)).addScaledVector(side, hand).setY(ahead.y * 0.6 - random.between(0.1, 0.55)).normalize();
+        const wide = reach / twigs * 0.8;
+        const tone = 0.2 + u * 0.35;
+        into.triangle(from.clone().addScaledVector(ahead, wide), from.clone().addScaledVector(ahead, -wide), from.clone().addScaledVector(way, long), normal, tone, tone + 0.35);
+        // A side shoot frays the edge.
+        const fork = from.clone().addScaledVector(way, long * random.between(0.3, 0.6));
+        into.triangle(fork.clone().addScaledVector(way, wide * 0.7), fork.clone().addScaledVector(way, -wide * 0.7), fork.clone().addScaledVector(ahead, long * random.between(0.25, 0.5)).add(new Vector3(0, -long * 0.12, 0)), normal, tone + 0.1, tone + 0.4);
+      }
+    }
+  }
+  if (hasTrunk) for (let turn = 0; turn < 5; turn += 1) {
+    const [a, b] = [turn, turn + 1].map((step) => new Vector3(Math.cos(step * 1.257) * 0.013, -0.05, Math.sin(step * 1.257) * 0.013)) as [Vector3, Vector3];
+    into.triangle(a, b, new Vector3(0, 0.97, 0), a.clone().setY(0).normalize(), -0.25, -0.25);
+  }
+  return into.geometry();
+}
+
+export interface CrownForm {
+  /** Where the lowest boughs grow, how far they reach, and how the crown narrows, all as shares of its height. */
+  bare: number;
+  girth: number;
+  taper: number;
+  boughs: number;
+  /** Twigs on either side of a bough. */
+  twigs: number;
+  hasTrunk: boolean;
+}
+
+/** Plants conifers of the middle distance at `places`: [x, y, z, height]. Four kinds stand mixed. */
+export function plantCrowns(stage: SceneStage, places: ReadonlyArray<readonly [number, number, number, number]>, form: CrownForm, colours: FrondColours, seed: number, casts = false): void {
+  const material = frondMaterial(colours);
+  const random = new Random(seed);
+  for (let kind = 0; kind < 4; kind += 1) {
+    const mine = places.filter((_, index) => index % 4 === kind);
+    if (mine.length === 0) continue;
+    const mesh = new InstancedMesh(crown(seed + kind, { ...form, girth: form.girth * [1, 0.78, 1.18, 0.9][kind]!, taper: form.taper * [1, 0.8, 1.15, 1.3][kind]!, bare: form.bare * [1, 1.35, 0.7, 1.1][kind]! }), material, mine.length);
+    for (const [index, [x, y, z, tall]] of mine.entries()) {
+      const wide = tall * random.between(0.82, 1.2);
+      const turn = new Quaternion().setFromAxisAngle(new Vector3(random.around(0.04), 1, random.around(0.04)).normalize(), random.between(0, 6.28));
+      mesh.setMatrixAt(index, new Matrix4().compose(new Vector3(x, y, z), turn, new Vector3(wide, tall, wide)));
+    }
+    stage.put(mesh, casts);
+  }
+}
+
 /** A veil of hanging growth a metre long: strands of unlike length, frayed with side shoots. */
 function veil(seed: number, strands: number): BufferGeometry {
   const random = new Random(seed);
@@ -191,19 +307,24 @@ export interface Hung { at: Triple; heading: number; size: number; droop?: numbe
 
 export interface FrondColours { dark: Triple; light: Triple; through: Triple; strength?: number }
 
-/** Hangs conifer boughs on trunks, or veils of growth from branches, a few kinds between them. */
-export function hangFronds(stage: SceneStage, kind: 'bough' | 'fineBough' | 'veil', places: readonly Hung[], colours: FrondColours, seed: number, casts = true): void {
-  const kinds = kind === 'veil' ? 4 : 3;
+function frondMaterial(colours: FrondColours): MeshSSSNodeMaterial {
   const tone = varying(attribute('tone', 'float')) as unknown as Float;
   const own = float(instanceIndex).mul(0.618).fract() as unknown as Float;
   const colour = mix(vec3(...colours.dark), vec3(...colours.light), tone.mul(0.6).add(own.mul(0.35)).add(cloud(0.5, 7).mul(0.3)).clamp(0, 1)) as unknown as Vec3;
-  const material = leafMaterial(colour, vec3(...colours.through).mul(tone.mul(0.7).add(0.3)) as unknown as Vec3, colours.strength ?? 1, smoothstep(float(-0.3), float(0.7), tone) as unknown as Float);
+  const material = leafMaterial(colour, vec3(...colours.through).mul(tone.mul(0.7).add(0.3).max(0)) as unknown as Vec3, colours.strength ?? 1, smoothstep(float(-0.3), float(0.7), tone) as unknown as Float);
   material.normalNode = normalize(normalViewGeometry) as never;
   material.side = DoubleSide;
+  return material;
+}
+
+/** Hangs conifer boughs on trunks, or veils of growth from branches, a few kinds between them. */
+export function hangFronds(stage: SceneStage, kind: 'bough' | 'fineBough' | 'needled' | 'veil', places: readonly Hung[], colours: FrondColours, seed: number, casts = true): void {
+  const kinds = kind === 'veil' ? 4 : 3;
+  const material = frondMaterial(colours);
   for (let variant = 0; variant < kinds; variant += 1) {
     const mine = places.filter((_, index) => index % kinds === variant);
     if (mine.length === 0) continue;
-    const geometry = kind === 'veil' ? veil(seed + variant, 11) : kind === 'bough' ? bough(seed + variant, 0.28 + variant * 0.12, 24, 12) : bough(seed + variant, 0.3 + variant * 0.14, 38, 26);
+    const geometry = kind === 'veil' ? veil(seed + variant, 11) : kind === 'needled' ? needledBough(seed + variant, 0.3 + variant * 0.13) : kind === 'bough' ? bough(seed + variant, 0.28 + variant * 0.12, 24, 12) : bough(seed + variant, 0.3 + variant * 0.14, 38, 26);
     const mesh = new InstancedMesh(geometry, material, mine.length);
     for (const [index, { at, heading, size, droop = 0 }] of mine.entries()) {
       const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -heading).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -droop));

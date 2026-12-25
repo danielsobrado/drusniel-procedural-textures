@@ -81,6 +81,45 @@ function fern(seed: number): BufferGeometry {
   return leaves.geometry();
 }
 
+/** Bracken for places at hand, half a metre tall: every leaflet is itself cut into lobes. */
+function bracken(seed: number): BufferGeometry {
+  const random = new Random(seed);
+  const leaves = new Leaves();
+  const fronds = 8;
+  for (let frond = 0; frond < fronds; frond += 1) {
+    const heading = (frond + random.around(0.4)) / fronds * Math.PI * 2;
+    const [reach, rise, tone, curl] = [random.between(0.32, 0.66), random.between(0.28, 0.62), random.next(), random.around(0.3)];
+    const out = new Vector3(Math.cos(heading), 0, Math.sin(heading));
+    const side = new Vector3(-out.z, 0, out.x);
+    const spine = (t: number): Vector3 => out.clone().multiplyScalar(reach * t).addScaledVector(side, curl * reach * t * t).addScaledVector(UP, rise * (1.9 * t - 1.45 * t * t));
+    const pairs = 21;
+    for (let pair = 0; pair <= pairs; pair += 1) {
+      const t = 0.16 + 0.84 * pair / pairs;
+      const centre = spine(t);
+      const ahead = spine(t + 0.03).sub(centre).normalize();
+      if (pair < pairs) {
+        // The stalk.
+        const next = spine(t + 0.84 / pairs);
+        leaves.face(leaves.point(centre.clone().addScaledVector(side, 0.0022), 0, 0.1), leaves.point(centre.clone().addScaledVector(side, -0.0022), 0, 0.1), leaves.point(next, 0, 0.1));
+      }
+      const length = (0.17 * Math.sin(Math.min((t - 0.1) * 0.92 + 0.16, 1) * Math.PI) ** 0.75 + 0.01) * random.between(0.85, 1.1);
+      for (const hand of [-1, 1]) {
+        const away = side.clone().multiplyScalar(hand).addScaledVector(ahead, 0.38 + random.around(0.1)).addScaledVector(UP, -0.1 + random.around(0.12)).normalize();
+        const rib = (s: number): Vector3 => centre.clone().addScaledVector(away, length * s).addScaledVector(UP, -length * 0.3 * s * s);
+        const lobes = Math.max(2, Math.round(length * 74));
+        const across = new Vector3().crossVectors(away, UP).normalize();
+        for (let lobe = 0; lobe < lobes; lobe += 1) {
+          const [s, end] = [lobe / lobes, (lobe + 1.35) / lobes];
+          const long = 0.024 * (1 - s) ** 0.75 + 0.003;
+          const [a, b] = [leaves.point(rib(s), tone, t * 0.35 - 0.1), leaves.point(rib(Math.min(end, 1)), tone, t * 0.35 - 0.1)];
+          for (const edge of [-1, 1]) leaves.face(a, b, leaves.point(rib(Math.min(s + 0.75 / lobes, 1)).addScaledVector(across, edge * long).addScaledVector(UP, -long * 0.5), tone, 0.55 + t * 0.6));
+        }
+      }
+    }
+  }
+  return leaves.geometry();
+}
+
 /** A tuft of broad low leaves. */
 function herb(seed: number): BufferGeometry {
   const random = new Random(seed);
@@ -122,7 +161,7 @@ function flower(petals: number, cup: number): BufferGeometry {
   return leaves.geometry();
 }
 
-export type PlantKind = 'fern' | 'herb' | 'daisy' | 'bell' | 'cabbage' | 'leek' | 'bean';
+export type PlantKind = 'fern' | 'bracken' | 'herb' | 'daisy' | 'bell' | 'cabbage' | 'leek' | 'bean';
 
 export interface Plant { at: Triple; size: number; turn: number; tilt?: readonly [number, number] }
 
@@ -160,7 +199,7 @@ export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: rea
   const material = leafMaterial(colour, through, colours.strength ?? 1.4, shade);
   const upward = normalize(normalWorldGeometry.mul(normalWorldGeometry.y.sign()).add(vec3(0, 0.7, 0)));
   material.normalNode = normalize(cameraViewMatrix.transformDirection(upward)) as never;
-  const geometry = kind === 'fern' ? fern(seed) : kind === 'herb' ? herb(seed) : kind === 'cabbage' ? cabbage(seed) : kind === 'leek' ? leek(seed) : kind === 'bean' ? bean(seed) : kind === 'daisy' ? flower(9, 0.12) : flower(5, 0.1);
+  const geometry = kind === 'fern' ? fern(seed) : kind === 'bracken' ? bracken(seed) : kind === 'herb' ? herb(seed) : kind === 'cabbage' ? cabbage(seed) : kind === 'leek' ? leek(seed) : kind === 'bean' ? bean(seed) : kind === 'daisy' ? flower(9, 0.12) : flower(5, 0.1);
   const mesh = new InstancedMesh(geometry, material, plants.length);
   for (const [index, { at, size, turn, tilt = [0, 0] }] of plants.entries()) {
     const lean = new Quaternion().setFromUnitVectors(UP, new Vector3(tilt[0], 1, tilt[1]).normalize());
