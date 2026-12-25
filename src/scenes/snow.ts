@@ -118,6 +118,7 @@ function lie(x: number, z: number): number {
 
 /** A snowbound watch hut at the end of a winter's day: a lit window, a laden spruce, and one line of tracks to the door. */
 export async function snow(stage: SceneStage): Promise<void> {
+  stage.divide(160_000);
   const [drifted, crag, timber, loam] = [await stage.bake('norse-drift', 2048), await stage.bake('norse-crag', 1024), await stage.bake('norse-timber', 2048), await stage.bake('norse-loam', 512)];
   stage.view({ position: [0.2, 1.75, 3], yaw: -1, pitch: 1.5, fov: 58, orbit: { ahead: 3.2, far: 1.2 } });
   const random = new Random(88);

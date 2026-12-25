@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3, type ColorRepresentation
 } from 'three/webgpu';
-import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
+import { attribute, float, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { cloud, drift } from './layers';
 import { Random, fractal, smoothstep as smooth } from './noise';
@@ -273,7 +273,7 @@ export function plantConifers(
     // Sun behind a spruce shines through its fringe only.
     const fringe = smoothstep(float(0.5), float(1.15), positionGeometry.xz.length().div(height.oneMinus().max(0).mul(0.22).add(0.012)));
     const material = through === undefined ? new MeshStandardNodeMaterial() : leafMaterial(vec3(0) as unknown as Vec3, linear(through).mul(fringe) as unknown as Vec3, 0.55);
-    const tone = float(instanceIndex).mul(0.618).fract() as unknown as Float;
+    const tone = stage.lot.mul(0.618).fract() as unknown as Float;
     const middle = positionGeometry.xz.length() as unknown as Float;
     let colour = linear(leaf).mul(tone.mul(0.6).add(0.65)).mul(smoothstep(float(0), float(isNear ? 0.1 : 0.15), middle).mul(isNear ? 0.5 : 0.75).add(isNear ? 0.6 : 0.35)).mul(height.mul(0.5).add(0.7)) as unknown as Vec3;
     const fresh = (isNear ? varying(attribute('fresh', 'float')) : float(1)) as unknown as Float;
@@ -299,15 +299,9 @@ export function plantConifers(
       load?.setMatrixAt(index, matrix);
     }
     if (load !== null) {
-      load.castShadow = casts;
-      load.receiveShadow = true;
-      load.frustumCulled = false;
-      stage.scene.add(load);
+      stage.put(load, casts);
     }
-    mesh.castShadow = casts;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    stage.scene.add(mesh);
+    stage.put(mesh, casts);
   }
 }
 

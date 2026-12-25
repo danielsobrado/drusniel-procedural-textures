@@ -3,6 +3,7 @@ import { attribute, cameraPosition, cameraViewMatrix, cos, cross, float, mix, no
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
 import { drift } from './layers';
 import type { Random } from './noise';
+import { bunches } from './parts';
 import type { SceneStage, Triple } from './stage';
 
 export interface Blade {
@@ -81,7 +82,10 @@ export function* strewn(random: Random, count: number, [cx, cz]: readonly [numbe
 /** Separate curved, tapering, creased blades, bent in the vertex shader. Grass that lies all round `about` is split into parts, so that what is out of sight costs nothing. */
 export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours: GrassColours, casts = true, about?: readonly [number, number]): void {
   const parts = new Map<number, Blade[]>();
-  for (const blade of blades) {
+  const weight = (colours.rows ?? ROWS) * 4;
+  if (about === undefined && blades.length * weight > stage.most) {
+    for (const [part, bunch] of bunches(Float32Array.from(blades.flatMap(({ root }) => root)), blades.length, weight, stage.most).entries()) parts.set(part, Array.from(bunch, (index) => blades[index]!));
+  } else for (const blade of blades) {
     const [dx, dz] = about === undefined ? [0, 0] : [blade.root[0] - about[0], blade.root[2] - about[1]];
     const away = Math.hypot(dx, dz);
     const part = about === undefined ? 0 : Math.floor((Math.atan2(dz, dx) / Math.PI + 1) * 7.999) + 16 * (away < 4 ? 0 : away < 10 ? 1 : away < 26 ? 2 : 3);

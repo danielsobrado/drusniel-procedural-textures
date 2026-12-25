@@ -1,10 +1,10 @@
 import {
   Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace, PCFShadowMap, PMREMGenerator,
-  PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3, type InstancedMesh, type Material, type Sphere,
+  InstancedMesh, PerspectiveCamera, PointLight, RenderPipeline, RenderTarget, Scene, SphereGeometry, BackSide, Vector3, type Material, type Sphere,
   type BufferGeometry, type ColorRepresentation, type ToneMapping, ACESFilmicToneMapping, WebGPURenderer
 } from 'three/webgpu';
 import {
-  dot, exp, float, fog, fract, max, mix, normalize, pass, uniform, positionWorldDirection, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, vec2, vec3, vec4
+  attribute, dot, exp, float, fog, fract, instanceIndex, max, mix, normalize, pass, uniform, positionWorldDirection, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, vec2, vec3, vec4
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -13,6 +13,7 @@ import type { Float, Vec2, Vec3, Vec4 } from '../surface/nodes/types';
 import { bakeLayerTextures, dressSurface, type LayerTextures, type LayerUse } from '../layers';
 import { hang, type Air } from './atmosphere';
 import { cloud, drift, wear, wearing, worldPosition, type Layer } from './layers';
+import { cutApart, shareOut } from './parts';
 
 export type Triple = readonly [number, number, number];
 
@@ -87,6 +88,8 @@ export class SceneStage {
   public readonly clock = uniform(0) as unknown as Float & { value: number };
   private readonly movers: Array<(seconds: number) => void> = [];
   private isRestless = false;
+  /** Triangles in the largest piece that is drawn whole. Set by `divide`. */
+  public most = Infinity;
   private readonly turning: Mesh[] = [];
   private readonly solids: Array<{ mesh: Mesh; bounds: Sphere }> = [];
 
@@ -151,16 +154,32 @@ export class SceneStage {
     throw new Error(`No ground lies at pixel ${pixelX}, ${pixelY}.`);
   }
 
+  /**
+   * What is added from here on in pieces of more than `most` triangles is cut into parts that lie close together, so that those
+   * behind the eye cost nothing. For things that stand still: `add` then gives back only the first of the parts.
+   */
+  public divide(most: number): void {
+    this.most = most;
+  }
+
+  /** The number of the one drawn among its crowd, whichever part of the crowd it has been put in. */
+  public get lot(): Float {
+    return (this.most === Infinity ? float(instanceIndex) : attribute('lot', 'float').add(0.5).floor()) as unknown as Float;
+  }
+
   public add(geometry: BufferGeometry, dress: Layer | ((material: MeshStandardNodeMaterial) => void), casts = true): Mesh {
     const material = new MeshStandardNodeMaterial();
     if (typeof dress === 'function') dress(material);
     else wear(material, dress);
-    const mesh = new Mesh(geometry, material);
-    mesh.castShadow = casts;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    this.scene.add(mesh);
-    return mesh;
+    const meshes = cutApart(geometry, this.most).map((part) => {
+      const mesh = new Mesh(part, material);
+      mesh.castShadow = casts;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      return mesh;
+    });
+    return meshes[0]!;
   }
 
   /** Adds a flat sheet, such as a flame or smoke, that turns about its own upright to face the eye. */
@@ -172,6 +191,16 @@ export class SceneStage {
 
   /** Adds a mesh that brings its own material. */
   public put<Kind extends Mesh<BufferGeometry, Material>>(mesh: Kind, casts = true, receives = true): Kind {
+    if (this.most < Infinity && mesh instanceof InstancedMesh) {
+      const parts = shareOut(mesh as InstancedMesh<BufferGeometry, Material>, this.most);
+      for (const part of parts) {
+        part.castShadow = casts;
+        part.receiveShadow = receives;
+        part.frustumCulled = false;
+        this.scene.add(part);
+      }
+      return mesh;
+    }
     mesh.castShadow = casts;
     mesh.receiveShadow = receives;
     mesh.frustumCulled = false;

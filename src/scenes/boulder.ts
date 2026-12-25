@@ -142,6 +142,7 @@ const GREAT: readonly Great[] = [
 
 /** A great gnarled tree above standing stones, on a hill path that winds down to a lake. */
 export async function boulder(stage: SceneStage): Promise<void> {
+  stage.divide(160_000);
   const [rock, crust, turf, loam, timber] = [
     await stage.bake('norse-boulder', 2048), await stage.bake('norse-lichen', 1024), await stage.bake('norse-turf', 1024), await stage.bake('norse-loam', 1024), await stage.bake('norse-timber', 1024)
   ];

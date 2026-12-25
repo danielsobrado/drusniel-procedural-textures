@@ -134,6 +134,7 @@ function curtains(direction: Vec3, seconds: Float): Vec3 {
 
 /** A hall snowed in for the winter below an ice cliff, its windows lit, while the sky burns green. */
 export async function aurora(stage: SceneStage): Promise<void> {
+  stage.divide(160_000);
   const [ice, bark, crust, turf, stone, shingle, timber] = [
     await stage.bake('aurora-ice', 2048), await stage.bake('aurora-bark', 1024), await stage.bake('aurora-crust', 2048), await stage.bake('aurora-turf', 1024), await stage.bake('aurora-stone', 1024), await stage.bake('aurora-shingle', 1024), await stage.bake('norse-timber', 1024)
   ];

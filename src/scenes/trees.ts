@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3
 } from 'three/webgpu';
-import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
+import { attribute, float, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { addTube } from './forms';
 import { cloud, drift, wear, worldPosition, type Layer } from './layers';
@@ -244,7 +244,7 @@ export interface Foliage {
 /** Stands one tree in many places: [x, y, z, scale, turn]. Its bark is a layer, or a plain dark brown for distant trees. */
 export function plantTrees(stage: SceneStage, tree: Tree, places: ReadonlyArray<readonly [number, number, number, number, number]>, foliage: Foliage, bark: Layer | null, casts = true): void {
   const tint = varying(attribute('tint', 'vec3')) as unknown as Vec3;
-  const own = places.length > 1 ? float(instanceIndex).mul(0.618).fract() as unknown as Float : float(0.5) as unknown as Float;
+  const own = places.length > 1 ? stage.lot.mul(0.618).fract() as unknown as Float : float(0.5) as unknown as Float;
   const open = smoothstep(float(0.25), float(0.95), tint.z).mul(0.75).add(tint.y.mul(0.35)).clamp(0, 1).toVar();
   const colour = mix(vec3(...foliage.dark), vec3(...foliage.light), open.mul(0.5).add(tint.x.mul(0.4)).add(own.sub(0.5).mul(0.35)).add(cloud(0.6, 9).mul(0.15)).clamp(0, 1)) as unknown as Vec3;
   const material = leafMaterial(colour, vec3(...foliage.through) as unknown as Vec3, foliage.strength ?? 1.6, open.mul(0.8).add(0.2) as unknown as Float);

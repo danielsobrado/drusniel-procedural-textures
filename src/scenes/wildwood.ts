@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, type MeshSSSNodeMaterial, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
-import { attribute, float, instanceIndex, mix, normalViewGeometry, normalize, smoothstep, varying, vec3 } from 'three/tsl';
+import { attribute, float, mix, normalViewGeometry, normalize, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { addTube } from './forms';
 import { cloud } from './layers';
@@ -259,7 +259,7 @@ export interface CrownForm {
 
 /** Plants conifers of the middle distance at `places`: [x, y, z, height]. Four kinds stand mixed. */
 export function plantCrowns(stage: SceneStage, places: ReadonlyArray<readonly [number, number, number, number]>, form: CrownForm, colours: FrondColours, seed: number, casts = false): void {
-  const material = frondMaterial(colours);
+  const material = frondMaterial(stage, colours);
   const random = new Random(seed);
   for (let kind = 0; kind < 4; kind += 1) {
     const mine = places.filter((_, index) => index % 4 === kind);
@@ -340,9 +340,9 @@ export interface Hung { at: Triple; heading: number; size: number; droop?: numbe
 
 export interface FrondColours { dark: Triple; light: Triple; through: Triple; strength?: number }
 
-function frondMaterial(colours: FrondColours): MeshSSSNodeMaterial {
+function frondMaterial(stage: SceneStage, colours: FrondColours): MeshSSSNodeMaterial {
   const tone = varying(attribute('tone', 'float')) as unknown as Float;
-  const own = float(instanceIndex).mul(0.618).fract() as unknown as Float;
+  const own = stage.lot.mul(0.618).fract() as unknown as Float;
   const colour = mix(vec3(...colours.dark), vec3(...colours.light), tone.mul(0.6).add(own.mul(0.35)).add(cloud(0.5, 7).mul(0.3)).clamp(0, 1)) as unknown as Vec3;
   const material = leafMaterial(colour, vec3(...colours.through).mul(tone.mul(0.7).add(0.3).max(0)) as unknown as Vec3, colours.strength ?? 1, smoothstep(float(-0.3), float(0.7), tone) as unknown as Float);
   material.normalNode = normalize(normalViewGeometry) as never;
@@ -353,7 +353,7 @@ function frondMaterial(colours: FrondColours): MeshSSSNodeMaterial {
 /** Hangs conifer boughs on trunks, or veils of growth from branches, a few kinds between them. */
 export function hangFronds(stage: SceneStage, kind: 'bough' | 'fineBough' | 'needled' | 'veil' | 'beard', places: readonly Hung[], colours: FrondColours, seed: number, casts = true): void {
   const kinds = kind === 'veil' ? 4 : kind === 'beard' ? 5 : 3;
-  const material = frondMaterial(colours);
+  const material = frondMaterial(stage, colours);
   for (let variant = 0; variant < kinds; variant += 1) {
     const mine = places.filter((_, index) => index % kinds === variant);
     if (mine.length === 0) continue;

@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, Matrix4, MeshSSSNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
-import { attribute, cameraViewMatrix, float, instanceIndex, mix, normalWorldGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
+import { attribute, cameraViewMatrix, float, mix, normalWorldGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
 import { cloud } from './layers';
 import { Random } from './noise';
@@ -177,7 +177,7 @@ export interface PlantColours {
 
 /** Plants many small things at once. A flower's `size` is its height; its head is a sixth of that, or `head` metres. */
 export function plantUndergrowth(stage: SceneStage, kind: PlantKind, plants: readonly Plant[], colours: PlantColours, seed: number, head = 0.035): void {
-  const own = float(instanceIndex).mul(0.618).fract() as unknown as Float;
+  const own = stage.lot.mul(0.618).fract() as unknown as Float;
   const tint = varying(attribute('tint', 'vec2')) as unknown as Vec4;
   const isFlower = kind === 'daisy' || kind === 'bell';
   let colour = mix(vec3(...colours.dark), vec3(...colours.light), tint.y.mul(0.55).add(own.mul(0.3)).add(tint.x.min(0.6).mul(0.25)).add(cloud(1.7, 7).mul(0.2)).clamp(0, 1)) as unknown as Vec3;
