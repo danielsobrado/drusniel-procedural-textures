@@ -66,11 +66,12 @@ function rockface([x, y, z]: Point): number {
 }
 
 /** Crusts of lichen: positive within a colony, running out raggedly across its rim. */
-function colonies(perMetre: number, offset: number, reach: Float): Float {
+function colonies(perMetre: number, offset: number, reach: Float, isNear = true): Float {
   const at = worldPosition.mul(perMetre).add(offset);
   const ragged = vec3(drift(perMetre * 2.3, offset), drift(perMetre * 2.3, offset + 5), drift(perMetre * 2.3, offset + 9)).mul(0.3);
   // Close to, a rim is a crowd of separate granules.
-  const granules = drift(perMetre * 8, offset + 2).mul(0.13).add(drift(95, offset + 4).mul(0.12)).add(drift(210, offset + 6).mul(0.07));
+  const coarse = drift(perMetre * 8, offset + 2).mul(0.13);
+  const granules = isNear ? coarse.add(drift(95, offset + 4).mul(0.12)).add(drift(210, offset + 6).mul(0.07)) : coarse;
   return reach.sub(scatterField(at.add(ragged) as unknown as Vec3)).add(granules).toVar() as unknown as Float;
 }
 
@@ -91,7 +92,7 @@ function crusted(below: Layer, crust: Layer, inside: Float, perMetre: number, co
 }
 
 /** Warm grey rock with its cracks, bands and crusts. `base` is the height of the ground it stands on. */
-function lichenedRock(rock: BakedSurface, crust: BakedSurface, base: number): Layer {
+function lichenedRock(rock: BakedSurface, crust: BakedSurface, base: number, isNear: boolean): Layer {
   let face = wrapped(rock, 1.25);
   const broad = cloud(0.75, 3).toVar() as unknown as Float;
   face = tinted(face, broad.mul(0.42).add(0.92));
@@ -100,8 +101,8 @@ function lichenedRock(rock: BakedSurface, crust: BakedSurface, base: number): La
   const band = drift(1, 21, worldPosition.mul(vec3(0.6, 5.2, 0.9)).add(cloud(0.8, 25).mul(0.9)) as unknown as Vec3);
   face = tinted(face, smoothstep(float(-0.3), float(0.5), band).mul(0.2).add(0.88) as unknown as Float);
   // Broken stone is hard: a coarse hackle on some planes, grit everywhere.
-  const grit = drift(70, 131).mul(0.6).add(drift(170, 133).mul(0.5));
-  const hackle = abs(drift(1, 135, worldPosition.mul(vec3(9, 15, 9)) as unknown as Vec3)).add(abs(drift(23, 137)).mul(0.5));
+  const grit = (isNear ? drift(70, 131).mul(0.6).add(drift(170, 133).mul(0.5)) : drift(70, 131).mul(0.8)).toVar();
+  const hackle = abs(drift(1, 135, worldPosition.mul(vec3(9, 15, 9)) as unknown as Vec3)).add(abs(drift(23, 137)).mul(0.5)).toVar();
   const broken = smoothstep(float(-0.05), float(0.35), cloud(1.7, 139)).toVar();
   face = tinted(face, grit.mul(0.3).add(1).mul(hackle.mul(0.5).mul(broken).add(0.9)) as unknown as Float);
   face = raise(face, grit.mul(0.0022).add(hackle.mul(broken).mul(0.011)) as unknown as Float);
@@ -120,10 +121,10 @@ function lichenedRock(rock: BakedSurface, crust: BakedSurface, base: number): La
   const grey = mix(vec3(0.25, 0.27, 0.22), vec3(0.42, 0.43, 0.36), smoothstep(float(-0.3), float(0.3), cloud(4.1, 83))) as unknown as Vec3;
   const skin = wrapped(crust, 1.2, 1.6);
   const reach = (base: number, gain: number): Float => gather.mul(gain).add(base).clamp(-0.4, 0.34) as unknown as Float;
-  face = crusted(face, skin, colonies(9, 11, reach(-0.16, 0.6)), 9, grey);
-  face = crusted(face, skin, colonies(6.1, 23, reach(-0.2, 0.85)), 6.1, ochre);
-  face = crusted(face, skin, colonies(11, 37, reach(-0.24, 0.75)), 11, green);
-  face = crusted(face, skin, colonies(23, 53, reach(-0.14, 0.5)), 23, ochre);
+  face = crusted(face, skin, colonies(9, 11, reach(-0.16, 0.6), isNear), 9, grey);
+  face = crusted(face, skin, colonies(6.1, 23, reach(-0.2, 0.85), isNear), 6.1, ochre);
+  face = crusted(face, skin, colonies(11, 37, reach(-0.24, 0.75), isNear), 11, green);
+  if (isNear) face = crusted(face, skin, colonies(23, 53, reach(-0.14, 0.5)), 23, ochre);
   // Soil and shade gather along the foot of the rock.
   const foot = smoothstep(float(0.42), float(0.02), worldPosition.y.sub(base).add(cloud(2.6, 91).mul(0.14)));
   return tinted(face, mix(vec3(1), vec3(0.42, 0.36, 0.25), foot) as unknown as Vec3);
@@ -174,8 +175,8 @@ export async function boulder(stage: SceneStage): Promise<void> {
     }, great.seed);
   }
   const mossy = { layer: 'moss', deep: '#1b260e', body: '#44571f', tip: '#8a9a3e', dryness: 0.2 } as const;
-  stage.add(standing.geometry(), await stage.coat(lichenedRock(rock, crust, lie(3.6, -8.8)), [{ layer: 'streaks', amount: 0.3 }, { ...mossy, amount: smoothstep(float(0.15), float(0.8), worldNormal.y).mul(0.34).add(0.06) as never }]));
-  stage.add(lying.geometry(), await stage.coat(lichenedRock(rock, crust, lie(-2.25, -4.05)), [{ ...mossy, amount: smoothstep(float(0.2), float(0.9), worldNormal.y).mul(0.3).add(0.05) as never }]));
+  stage.add(standing.geometry(), await stage.coat(lichenedRock(rock, crust, lie(3.6, -8.8), false), [{ ...mossy, amount: smoothstep(float(0.15), float(0.8), worldNormal.y).mul(0.34).add(0.06) as never }]));
+  stage.add(lying.geometry(), await stage.coat(lichenedRock(rock, crust, lie(-2.25, -4.05), true), [{ ...mossy, amount: smoothstep(float(0.2), float(0.9), worldNormal.y).mul(0.3).add(0.05) as never }]));
 
   const random = new Random(3);
   const stones = new Sculpture();
@@ -241,7 +242,7 @@ export async function boulder(stage: SceneStage): Promise<void> {
     const run = (y - lie(x, z) + 0.6) / away.y;
     return { from: [x, y, z], to: [x - away.x * run, y - away.y * run, z - away.z * run], radius, colour: '#ffe0a4', strength: 0.085 };
   });
-  stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 0.82, shadows: [0.94, 1, 1.05], highlights: [1.03, 1, 0.95], lift: [0.008, 0.013, 0.017], contrast: 1.1, saturation: 1.04, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.14, bloomThreshold: 1.1 }, {
+  stage.compose({ occlusionSamples: 5, occlusionScale: 0.5, exposure: 0.82, shadows: [0.94, 1, 1.05], highlights: [1.03, 1, 0.95], lift: [0.008, 0.013, 0.017], contrast: 1.1, saturation: 1.04, occlusion: 0.8, occlusionMetres: 0.35, bloom: 0.14, bloomThreshold: 1.1 }, {
     glows: [{ at: [away.x * 280, away.y * 280, away.z * 280], colour: '#ffe2a8', strength: 6.5, core: 4.5, reach: 17 }],
     shafts, mist: { colour: '#e9e0c4', density: 0.005, height: 2.4, level: LAKE, banks: 0.05 }
   });
@@ -250,8 +251,9 @@ export async function boulder(stage: SceneStage): Promise<void> {
 /** Grass in tussocks, with flowers, ferns and low leaves where each would grow. */
 function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => number, seats: Seats): void {
   const random = new Random(5);
-  const blades: Blade[] = [];
-  const round: Blade[] = [];
+  // Nearest, middling and far: the further off, the simpler a blade is drawn.
+  const blades: [Blade[], Blade[], Blade[]] = [[], [], []];
+  const round: [Blade[], Blade[], Blade[]] = [[], [], []];
   function* ahead(count: number, from: number, to: number): Generator<readonly [number, number, number]> {
     for (let index = 0; index < count; index += 1) {
       const z = 0.4 - from - (to - from) * random.next() ** 1.3;
@@ -289,15 +291,17 @@ function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => n
       into.push({ root: [x, y - 0.02, z], height, heading, lean, width: width * random.between(0.7, 1.3), tone: Math.min(Math.max(random.next() * 0.7 + 0.14 + patch * 1.1, 0), 1) });
     }
   };
-  plant(blades, ahead(105000, 1.1, 9), 0.0062, 0.27);
-  plant(blades, ahead(120000, 7, 34), 0.013, 0.32);
-  plant(blades, ahead(70000, 30, 75), 0.034, 0.44);
-  plant(round, beyond(190000, 0, 10), 0.0085, 0.27);
-  plant(round, beyond(170000, 8, 34), 0.02, 0.33);
-  plant(round, beyond(60000, 30, 75), 0.05, 0.46);
+  plant(blades[0], ahead(105000, 1.1, 9), 0.0062, 0.27);
+  plant(blades[1], ahead(92000, 7, 34), 0.0155, 0.32);
+  plant(blades[2], ahead(44000, 30, 75), 0.046, 0.44);
+  plant(round[0], beyond(190000, 0, 10), 0.0085, 0.27);
+  plant(round[1], beyond(170000, 8, 34), 0.02, 0.33);
+  plant(round[2], beyond(42000, 30, 75), 0.062, 0.46);
   const sward = { root: [0.045, 0.11, 0.03], middle: [0.17, 0.33, 0.06], tip: [0.36, 0.5, 0.13], dry: [0.55, 0.42, 0.17], dryness: 0.2, glow: 0.05, through: [0.42, 0.62, 0.1] } as const;
-  plantGrass(stage, blades, sward);
-  plantGrass(stage, round, sward, false, [0, 0.4]);
+  for (const [index, rows] of [6, 4, 2].entries()) {
+    plantGrass(stage, blades[index]!, { ...sward, rows }, index < 2);
+    plantGrass(stage, round[index]!, { ...sward, rows }, false, [0, 0.4]);
+  }
 
   const place = (x: number, z: number, size: number): Plant => ({ at: [x, lie(x, z) - 0.01, z], size, turn: random.between(0, 6.28), tilt: [random.around(0.22), random.around(0.22)] });
   const sown = (into: Plant[], cx: number, cz: number, spread: number, count: number, low: number, high: number): void => {
@@ -330,22 +334,22 @@ function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => n
 async function woods(stage: SceneStage, timber: BakedSurface): Promise<void> {
   const bark = barkOf(timber);
   const great = growTree({
-    trunk: 2.5, girth: 0.72, lean: [0.9, 0.2], limbs: 9, boughs: 6, twigs: 5, limbMetres: 4.7, boughMetres: 2.1, twigMetres: 1, gnarl: 1.1, leaves: 235, spray: 0.54, leafMetres: 0.088, around: 48, roots: 8
+    trunk: 2.5, girth: 0.72, lean: [0.9, 0.2], limbs: 9, boughs: 6, twigs: 5, limbMetres: 4.7, boughMetres: 2.1, twigMetres: 1, gnarl: 1.1, leaves: 125, spray: 0.56, leafMetres: 0.084, around: 48, roots: 8, isLoose: true
   }, 77);
   const [x, z] = TREE;
   plantTrees(stage, great, [[x, lie(x, z), z, 0.94, 0.4]], { dark: [0.03, 0.075, 0.018], light: [0.17, 0.27, 0.05], through: [0.16, 0.25, 0.028], strength: 1.15 }, bark);
 
   const random = new Random(15);
   // Those far off have fewer leaves, and larger.
-  const [young, distant] = [[72, 0.165], [46, 0.205]].map(([leaves, leafMetres]) => [0, 1].map((kind) => growTree({
+  const [young, distant, furthest] = [[72, 0.165], [40, 0.215], [20, 0.3]].map(([leaves, leafMetres]) => [0, 1].map((kind) => growTree({
     trunk: 2.4, girth: 0.24, lean: [0.2, 0], limbs: 6, boughs: 4, twigs: 3, limbMetres: 2.9, boughMetres: 1.4, twigMetres: 0.7, gnarl: 0.8, leaves: leaves!, spray: 0.6, leafMetres: leafMetres!, around: 9, roots: 0
-  }, 90 + kind))) as [Tree[], Tree[]];
-  const groves: Array<Array<readonly [number, number, number, number, number]>> = [[], []];
+  }, 90 + kind))) as [Tree[], Tree[], Tree[]];
+  const groves: Array<Array<readonly [number, number, number, number, number]>> = [[], [], [], []];
   for (const [cx, cz, spread, count] of [[-17, -29, 6, 9], [-26, -37, 8, 12], [-12, -47, 6, 8], [17, -33, 5, 7], [27, -42, 8, 12], [13, -58, 6, 7], [-34, -58, 12, 14], [38, -62, 12, 12]] as const) {
     for (let index = 0; index < count; index += 1) {
       const [tx, tz] = [cx + random.around(spread), cz + random.around(spread * 0.7)];
       if (lie(tx, tz) < LAKE + 0.4 || beside(tx, tz) < 2) continue;
-      groves[index % 2]!.push([tx, lie(tx, tz) - 0.1, tz, random.between(0.85, 1.6), random.between(0, 6)]);
+      groves[index % 2 + (tz < -36 ? 2 : 0)]!.push([tx, lie(tx, tz) - 0.1, tz, random.between(0.85, 1.6), random.between(0, 6)]);
     }
   }
   // Behind the viewer, and on either hand, the same wood closes in along the top of the meadow.
@@ -358,13 +362,13 @@ async function woods(stage: SceneStage, timber: BakedSurface): Promise<void> {
   }
   for (const [index, places] of [left!, back!, right!].entries()) plantTrees(stage, young[index % 2]!, places, { dark: [0.02, 0.055, 0.015], light: [0.1, 0.19, 0.035], through: [0.09, 0.14, 0.015], strength: 0.9 }, null, false);
   for (const [index, places] of ([[[-31, 3, 11], [-35, -4, 13], [-28, 9, 9], [-42, 2, 14]], [[-7, 33, 11], [4, 37, 13.5], [15, 33, 10], [-19, 30, 12.5], [20, 26, 9]], [[33, 7, 12], [36, 0, 10], [42, -14, 13.5], [45, 5, 14]]] as const).entries()) {
-    plantConifers(stage, places.map(([fx, fz, tall]) => [fx, lie(fx, fz) - 0.2, fz, tall] as const), '#35502a', 41 + index, false, 0, true, '#46621f');
+    plantConifers(stage, places.map(([fx, fz, tall]) => [fx, lie(fx, fz) - 0.2, fz, tall] as const), '#35502a', 41 + index, false, 0, true, '#46621f', 0.3);
   }
-  for (const [kind, places] of groves.entries()) plantTrees(stage, distant[kind]!, places, { dark: [0.018, 0.05, 0.014], light: [0.06, 0.125, 0.025], through: [0.035, 0.055, 0.006], strength: 0.8 }, null, false);
+  for (const [kind, places] of groves.entries()) plantTrees(stage, [...distant, ...furthest][kind]!, places, { dark: [0.018, 0.05, 0.014], light: [0.06, 0.125, 0.025], through: [0.035, 0.055, 0.006], strength: 0.8 }, null, false);
 
   const firs = ([[15.5, -23, 9], [19, -26, 11.5], [22.5, -24, 10], [17.5, -30, 8.5], [25, -31, 13], [-22, -26, 10], [-27, -30, 12.5], [-19, -35, 9], [30, -35, 12], [-33, -40, 13], [12.5, -40, 9.5]] as const)
     .map(([fx, fz, tall]) => [fx, lie(fx, fz) - 0.2, fz, tall] as const);
-  plantConifers(stage, firs, '#35502a', 31, false, 0, true, '#46621f');
+  plantConifers(stage, firs, '#35502a', 31, false, 0, true, '#46621f', 0.3);
 }
 
 /** Bark: deep plates that run up the trunk, mossed near the ground and on what faces up. */

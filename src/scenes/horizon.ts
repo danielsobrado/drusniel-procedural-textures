@@ -106,7 +106,7 @@ const HABITS: readonly Habit[] = [
 
 /**
  * A spruce 1 metre tall for close views: whorls of drooping boughs, each carrying twigs set about with needles.
- * `laden` bends them down and lays snow along bough and twig. `fine` is how many needles it is worth drawing: 1 for a tree at hand.
+ * `laden` bends them down and lays snow along bough and twig. `fine` is how many needles it is worth drawing: 1 for a tree at hand, 0.3 for one across a meadow.
  */
 function spruce(seed: number, habit: Habit, laden: boolean, fine: number): { tree: BufferGeometry; pads: BufferGeometry | null } {
   const random = new Random(seed);
@@ -169,7 +169,7 @@ function spruce(seed: number, habit: Habit, laden: boolean, fine: number): { tre
       const [from, to] = [random.between(0.1, 0.25), random.between(0.86, 0.98)];
       heap((s, into) => spine(from + (to - from) * s, into), side, fine > 0.6 ? 14 : 8, fine > 0.6 ? 6 : 4, reach * 0.13 + 0.003, (0.004 + reach * 0.045) * random.between(0.7, 1.3), bough);
     }
-    const pairs = Math.max(3, Math.round(reach * (fine > 0.6 ? 150 : 66)));
+    const pairs = Math.max(3, Math.round(reach * (fine > 0.6 ? 150 : fine < 0.4 ? 46 : 66)));
     for (let pair = 0; pair <= pairs; pair += 1) {
       const u = 0.16 + 0.84 * Math.min((pair + (pair === pairs ? 0 : random.around(0.45))) / pairs, 1);
       spine(u, centre);
@@ -182,8 +182,8 @@ function spruce(seed: number, habit: Habit, laden: boolean, fine: number): { tre
         across.set(-twig.z, 0, twig.x).normalize();
         const [ox, oy, oz] = [centre.x, centre.y, centre.z];
         const along = (s: number, into: Vector3): Vector3 => into.set(ox + twig.x * long * s, oy + (twig.y - droop * 0.6 * s) * long * s, oz + twig.z * long * s);
-        const needles = Math.max(3, Math.round(long * (fine > 0.6 ? 270 : 105)));
-        const [needle, thick] = fine > 0.6 ? [0.0078, 0.0013] : [0.0115, 0.0033];
+        const needles = Math.max(3, Math.round(long * (fine > 0.6 ? 270 : fine < 0.4 ? 62 : 105)));
+        const [needle, thick] = fine > 0.6 ? [0.0078, 0.0013] : fine < 0.4 ? [0.0145, 0.0042] : [0.0115, 0.0033];
         const fresh = 0.25 + 0.4 * u;
         // The twig itself, from the bough to its last needle.
         const [stalk, end] = [[-1, 1].map((edge) => point(ox + ahead.x * edge * 0.0008, oy, oz + ahead.z * edge * 0.0008, 0.3, fresh * 0.4)), along(0.95, tip)];

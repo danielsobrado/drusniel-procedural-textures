@@ -28,16 +28,18 @@ export interface GrassColours {
   through?: Triple;
   /** Half the least width a blade is drawn with, as a share of its distance, so that one seen edge-on does not break up into dots. */
   hairline?: number;
+  /** Segments in a blade; left out, seven. Three will do for grass that is some way off. */
+  rows?: number;
 }
 
 const ROWS = 7;
 
 /** The blade all others are bent from. */
-function straight(): { points: BufferAttribute; indices: number[] } {
+function straight(rows: number): { points: BufferAttribute; indices: number[] } {
   const points: number[] = [];
   const indices: number[] = [];
-  for (let row = 0; row <= ROWS; row += 1) points.push(-1, row / ROWS, 0, 0, row / ROWS, 0, 1, row / ROWS, 0);
-  for (let row = 0; row < ROWS; row += 1) {
+  for (let row = 0; row <= rows; row += 1) points.push(-1, row / rows, 0, 0, row / rows, 0, 1, row / rows, 0);
+  for (let row = 0; row < rows; row += 1) {
     for (const side of [0, 1]) {
       const a = row * 3 + side;
       indices.push(a, a + 1, a + 4, a, a + 4, a + 3);
@@ -46,9 +48,9 @@ function straight(): { points: BufferAttribute; indices: number[] } {
   return { points: new BufferAttribute(new Float32Array(points), 3), indices };
 }
 
-function sheaf(blades: readonly Blade[]): InstancedBufferGeometry {
+function sheaf(blades: readonly Blade[], rows: number): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry();
-  const { points, indices } = straight();
+  const { points, indices } = straight(rows);
   geometry.setAttribute('position', points);
   geometry.setIndex(indices);
   const roots = new Float32Array(blades.length * 4);
@@ -127,7 +129,7 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
   };
   const thin = colours.through === undefined ? new MeshStandardNodeMaterial() : new MeshSSSNodeMaterial();
   dress(thin);
-  for (const bunch of parts.values()) stage.put(new Mesh(sheaf(bunch), thin), casts);
+  for (const bunch of parts.values()) stage.put(new Mesh(sheaf(bunch, colours.rows ?? ROWS), thin), casts);
   if (!(thin instanceof MeshSSSNodeMaterial) || colours.through === undefined) return;
   thin.thicknessColorNode = vec3(...colours.through).mul(smoothstep(float(0), float(0.8), varying(positionLocal.y as unknown as Float))) as never;
   thin.thicknessDistortionNode = float(0.2) as never;

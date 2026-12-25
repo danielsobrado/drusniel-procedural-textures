@@ -36,6 +36,8 @@ export interface TreeForm {
   /** Sides of the trunk; finer wood has fewer. */
   around: number;
   roots: number;
+  /** Leaves strung all along the twigs in loose, flat layers, uneven in number, in place of a round bunch at each stop. */
+  isLoose?: boolean;
 }
 
 export interface Tree {
@@ -47,7 +49,8 @@ export interface Tree {
 export function growTree(form: TreeForm, seed: number): Tree {
   const random = new Random(seed);
   const wood = new Sculpture();
-  const sprays: Array<{ at: Vector3; reach: number; heading: Vector3 }> = [];
+  const sprays: Array<{ at: Vector3; reach: number; heading: Vector3; full?: number }> = [];
+  const strewing = new Random(seed + 501);
   let piece = 0;
 
   /** Walks out one branch; each step turns a little, climbs towards the light and sags with its own length. */
@@ -123,7 +126,11 @@ export function growTree(form: TreeForm, seed: number): Tree {
         const way = fork(headingAt(arm, at), twig * 2.4 + random.around(0.7), random.between(0.4, 1.1));
         const spike = walk(arm[at]!, way, form.twigMetres * random.between(0.6, 1.2), 4, 0.25 * form.gnarl, -0.02);
         if (form.around > 12) branch(spike, thick * 0.08, thick * 0.025, 4, 0);
-        for (const stop of [2, 4]) sprays.push({ at: spike[stop]!.clone(), reach: form.spray * random.between(0.75, 1.25), heading: headingAt(spike, stop) });
+        if (form.isLoose === true) {
+          // Some twigs are thick with leaf, some nearly bare.
+          const lush = strewing.next() < 0.12 ? 0.15 : strewing.between(0.55, 1.3);
+          for (const stop of [1, 2, 3, 4]) sprays.push({ at: spike[stop]!.clone(), reach: form.spray * strewing.between(0.55, 1.35) * (0.75 + stop * 0.1), heading: headingAt(spike, stop), full: lush * strewing.between(0.6, 1.2) });
+        } else for (const stop of [2, 4]) sprays.push({ at: spike[stop]!.clone(), reach: form.spray * random.between(0.75, 1.25), heading: headingAt(spike, stop) });
       }
       sprays.push({ at: arm.at(-1)!.clone(), reach: form.spray, heading: headingAt(arm, 7) });
     }
@@ -137,7 +144,8 @@ export function growTree(form: TreeForm, seed: number): Tree {
   for (const { at } of sprays) span.max(at.clone().sub(middle).set(Math.abs(at.x - middle.x), Math.abs(at.y - middle.y), Math.abs(at.z - middle.z)));
   span.addScalar(form.spray);
 
-  const count = sprays.length * form.leaves;
+  const leavesOf = (spray: { full?: number }): number => Math.round(form.leaves * (spray.full ?? 1));
+  const count = sprays.reduce((sum, spray) => sum + leavesOf(spray), 0);
   const positions = new Float32Array(count * 6 * 3);
   const normals = new Float32Array(count * 6 * 3);
   const tints = new Float32Array(count * 6 * 3);
@@ -146,11 +154,11 @@ export function growTree(form: TreeForm, seed: number): Tree {
   let leaf = 0;
   for (const spray of sprays) {
     const own = random.next();
-    for (let index = 0; index < form.leaves; index += 1) {
+    for (let index = 0; index < leavesOf(spray); index += 1) {
       const [u, v] = [random.between(-1, 1), random.between(0, Math.PI * 2)];
       const ring = Math.sqrt(1 - u * u);
       const away = spray.reach * (0.25 + 0.75 * random.next() ** 0.6);
-      outward.set(ring * Math.cos(v), u * 0.72, ring * Math.sin(v));
+      outward.set(ring * Math.cos(v), u * (form.isLoose === true ? 0.42 : 0.72), ring * Math.sin(v));
       centre.copy(spray.at).addScaledVector(outward, away).addScaledVector(spray.heading, away * 0.25);
       // Leaves point outwards and hang a little, their faces to the sky.
       along.copy(outward).addScaledVector(spray.heading, 0.5).add(new Vector3(random.around(0.6), random.around(0.4) - 0.35, random.around(0.6))).normalize();
@@ -159,7 +167,7 @@ export function growTree(form: TreeForm, seed: number): Tree {
       face.crossVectors(along, across).normalize();
       const long = form.leafMetres * random.between(0.65, 1.2);
       const deep = Math.min(Math.hypot((centre.x - middle.x) / span.x, (centre.y - middle.y) / span.y, (centre.z - middle.z) / span.z), 1);
-      outward.multiplyScalar(0.55).add(spot.copy(centre).sub(middle).divide(span)).normalize();
+      outward.multiplyScalar(form.isLoose === true ? 0.16 : 0.55).add(spot.copy(centre).sub(middle).divide(span)).normalize();
       const first = leaf * 6;
       const tone = own * 0.55 + random.next() * 0.45;
       for (const [corner, [out, wide, lift]] of ([[-0.5, 0, 0], [-0.15, -0.27, 0.07], [-0.15, 0.27, 0.07], [0.2, -0.24, 0.05], [0.2, 0.24, 0.05], [0.52, 0, -0.09]] as const).entries()) {
