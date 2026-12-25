@@ -275,6 +275,10 @@ export interface FlagstoneStyle {
   chips: number;
   around: number;
   rings: number;
+  /** Which way it has settled out of level: its slope along x and z. */
+  tilt?: readonly [number, number];
+  /** How much higher its middle stands than its rim, in metres. */
+  dome?: number;
 }
 
 /**
@@ -312,7 +316,7 @@ export function addFlagstone(
       const edge = radius * (1 - t);
       const rim = Math.max(1 - edge / style.bevel, 0);
       const lump = fractal(x / style.lumpMetres, place, z / style.lumpMetres, seed + 3, 5, 0.55) * style.lumps;
-      const y = centre[1] + lump + (x - centre[0]) * lean[0] + (z - centre[2]) * lean[1]
+      const y = centre[1] + lump + (x - centre[0]) * (lean[0] + (style.tilt?.[0] ?? 0)) + (z - centre[2]) * (lean[1] + (style.tilt?.[1] ?? 0)) + (style.dome ?? 0) * (1 - t * t)
         - (1 - Math.sqrt(Math.max(1 - rim * rim, 0))) * style.thickness;
       const uv = [(x * cos - z * sin) + place, (x * sin + z * cos) + place * 1.7] as const;
       into.vertex(point.set(x, y, z), uv, along, across, [tones[0], tones[1], edge, lump / style.lumps]);
