@@ -36,8 +36,8 @@ export interface TreeForm {
   /** Sides of the trunk; finer wood has fewer. */
   around: number;
   roots: number;
-  /** Leaves strung all along the twigs in loose, flat layers, uneven in number, in place of a round bunch at each stop. */
-  isLoose?: boolean;
+  /** Leaf also fills the crown along its boughs, in flatter layers of uneven size, so that it closes to one mass with no bare arm in it. */
+  isMassed?: boolean;
 }
 
 export interface Tree {
@@ -53,8 +53,8 @@ export function growTree(form: TreeForm, seed: number): Tree {
   const strewing = new Random(seed + 501);
   let piece = 0;
 
-  /** Walks out one branch; each step turns a little, climbs towards the light and sags with its own length. */
-  const walk = (from: Vector3, heading: Vector3, length: number, steps: number, crook: number, climb: number): Vector3[] => {
+  /** Walks out one branch; each step turns a little, climbs towards the light, no steeper than `steepest`, and sags with its own length. */
+  const walk = (from: Vector3, heading: Vector3, length: number, steps: number, crook: number, climb: number, steepest = 9): Vector3[] => {
     const path = [from.clone()];
     const way = heading.clone();
     for (let step = 1; step <= steps; step += 1) {
@@ -62,6 +62,7 @@ export function growTree(form: TreeForm, seed: number): Tree {
       way.y += random.around(crook * 0.7) + climb;
       way.z += random.around(crook);
       way.normalize();
+      if (way.y > steepest) way.setY(steepest).normalize();
       path.push(path.at(-1)!.clone().addScaledVector(way, length / steps));
     }
     return path;
@@ -100,6 +101,12 @@ export function growTree(form: TreeForm, seed: number): Tree {
     branch(path, form.girth * 0.42, form.girth * 0.05, Math.max(8, Math.round(form.around / 3)), 0.06);
   }
 
+  /** A tuft beside one place on a branch, as thick with leaf as it is wide. */
+  const fill = (path: readonly Vector3[], stop: number): void => {
+    const size = strewing.between(0.95, 1.45);
+    sprays.push({ at: path[stop]!.clone().add(new Vector3(strewing.around(0.3), strewing.between(-0.1, 0.3), strewing.around(0.3))), reach: form.spray * size, heading: headingAt(path, Math.min(stop, path.length - 1)), full: size ** 2 });
+  };
+
   const crotch = bole.at(-1)!;
   for (let limb = 0; limb < form.limbs; limb += 1) {
     const isLeader = limb === 0;
@@ -108,17 +115,18 @@ export function growTree(form: TreeForm, seed: number): Tree {
     const from = bole[bole.length - 1 - (isLeader ? 0 : Math.floor(random.next() * rings * (form.crown ?? 0.22)))]!.clone();
     if (form.crown === undefined) from.lerp(crotch, 0.3);
     const heading = new Vector3(Math.cos(angle), rise, Math.sin(angle)).normalize();
-    const length = form.limbMetres * random.between(0.78, 1.2) * (isLeader ? 0.68 : 1);
-    const path = walk(from, heading, length, 11, 0.2 * form.gnarl, isLeader ? 0.02 : 0.035);
+    const length = form.limbMetres * random.between(0.78, 1.2) * (isLeader ? form.isMassed === true ? 0.5 : 0.68 : 1);
+    const path = walk(from, heading, length, 11, 0.2 * form.gnarl, isLeader ? 0.02 : 0.035, form.isMassed === true && !isLeader ? 0.55 : 9);
     const thick = form.girth * random.between(0.42, 0.58);
     branch(path, thick, thick * 0.3, Math.max(7, Math.round(form.around / 2.4)), 0.05);
+    if (form.isMassed === true) for (const stop of [7, 9, 11]) fill(path, stop);
     for (let bough = 0; bough < form.boughs; bough += 1) {
       const t = 0.28 + 0.72 * (bough + random.next() * 0.7) / form.boughs;
       const index = Math.min(Math.round(t * 11), 11);
       const out = fork(headingAt(path, index), bough * 2.4 + random.around(0.5), random.between(0.55, 1.05));
       out.y = Math.abs(out.y) * 0.75 + 0.06;
       const reach = form.boughMetres * random.between(0.7, 1.2) * (1.15 - t * 0.4);
-      const arm = walk(path[index]!, out.normalize(), reach, 7, 0.24 * form.gnarl, 0.015);
+      const arm = walk(path[index]!, out.normalize(), reach, 7, 0.24 * form.gnarl, 0.015, form.isMassed === true ? 0.45 : 9);
       branch(arm, thick * 0.34, thick * 0.09, Math.max(5, Math.round(form.around / 5)), 0);
       for (let twig = 0; twig < form.twigs; twig += 1) {
         const share = 0.25 + 0.75 * (twig + random.next()) / form.twigs;
@@ -126,13 +134,30 @@ export function growTree(form: TreeForm, seed: number): Tree {
         const way = fork(headingAt(arm, at), twig * 2.4 + random.around(0.7), random.between(0.4, 1.1));
         const spike = walk(arm[at]!, way, form.twigMetres * random.between(0.6, 1.2), 4, 0.25 * form.gnarl, -0.02);
         if (form.around > 12) branch(spike, thick * 0.08, thick * 0.025, 4, 0);
-        if (form.isLoose === true) {
-          // Some twigs are thick with leaf, some nearly bare.
-          const lush = strewing.next() < 0.12 ? 0.15 : strewing.between(0.55, 1.3);
-          for (const stop of [1, 2, 3, 4]) sprays.push({ at: spike[stop]!.clone(), reach: form.spray * strewing.between(0.55, 1.35) * (0.75 + stop * 0.1), heading: headingAt(spike, stop), full: lush * strewing.between(0.6, 1.2) });
-        } else for (const stop of [2, 4]) sprays.push({ at: spike[stop]!.clone(), reach: form.spray * random.between(0.75, 1.25), heading: headingAt(spike, stop) });
+        for (const stop of [2, 4]) {
+          const reach = form.spray * random.between(0.75, 1.25);
+          const size = form.isMassed === true ? strewing.between(0.88, 1.3) : 1;
+          sprays.push({ at: spike[stop]!.clone(), reach: reach * size * (form.isMassed === true && stop === 4 ? 0.78 : 1), heading: headingAt(spike, stop), full: form.isMassed === true ? size ** 2 * (stop === 4 ? 1.6 : 1) : 1 });
+        }
       }
-      sprays.push({ at: arm.at(-1)!.clone(), reach: form.spray, heading: headingAt(arm, 7) });
+      sprays.push({ at: arm.at(-1)!.clone(), reach: form.spray * (form.isMassed === true ? 0.85 : 1), heading: headingAt(arm, 7), full: form.isMassed === true ? 2.1 : 1 });
+      if (form.isMassed === true) for (const stop of [3, 5]) fill(arm, stop);
+    }
+  }
+
+  if (form.isMassed === true) {
+    // Tufts that lie a stride apart have others between them, so the crown closes over its gaps.
+    const grown = sprays.length;
+    for (let tries = 0, set = 0; tries < 40000 && set < grown * 0.3; tries += 1) {
+      const [one, other] = [sprays[Math.floor(strewing.next() * grown)]!, sprays[Math.floor(strewing.next() * grown)]!];
+      const apart = one.at.distanceTo(other.at);
+      if (apart < form.spray * 2 || apart > form.spray * 7) continue;
+      const at = one.at.clone().lerp(other.at, strewing.between(0.35, 0.65));
+      at.y += apart * strewing.between(0, 0.14);
+      if (at.y < crotch.y + form.spray * 1.5) continue;
+      const size = strewing.between(0.95, 1.35);
+      sprays.push({ at, reach: form.spray * size, heading: one.heading.clone().add(other.heading).normalize(), full: size ** 2 });
+      set += 1;
     }
   }
 
@@ -157,8 +182,8 @@ export function growTree(form: TreeForm, seed: number): Tree {
     for (let index = 0; index < leavesOf(spray); index += 1) {
       const [u, v] = [random.between(-1, 1), random.between(0, Math.PI * 2)];
       const ring = Math.sqrt(1 - u * u);
-      const away = spray.reach * (0.25 + 0.75 * random.next() ** 0.6);
-      outward.set(ring * Math.cos(v), u * (form.isLoose === true ? 0.42 : 0.72), ring * Math.sin(v));
+      const away = spray.reach * (form.isMassed === true ? 0.2 + 0.72 * random.next() ** 0.65 : 0.25 + 0.75 * random.next() ** 0.6);
+      outward.set(ring * Math.cos(v), u * (form.isMassed === true ? 0.66 : 0.72), ring * Math.sin(v));
       centre.copy(spray.at).addScaledVector(outward, away).addScaledVector(spray.heading, away * 0.25);
       // Leaves point outwards and hang a little, their faces to the sky.
       along.copy(outward).addScaledVector(spray.heading, 0.5).add(new Vector3(random.around(0.6), random.around(0.4) - 0.35, random.around(0.6))).normalize();
@@ -167,7 +192,7 @@ export function growTree(form: TreeForm, seed: number): Tree {
       face.crossVectors(along, across).normalize();
       const long = form.leafMetres * random.between(0.65, 1.2);
       const deep = Math.min(Math.hypot((centre.x - middle.x) / span.x, (centre.y - middle.y) / span.y, (centre.z - middle.z) / span.z), 1);
-      outward.multiplyScalar(form.isLoose === true ? 0.16 : 0.55).add(spot.copy(centre).sub(middle).divide(span)).normalize();
+      outward.multiplyScalar(form.isMassed === true ? 0.42 : 0.55).add(spot.copy(centre).sub(middle).divide(span)).normalize();
       const first = leaf * 6;
       const tone = own * 0.55 + random.next() * 0.45;
       for (const [corner, [out, wide, lift]] of ([[-0.5, 0, 0], [-0.15, -0.27, 0.07], [-0.15, 0.27, 0.07], [0.2, -0.24, 0.05], [0.2, 0.24, 0.05], [0.52, 0, -0.09]] as const).entries()) {

@@ -334,7 +334,7 @@ function meadow(stage: SceneStage, clear: (x: number, y: number, z: number) => n
 async function woods(stage: SceneStage, timber: BakedSurface): Promise<void> {
   const bark = barkOf(timber);
   const great = growTree({
-    trunk: 2.5, girth: 0.72, lean: [0.9, 0.2], limbs: 9, boughs: 6, twigs: 5, limbMetres: 4.7, boughMetres: 2.1, twigMetres: 1, gnarl: 1.1, leaves: 125, spray: 0.56, leafMetres: 0.084, around: 48, roots: 8, isLoose: true
+    trunk: 2.5, girth: 0.72, lean: [0.9, 0.2], limbs: 9, boughs: 6, twigs: 5, limbMetres: 4.7, boughMetres: 2.1, twigMetres: 1, gnarl: 1.1, leaves: 140, spray: 0.57, leafMetres: 0.09, around: 48, roots: 8, isMassed: true
   }, 77);
   const [x, z] = TREE;
   plantTrees(stage, great, [[x, lie(x, z), z, 0.94, 0.4]], { dark: [0.03, 0.075, 0.018], light: [0.17, 0.27, 0.05], through: [0.16, 0.25, 0.028], strength: 1.15 }, bark);
