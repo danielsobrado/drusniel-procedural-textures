@@ -187,22 +187,23 @@ function crops(stage: SceneStage, random: Random): void {
     // They were not all set out in one week, nor did all of them thrive.
     const draw = new Random(list.length + 5);
     const sorts: Array<{ kind: CabbageKind; scale: number; share: number; dark: Triple; light: Triple; plants: Plant[] }> = [
-      { kind: 'cabbage', scale: 1.05, share: 0.2, dark: [0.03, 0.075, 0.035], light: [0.17, 0.27, 0.13], plants: [] },
-      { kind: 'hearted', scale: 1.08, share: 0.46, dark: [0.03, 0.062, 0.042], light: [0.19, 0.27, 0.165], plants: [] },
-      { kind: 'rosette', scale: 0.62, share: 0.66, dark: [0.045, 0.09, 0.025], light: [0.22, 0.32, 0.1], plants: [] },
-      { kind: 'ragged', scale: 1.12, share: 0.86, dark: [0.05, 0.07, 0.028], light: [0.24, 0.26, 0.1], plants: [] },
-      { kind: 'stunted', scale: 0.46, share: 1, dark: [0.06, 0.075, 0.025], light: [0.3, 0.29, 0.09], plants: [] }
+      { kind: 'cabbage', scale: 0.98, share: 0.2, dark: [0.03, 0.075, 0.035], light: [0.17, 0.27, 0.13], plants: [] },
+      { kind: 'hearted', scale: 1, share: 0.46, dark: [0.03, 0.062, 0.042], light: [0.19, 0.27, 0.165], plants: [] },
+      { kind: 'rosette', scale: 0.78, share: 0.66, dark: [0.045, 0.09, 0.025], light: [0.22, 0.32, 0.1], plants: [] },
+      { kind: 'ragged', scale: 0.92, share: 0.86, dark: [0.05, 0.07, 0.028], light: [0.24, 0.26, 0.1], plants: [] },
+      { kind: 'stunted', scale: 0.64, share: 1, dark: [0.06, 0.075, 0.025], light: [0.3, 0.29, 0.09], plants: [] }
     ];
     for (const plant of list) {
       const lot = draw.next();
       const sort = sorts.find(({ share }) => lot <= share)!;
-      sort.plants.push({ ...plant, size: plant.size * sort.scale * draw.between(0.85, 1.15) });
+      sort.plants.push({ ...plant, size: Math.min(plant.size * sort.scale * draw.between(0.9, 1.1), 0.64) });
     }
     for (const [index, { kind, plants, dark, light }] of sorts.entries()) if (plants.length > 0) plantUndergrowth(stage, kind, plants, { dark, light, through: [0.17, 0.28, 0.06], strength: 0.85 }, 81 + index * 5);
   };
   greens(hind);
   plantUndergrowth(stage, 'cabbage', cut, { dark: [0.03, 0.075, 0.035], light: [0.17, 0.27, 0.13], through: [0.17, 0.28, 0.06], strength: 0.85 }, 81);
-  greens(heads);
+  // Nothing grows where the basket has been set down.
+  greens(heads.filter(({ at, size }) => Math.hypot(at[0] - rowAt(1.55, -0.35), at[2] + 0.35) > 0.27 + size * 0.54));
   plantUndergrowth(stage, 'leek', leeks, { dark: [0.04, 0.1, 0.04], light: [0.17, 0.27, 0.11], through: [0.3, 0.44, 0.12] }, 82);
   plantUndergrowth(stage, 'herb', sprouts, LEAFY, 83);
 
@@ -244,11 +245,11 @@ function beans(stage: SceneStage, yard: Yard, random: Random): void {
       const way = new Vector3(fork.x, fork.y, z + past).sub(foot);
       const point = (t: number): Vector3 => foot.clone().addScaledVector(way, t);
       const bow = random.around(0.014);
-      addTube(yard.wood, [point(-0.07), point(0.5).add(new Vector3(bow, 0, 0)), point(1), point(1.075 + random.next() * 0.035)], (t) => 0.021 - t * 0.006, { around: 9, sawn: true, lumps: 0.003, lumpMetres: 0.12 }, 900 + index * 2 + (side + 1) / 2);
+      addTube(yard.wood, [point(-0.07), point(0.5).add(new Vector3(bow, 0, 0)), point(1), point(1.11 + random.next() * 0.07)], (t) => 0.021 - t * 0.006, { around: 9, sawn: true, lumps: 0.003, lumpMetres: 0.12 }, 900 + index * 2 + (side + 1) / 2);
       rails[side < 0 ? 0 : 1].push(point(0.42).add(new Vector3(side * 0.03 + bow, 0, 0)));
       if (index === 3 && side > 0) continue;
       vines.push({ at: [foot.x, foot.y - 0.02, foot.z], size: random.between(1.45, 1.95), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
-      vines.push({ at: [foot.x, foot.y - 0.02, foot.z], size: random.between(0.8, 1.35), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
+      vines.push({ at: [foot.x, foot.y - 0.02, foot.z], size: random.between(1.15, 1.6), turn: random.between(0, 6.28), tilt: [way.x / way.y, way.z / way.y] });
     }
     tie(fork.clone().add(new Vector3(0, 0.012, 0)), 0.046, 0.075, 930 + index);
   }

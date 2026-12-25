@@ -226,10 +226,10 @@ interface Habit {
 /** Cabbages at every age: a young rosette, one closing, a hard white head, an old one in rags, and one that never throve. */
 const HABITS = {
   rosette: { leaves: 11, open: 1.05, closing: 0.25, heart: 0, eaten: 0.1, limp: 0.1 },
-  cabbage: { leaves: 19, open: 1, closing: 0.8, heart: 0.13, eaten: 0.3, limp: 0.25 },
+  cabbage: { leaves: 19, open: 1, closing: 0.8, heart: 0.13, eaten: 0.3, limp: 0.1 },
   hearted: { leaves: 17, open: 0.98, closing: 0.42, heart: 0.215, eaten: 0.3, limp: 0.15 },
-  ragged: { leaves: 15, open: 1.3, closing: 0.35, heart: 0.14, eaten: 0.85, limp: 0.7 },
-  stunted: { leaves: 8, open: 0.85, closing: 0.55, heart: 0, eaten: 0.7, limp: 0.55 }
+  ragged: { leaves: 16, open: 1.08, closing: 0.45, heart: 0.14, eaten: 0.75, limp: 0.35 },
+  stunted: { leaves: 10, open: 0.88, closing: 0.6, heart: 0, eaten: 0.55, limp: 0.35 }
 } as const satisfies Record<string, Habit>;
 
 export type CabbageKind = keyof typeof HABITS;
@@ -344,18 +344,18 @@ function bean(seed: number): BufferGeometry {
     }
   };
   stalk(Array.from({ length: 78 }, (_, index) => stem(index / 77)), (t) => 0.0042 - t * 0.0024, 0.3);
-  const count = 27;
+  const count = 86;
   for (let index = 0; index < count; index += 1) {
     const high = ((index + random.next()) / count) ** 0.85 * 0.99;
     const root = stem(high);
     // Each leaf stands out from the side of the pole its stem is on.
     const heading = Math.atan2(root.z, root.x) + random.around(0.9);
     const out = new Vector3(Math.cos(heading), 0, Math.sin(heading));
-    const reach = random.between(0.055, 0.135) * (1.25 - high * 0.65);
+    const reach = random.between(0.03, 0.135) * (1.25 - high * 0.6);
     const base = root.clone().addScaledVector(out, reach).addScaledVector(UP, reach * random.between(0.15, 0.65));
-    stalk([root, root.clone().lerp(base, 0.5).addScaledVector(UP, reach * 0.16), base], (t) => 0.0019 - t * 0.0006, 0.45);
+    stalk([root, root.clone().lerp(base, 0.5).addScaledVector(UP, reach * 0.16), base], (t) => 0.0013 - t * 0.0004, 0.45);
     const tone = random.next();
-    const long = random.between(0.055, 0.09) * (1.2 - high * 0.5);
+    const long = random.between(0.028, 0.047) * (1.2 - high * 0.4);
     const droop = random.between(0.25, 0.75);
     for (const turn of [-1.25, 0, 1.25]) {
       const ahead = new Vector3(Math.cos(heading + turn), -droop, Math.sin(heading + turn));
@@ -375,7 +375,7 @@ function bean(seed: number): BufferGeometry {
       leaves.face(before[0]!, before[1]!, tip);
       leaves.face(before[1]!, before[2]!, tip);
     }
-    if (index % 4 !== 1 || high > 0.85) continue;
+    if (index % 9 !== 1 || high > 0.85) continue;
     // Pods hang in twos from the same joints.
     for (const hand of [-1, 1]) {
       const top = root.clone().addScaledVector(out, 0.018).add(new Vector3(-out.z * hand * 0.012, -0.006, out.x * hand * 0.012));
