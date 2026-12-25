@@ -125,7 +125,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
   // The cracks are the scene's own: they branch between its plates, and burn whiter the nearer the river.
   const crack = paint.w.clamp(0, 1).mul(far.oneMinus()).toVar();
   const seamGlow = mix(vec3(1.1, 0.07, 0.012), vec3(5.2, 1.15, 0.13), crack.pow(1.8).mul(closeness)).mul(smoothstep(float(0.12), float(0.8), crack)).mul(closeness.mul(1.5).add(0.16)).mul(ember);
-  const halo = vec3(0.6, 0.05, 0.012).mul(closeness.pow(2.4)).mul(ember).mul(0.16);
+  const halo = vec3(0.6, 0.1, 0.015).mul(closeness.pow(2.4)).mul(ember).mul(0.16);
   const cooled: Layer = {
     ...tinted(slagged, mix(vec3(0.62, 0.6, 0.66), vec3(1.05, 0.98, 1.02), cloud(1.1, 15).add(0.5).clamp(0, 1)).mul(crack.mul(-0.8).add(1)) as unknown as Vec3), metal: float(0) as unknown as Float,
     glow: seamGlow.add(halo).add(slagged.glow!.mul(far).mul(closeness.pow(1.6)).mul(1.7)) as unknown as Vec3
@@ -137,8 +137,8 @@ export async function cinder(stage: SceneStage): Promise<void> {
   floor = mixLayers(floor, fire, smoothstep(float(0.14), float(-0.1), from.add(cloud(2.4, 23).mul(0.16))) as unknown as Float);
   for (const part of groundAndPatch({ x: [-90, 90], z: [-120, 2.6] }, [460, 420], 2, { x: [-9, 11], z: [-17, 2.4] }, [660, 680], lie, masks)) stage.add(part, floor);
   stage.add(terrain({ x: [-90, 90], z: [90, 2.4] }, 380, 300, lie, 2.2, masks, 1.7), floor);
-  for (const [x, z, high, power] of [[2.2, -8.8, 1.15, 36], [-4.6, -15.6, 1.5, 48], [-8, -26, 2.2, 55], [7.6, -4.2, 0.9, 24], [8, 10, 1.1, 30], [-4, 14.6, 1.3, 40]] as const) stage.lamp('#ff5418', power, [x, river(x, z).level + high, z], false, 1.9);
-  for (const [x, z, strength, core, reach] of [[2.4, -8.6, 0.05, 1.1, 3], [-4.4, -15, 0.05, 1.3, 4], [-8, -26, 0.05, 2, 6], [7.6, -4.2, 0.035, 0.9, 3], [-17, -44, 0.05, 3, 9], [8, 10, 0.04, 1.2, 4], [-4, 14.6, 0.04, 1.4, 5]] as const) glows.push({ at: [x, river(x, z).level + 0.2, z], colour: '#ff4a20', strength: strength * 1.5, core, reach: reach * 1.6 });
+  for (const [x, z, high, power] of [[2.2, -8.8, 1.15, 36], [-4.6, -15.6, 1.5, 48], [-8, -26, 2.2, 55], [7.6, -4.2, 0.9, 24], [8, 10, 1.1, 30], [-4, 14.6, 1.3, 40]] as const) stage.lamp('#ff6e24', power * 0.8, [x, river(x, z).level + high, z], false, 1.9);
+  for (const [x, z, strength, core, reach] of [[2.4, -8.6, 0.05, 1.1, 3], [-4.4, -15, 0.05, 1.3, 4], [-8, -26, 0.05, 2, 6], [7.6, -4.2, 0.035, 0.9, 3], [-17, -44, 0.05, 3, 9], [8, 10, 0.04, 1.2, 4], [-4, 14.6, 0.04, 1.4, 5]] as const) glows.push({ at: [x, river(x, z).level + 0.2, z], colour: '#ff6a28', strength: strength * 1.2, core, reach: reach * 1.2 });
 
   // The gatehouse. Its builders dragged up whatever stone they found; heat has rounded every edge and let one side slump.
   const walls = new Sculpture();
@@ -214,8 +214,8 @@ export async function cinder(stage: SceneStage): Promise<void> {
   timberBetween(beams, inside(-2.1, 3.5, 0.48), inside(-0.2, 3.2, 0.5), 0.2, 0.3, 772, charredBeam);
   timberBetween(beams, inside(2.6, 0.1, 2.6), inside(-0.6, 4.6, 0.7), 0.3, 0.34, 773, charredBeam);
   for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 3.2, 3], [0.5, 0, -1.9, 4, 6], [1.5, 0.1, -1.3, 2.4, 8], [-0.2, 0, -1.2, 2.2, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
-  stage.lamp('#ff5c1a', 170, inside(0.1, 2.6, -2.4), true, 1.8);
-  stage.lamp('#ff5a1e', 95, inside(0.4, 1.9, 3.6), false, 1.9);
+  stage.lamp('#ff7a2e', 150, inside(0.1, 2.6, -2.4), true, 1.8);
+  stage.lamp('#ff7a30', 80, inside(0.4, 1.9, 3.6), false, 1.9);
   glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff6a26', strength: 0.13, core: 1.1, reach: 6 });
 
   // Trees that burnt standing. The nearest leans over the path to the fire.
@@ -279,14 +279,14 @@ export async function cinder(stage: SceneStage): Promise<void> {
   // Crystals have grown where the heat comes through, and hold it like coals.
   for (const [x, z, reach, tall, count, seed] of [[-3.3, -9.4, 0.42, 1.25, 11, 1], [6.4, -12.6, 0.65, 2.1, 13, 2], [8.4, -9.6, 0.5, 1.5, 11, 3], [-10.5, -18.5, 0.9, 3, 12, 4], [14.2, -19, 0.9, 2.6, 11, 5], [2.35, -4.1, 0.16, 0.42, 8, 6], [4.2, 5.6, 0.5, 1.3, 11, 7], [-6, 9.8, 0.6, 1.7, 11, 8], [-9.6, 1.5, 0.5, 1.4, 10, 9]] as const) {
     addCrystals(lit, [x, lie(x, z), z], reach, tall, count, [random.around(0.25), random.around(0.2)], 1600 + seed);
-    stage.lamp('#ff3c14', tall * tall * 3 + 1, [x, lie(x, z) + tall * 0.75, z + reach * 0.5], false, 2);
-    glows.push({ at: [x, lie(x, z) + tall * 0.42, z], colour: '#ff3a1c', strength: 0.03 + tall * 0.008, core: tall * 0.3, reach: tall * 1.5 });
+    stage.lamp('#ff5a1c', tall * tall * 1.6 + 0.6, [x, lie(x, z) + tall * 0.75, z + reach * 0.5], false, 2);
+    glows.push({ at: [x, lie(x, z) + tall * 0.42, z], colour: '#ff5a24', strength: 0.018 + tall * 0.005, core: tall * 0.3, reach: tall * 1.5 });
   }
   const veinlet = smoothstep(float(0.14), float(0.0), drift(5, 91).abs()).mul(0.5);
   const inner = smoothstep(float(0.85), float(0.05), piece.y);
   stage.add(lit.geometry(), {
     ...wrapped(obsidian, 0.8, 1.2, worldPosition, worldNormal, true), metal: float(0) as unknown as Float, roughness: float(0.18) as unknown as Float, colour: vec3(0.35, 0.03, 0.02) as unknown as Vec3,
-    glow: mix(vec3(0.14, 0.004, 0.009), vec3(1.9, 0.17, 0.018), inner.mul(cloud(3, 93).mul(0.8).add(0.5)).add(veinlet.mul(0.16)).add(piece.x.mul(0.12)).clamp(0, 1)).mul(piece.x.mul(0.5).add(0.6)).mul(worldNormal.dot(vec3(-0.55, 0.45, 0.6)).mul(0.6).add(0.62)) as unknown as Vec3
+    glow: mix(vec3(0.1, 0.008, 0.008), vec3(1.7, 0.27, 0.025), inner.mul(cloud(3, 93).mul(0.8).add(0.5)).add(veinlet.mul(0.16)).add(piece.x.mul(0.12)).clamp(0, 1)).mul(piece.x.mul(0.5).add(0.6)).mul(worldNormal.dot(vec3(-0.55, 0.45, 0.6)).mul(0.6).add(0.62)) as unknown as Vec3
   } as Layer, false);
   for (let index = 0; index < 60; index += 1) {
     const t = random.between(4.4, 8.8);
@@ -309,10 +309,10 @@ export async function cinder(stage: SceneStage): Promise<void> {
   const slag = wrapped(crust, 1.6, 0.8, worldPosition, worldNormal, true);
   stage.add(crags.geometry(), await stage.coat({ ...tinted(sooty(slag, 0.14), 1.1), glow: slag.glow!.mul(smoothstep(float(0.55), float(-0.1), worldPosition.y.add(cloud(0.6, 3).mul(0.5))).mul(0.35)) as unknown as Vec3 }, [{ layer: 'sand', amount: smoothstep(float(0.45), float(0.95), worldNormal.y).mul(0.4) as never }]));
 
-  // The sky is the land's mirror: red where the river runs under it, and every cloud is lit from below.
-  stage.sky('#3a2a3c', '#7c2a38', '#2a1214', 0.8, { colour: '#c8442e', direction: [-0.42, 0.06, -0.9], strength: 0.8, tightness: 7, veils: true }, undefined, (colour, direction) => {
-    const low = smoothstep(float(0.62), float(0.02), direction.y);
-    const along = smoothstep(float(-0.25), float(1), direction.x.mul(-0.42).add(direction.z.mul(-0.9)));
+  // A cold deck of ash hangs over the land. Only where the river runs out beneath it does it take any fire.
+  stage.sky('#3b3946', '#5d5562', '#221d24', 0.8, { colour: '#d8683a', direction: [-0.42, 0.04, -0.9], strength: 0.5, tightness: 16, veils: true }, undefined, (colour, direction) => {
+    const low = smoothstep(float(0.3), float(0.02), direction.y);
+    const along = smoothstep(float(0.72), float(1), direction.x.mul(-0.42).add(direction.z.mul(-0.9)));
     // A heavy deck of smoke and cloud: torn, slate above, and burning underneath where it hangs low over the fire.
     const sheet = direction.div(direction.y.max(0.02).add(0.26));
     const flat = vec3(sheet.x.mul(0.8), 3.7, sheet.z.mul(1.25)) as unknown as Vec3;
@@ -320,25 +320,25 @@ export async function cinder(stage: SceneStage): Promise<void> {
     const thick = cloud(0.95, 40, curled).add(cloud(3.1, 60, curled).mul(0.42)).add(cloud(9, 64, curled).mul(0.14)).toVar();
     const body = smoothstep(float(-0.55), float(0.4), thick);
     const belly = smoothstep(float(0.55), float(-0.3), thick);
-    const slate = mix(vec3(0.03, 0.02, 0.034), vec3(0.2, 0.115, 0.165), belly);
-    const burning = mix(vec3(0.05, 0.016, 0.024), vec3(0.62, 0.11, 0.075), belly);
-    const deck = mix(slate, burning, low.mul(along.mul(0.8).add(0.2)));
+    const slate = mix(vec3(0.03, 0.028, 0.04), vec3(0.185, 0.162, 0.205), belly);
+    const burning = mix(vec3(0.055, 0.03, 0.034), vec3(0.62, 0.2, 0.08), belly);
+    const deck = mix(slate, burning, low.mul(along));
     return mix(colour, deck, body.mul(0.88).mul(smoothstep(float(0), float(0.1), direction.y))) as unknown as Vec3;
   });
-  raiseHills(stage, { near: 95, far: 210, foot: -2, rise: 46, hills: 0.1, from: 65, to: -65, low: '#0e070c', high: '#1c0d14', trees: 0, treeMetres: 1, leaf: '#000000', seed: 71 });
+  raiseHills(stage, { near: 95, far: 210, foot: -2, rise: 46, hills: 0.1, from: 65, to: -65, low: '#1a1820', high: '#2e2a35', trees: 0, treeMetres: 1, leaf: '#000000', seed: 71 });
   stage.sun('#b4acd8', 2.9, SUN, [1, 1, -10], 20, 2.2, 0.03);
-  stage.fill('#7c78a8', '#6c2c1c', 1.2);
-  stage.haze('#542436', 0.0105, 0.014, 9, 0.5);
+  stage.fill('#8583a0', '#43333a', 1.25);
+  stage.haze('#4b4552', 0.0105, 0.014, 9, 0.4);
   // Glowing haze stands over the river, thick at the bends and thinner the further it drifts.
-  for (const [x, z, up, wide, high, amount, seed] of [[1.2, -10.4, 0.9, 9, 2.6, 0.32, 1], [-3.6, -15.5, 1.3, 12, 3.6, 0.42, 2], [-8.4, -25, 1.9, 17, 5, 0.5, 3], [-11, -37, 2.8, 24, 7, 0.55, 4], [-22, -54, 4, 40, 11, 0.6, 5], [9.4, -4.6, 0.7, 7, 2, 0.28, 6], [16, -29, 2.6, 26, 7, 0.34, 7], [-20, -20, 2.4, 20, 6, 0.3, 8], [8.4, 9.6, 1, 12, 3.4, 0.4, 9], [-5, 14.6, 1.2, 15, 4, 0.45, 10], [2, -90, 7, 110, 20, 0.5, 11]] as const) wisp(stage, [x, river(x, z).level + up, z], wide, high, [0.42, 0.06, 0.04], amount * 0.75, 60 + seed);
-  smoke(stage, inside(-4, 9, -6), 30, 24, 1, [0.5, 0.09, 0.035], [0.055, 0.03, 0.036], 0.85, 7);
-  smoke(stage, [-40, 4, -88], 82, 60, 1, [0.6, 0.1, 0.04], [0.07, 0.03, 0.036], 0.9, 11);
-  smoke(stage, [34, 2, -80], 60, 44, 1, [0.4, 0.06, 0.035], [0.075, 0.032, 0.04], 0.75, 15);
+  for (const [x, z, up, wide, high, amount, seed] of [[1.2, -10.4, 0.9, 9, 2.6, 0.32, 1], [-3.6, -15.5, 1.3, 12, 3.6, 0.42, 2], [-8.4, -25, 1.9, 17, 5, 0.5, 3], [-11, -37, 2.8, 24, 7, 0.55, 4], [-22, -54, 4, 40, 11, 0.6, 5], [9.4, -4.6, 0.7, 7, 2, 0.28, 6], [16, -29, 2.6, 26, 7, 0.34, 7], [-20, -20, 2.4, 20, 6, 0.3, 8], [8.4, 9.6, 1, 12, 3.4, 0.4, 9], [-5, 14.6, 1.2, 15, 4, 0.45, 10], [2, -90, 7, 110, 20, 0.5, 11]] as const) wisp(stage, [x, river(x, z).level + up, z], wide, high, [0.46, 0.13, 0.04], amount * 0.42, 60 + seed);
+  smoke(stage, inside(-4, 9, -6), 30, 24, 1, [0.5, 0.16, 0.045], [0.052, 0.047, 0.057], 0.85, 7);
+  smoke(stage, [-40, 4, -88], 82, 60, 1, [0.26, 0.12, 0.07], [0.07, 0.058, 0.068], 0.9, 11);
+  smoke(stage, [34, 2, -80], 60, 44, 1, [0.36, 0.13, 0.05], [0.07, 0.062, 0.076], 0.75, 15);
   // Ash comes down in slanting streaks at hand, a finer fall behind, and drifting curtains at the back.
-  blow(stage, { count: 900, centre: [0, 2.6, -4], box: [13, 7, 13], wind: [1.5, -1.7, 0.4], size: 0.0075, long: 6, colour: [0.4, 0.3, 0.33], opacity: 0.6, sway: 0.2, seed: 17 });
-  blow(stage, { count: 3600, centre: [0, 5, -18], box: [44, 13, 34], wind: [1.2, -1.3, 0.3], size: 0.017, long: 4, colour: [0.34, 0.2, 0.24], opacity: 0.55, sway: 0.3, seed: 18 });
+  blow(stage, { count: 900, centre: [0, 2.6, -4], box: [13, 7, 13], wind: [1.5, -1.7, 0.4], size: 0.0075, long: 6, colour: [0.4, 0.37, 0.4], opacity: 0.6, sway: 0.2, seed: 17 });
+  blow(stage, { count: 3600, centre: [0, 5, -18], box: [44, 13, 34], wind: [1.2, -1.3, 0.3], size: 0.017, long: 4, colour: [0.32, 0.29, 0.33], opacity: 0.55, sway: 0.3, seed: 18 });
   blow(stage, { count: 420, centre: [0, 2.6, -9], box: [20, 7, 20], wind: [0.5, 1.1, 0.1], size: 0.0062, long: 1.8, colour: [6, 1.4, 0.22], opacity: 0.9, sway: 0.5, adds: true, seed: 19 });
-  stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 1.02, shadows: [0.96, 0.96, 1.12], highlights: [1.03, 1, 0.95], lift: [0.012, 0.01, 0.015], contrast: 1.1, saturation: 1.03, occlusion: 0.85, occlusionMetres: 0.4, bloom: 0.3, bloomThreshold: 1.05 }, {
-    glows, mist: { colour: '#54222e', density: 0.012, height: 2.6, level: -0.5, banks: 0.08 }
+  stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 1.02, shadows: [0.98, 0.99, 1.07], highlights: [1.03, 1, 0.95], lift: [0.012, 0.01, 0.015], contrast: 1.1, saturation: 1.03, occlusion: 0.85, occlusionMetres: 0.4, bloom: 0.3, bloomThreshold: 1.05 }, {
+    glows, mist: { colour: '#453d49', density: 0.012, height: 2.6, level: -0.5, banks: 0.08 }
   }, heat(stage, (at) => max(drift(1, 5, at), -1) as unknown as Float, 0.0016, 7, 16));
 }
