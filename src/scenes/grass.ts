@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshSSSNodeMaterial, Sphere, Vector3, MeshStandardNodeMaterial } from 'three/webgpu';
-import { attribute, cameraViewMatrix, cos, cross, float, mix, normalize, positionLocal, sin, smoothstep, varying, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, cos, cross, float, mix, normalize, positionLocal, sin, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
 import { drift } from './layers';
 import type { Random } from './noise';
@@ -26,6 +26,8 @@ export interface GrassColours {
   glow: number;
   /** Colour that sun behind a blade shines through it with; left out, blades are opaque. */
   through?: Triple;
+  /** Half the least width a blade is drawn with, as a share of its distance, so that one seen edge-on does not break up into dots. */
+  hairline?: number;
 }
 
 const ROWS = 7;
@@ -100,6 +102,13 @@ export function plantGrass(stage: SceneStage, blades: readonly Blade[], colours:
       .add(across.mul(side.mul(width)))
       .add(towards.mul(side.abs().mul(width).mul(0.45)));
     const climb = normalize(towards.mul(reach.mul(t).mul(2)).add(vec3(0, 1, 0).mul(base.w)));
+    if (colours.hairline !== undefined) {
+      const middle = base.xyz.add(towards.mul(reach.mul(t).mul(t))).add(vec3(0, 1, 0).mul(base.w.mul(t.sub(form.y.mul(form.y).mul(0.42).mul(t).mul(t)))));
+      const sight = cameraPosition.sub(middle);
+      const sideways = normalize(cross(climb, sight));
+      const least = sight.length().mul(colours.hairline).mul(smoothstep(float(1), float(0.93), t));
+      material.positionNode = (material.positionNode as unknown as Vec3).add(sideways.mul(side).mul(least).mul(sideways.dot(across).greaterThanEqual(0).select(float(1), float(-1))));
+    }
     const face = normalize(cross(across, climb)).add(across.mul(side).mul(0.55));
     const upright = varying(normalize(face.mul(0.75).add(vec3(0, 0.8, 0)))) as unknown as Vec3;
     material.normalNode = normalize(cameraViewMatrix.transformDirection(normalize(upright))) as never;

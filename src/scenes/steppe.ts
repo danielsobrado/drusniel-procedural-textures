@@ -1,5 +1,5 @@
 import { DoubleSide, Matrix4, Vector3 } from 'three/webgpu';
-import { float, max, mix, smoothstep, vec3 } from 'three/tsl';
+import { cameraPosition, dot, float, max, mix, normalize, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { plume } from './air';
 import type { Glow } from './atmosphere';
@@ -10,7 +10,7 @@ import { FIRE, flame } from './flame';
 import { addTube, curve } from './forms';
 import { plantGrass, strewn, type Blade } from './grass';
 import { raiseHills } from './horizon';
-import { carved, cloud, drift, ground, mixLayers, paint, piece, tinted, worldNormal, worldPosition, wrapped, calmed, type Layer } from './layers';
+import { carved, cloud, drift, ground, local, mixLayers, paint, raise, piece, tinted, worldNormal, worldPosition, wrapped, calmed, type Layer } from './layers';
 import { Random, fractal, smoothstep as step } from './noise';
 import { Sculpture, addBoulder, addStone, groundAndPatch, terrain } from './shapes';
 import type { SceneStage, Triple } from './stage';
@@ -20,20 +20,25 @@ import { hangFronds, type Hung } from './wildwood';
 
 const SUN = [0.72, 0.24, -0.6] as const;
 const TAR = [3.7, -5.4, 1.75] as const;
+/** How far out from the middle of the tar a place lies, by its own ragged measure: bays, tongues and all. */
+const poolAt = (x: number, z: number): number => Math.hypot((x - TAR[0]) * 0.8, z - TAR[1]) + fractal(x * 0.8, 5, z * 0.8, 77, 3) * 0.75 + fractal(x * 3.1, 8, z * 3.1, 78, 3) * 0.2;
 const TAR_LEVEL = -0.27;
 const FIREPLACE = [0.7, -12.2] as const;
+/** Bubbles in the tar, from its middle: [x, z, radius]. */
+const BUBBLES = [[-0.62, 0.42, 0.13], [-0.42, 0.6, 0.06], [-0.71, 0.63, 0.04], [0.72, 0.05, 0.09], [0.9, 0.13, 0.045], [-0.2, -0.95, 0.06], [1.05, 0.72, 0.05]] as const;
 
 interface Standing { x: number; z: number; size: Triple; yaw: number; lean: readonly [number, number]; seed: number; detail: number }
 
 /** The stones: one that dwarfs the camp beneath it, its fellows, and one that fell. */
 const STONES: readonly Standing[] = [
   { x: -4.3, z: -15.6, size: [2.5, 7.4, 1.75], yaw: 0.45, lean: [0.13, 0.05], seed: 21, detail: 230 },
-  { x: -9.6, z: -19.6, size: [1.7, 4.7, 1.35], yaw: 1.5, lean: [-0.09, 0.04], seed: 24, detail: 150 },
+  { x: -9.6, z: -19.6, size: [2.3, 3.5, 1.1], yaw: 1.25, lean: [-0.3, 0.06], seed: 24, detail: 150 },
   { x: -7.6, z: -13.6, size: [3, 1.05, 1.2], yaw: 0.75, lean: [0.1, -0.05], seed: 29, detail: 170 },
-  { x: 9.8, z: -30, size: [2, 5.4, 1.6], yaw: 2.4, lean: [-0.17, 0], seed: 33, detail: 100 },
-  { x: 25, z: -58, size: [3.4, 9.5, 2.8], yaw: 0.8, lean: [0.06, 0], seed: 37, detail: 70 },
-  { x: 34, z: -66, size: [2.6, 6, 2.2], yaw: 2, lean: [-0.12, 0], seed: 38, detail: 60 },
-  { x: -34, z: -62, size: [3.6, 8.5, 2.6], yaw: 1.2, lean: [0.1, 0], seed: 39, detail: 60 },
+  { x: 11.4, z: -31, size: [1.15, 6.6, 0.95], yaw: 2.4, lean: [-0.2, 0.05], seed: 33, detail: 110 },
+  { x: 25, z: -58, size: [5.6, 8.6, 3.4], yaw: 0.8, lean: [0.1, 0], seed: 37, detail: 90 },
+  { x: 14.2, z: -33.5, size: [2.6, 0.9, 1.5], yaw: 0.5, lean: [0.06, 0.1], seed: 41, detail: 80 },
+  { x: 34, z: -66, size: [2.2, 3.4, 2.4], yaw: 2, lean: [-0.34, 0], seed: 38, detail: 60 },
+  { x: -34, z: -62, size: [2.2, 10.5, 2], yaw: 1.2, lean: [0.16, 0], seed: 39, detail: 60 },
   // What stands of a ring, out on the plain behind the viewer.
   { x: -8, z: 44, size: [2, 5.6, 1.5], yaw: 0.2, lean: [0.05, 0.08], seed: 51, detail: 60 },
   { x: 0.5, z: 41, size: [1.9, 4.2, 1.5], yaw: 0.9, lean: [-0.2, 0], seed: 52, detail: 60 },
@@ -44,6 +49,14 @@ const STONES: readonly Standing[] = [
   { x: 14, z: 17, size: [2.4, 6.6, 1.7], yaw: 0.3, lean: [-0.07, 0.1], seed: 47, detail: 90 }
 ];
 
+/** Where heath has taken over from the grass: [x, z, reach, tufts]. */
+const HEATH = [[-2.7, -6.1, 0.9, 90], [-3.9, -7.6, 1.2, 100], [6.4, -8.2, 1, 80], [-1.5, 5.4, 1.3, 90], [5.6, 3.4, 1.4, 100], [-7.5, 1.5, 1.8, 110], [9.5, -3, 1.6, 90], [-5.5, 11, 2.2, 110], [4, 13.5, 2.4, 110], [-13, -6, 2.4, 100], [14.5, -14, 2.6, 100]] as const;
+const heathy = (x: number, z: number): number => {
+  let most = 0;
+  for (const [cx, cz, reach] of HEATH) most = Math.max(most, step(1.35, 0.6, Math.hypot(x - cx, (z - cz) / 0.7) / reach + fractal(x * 1.3, 4, z * 1.3, 503, 2) * 0.5));
+  return most;
+};
+
 /** The beaten way from the viewer to the fire. */
 const pathAt = (z: number): number => -0.35 + 0.95 * step(-3, -11.5, z) + 0.8 * Math.sin(z * 0.33) * step(-12, -7, z) + 1.4 * Math.sin((z - 1) * 0.12) * step(1, 9, z);
 
@@ -51,14 +64,17 @@ function lie(x: number, z: number): number {
   const rolling = fractal(x * 0.045, 1, z * 0.045, 71, 3) * 2.6 * step(6, 40, Math.hypot(x, z + 8)) + fractal(x * 0.3, 3, z * 0.3, 73, 3) * 0.22;
   let heaped = 0;
   for (const { x: sx, z: sz, size } of STONES) heaped = Math.max(heaped, 0.34 * step(1.9, 0.7, Math.hypot(x - sx, z - sz) / Math.max(size[0], size[2]) + fractal(x, 2, z, 75, 2) * 0.3));
-  const pool = Math.hypot((x - TAR[0]) * 0.8, z - TAR[1]) + fractal(x * 0.8, 5, z * 0.8, 77, 3) * 0.55;
-  const dip = 0.42 * step(TAR[2] + 0.55, TAR[2] - 0.4, pool) - 0.09 * Math.exp(-(((pool - TAR[2] - 0.35) / 0.35) ** 2));
+  const pool = poolAt(x, z);
+  // The ground sags towards it over a couple of paces; here and there turf has slipped in as a clod.
+  const dip = 0.3 * step(TAR[2] + 1.5, TAR[2] - 0.1, pool) + 0.08 * step(TAR[2] + 0.35, TAR[2] - 0.1, pool) - 0.07 * Math.max(fractal(x * 2.4, 6, z * 2.4, 80, 3), 0) * step(TAR[2] + 1.2, TAR[2] + 0.5, pool);
   const camp = step(5.4, 3, Math.hypot(x - 1.6, z + 13.4));
   // Tar finds its own level.
   const flat = step(TAR[2] + 0.3, TAR[2] + 0.02, pool);
   if (flat === 1) return TAR_LEVEL;
   const land = rolling * (1 - camp * 0.7) + heaped * (1 - camp * 0.4) - dip - 0.05 * step(0.6, 0.2, Math.abs(x - pathAt(z))) * step(-13, -11, z);
-  return land + (TAR_LEVEL - land) * flat;
+  // Far out it dips under the first of the hills, before the ground itself ends.
+  const under = 5 * step(94, 116, Math.hypot(x, z));
+  return land + (TAR_LEVEL - land) * flat - under;
 }
 
 /** Evening on the dry plains: a camp of hides under a leaning stone older than any road. */
@@ -92,6 +108,8 @@ export async function steppe(stage: SceneStage): Promise<void> {
   crusted = mix(crusted, raw.colour, rusty.mul(colony(0.8, 91, 0.55)));
   let pale: Layer = { ...raw, colour: crusted as unknown as Vec3 };
   pale = tinted(pale, cloud(0.35, 3).mul(0.32).add(0.95) as unknown as Float);
+  // No two came from the same bed: some are grey and dark, some nearly white, one reddish.
+  pale = tinted(pale, mix(mix(vec3(0.6, 0.62, 0.66), vec3(1.12, 1.08, 1), smoothstep(float(0.15), float(0.75), piece.x)), vec3(1.02, 0.78, 0.64), smoothstep(float(0.72), float(0.8), piece.y)) as unknown as Vec3);
   const banded = drift(1, 21, worldPosition.mul(vec3(0.35, 1.7, 0.35)).add(cloud(0.5, 25).mul(0.6)) as unknown as Vec3);
   pale = tinted(pale, mix(vec3(0.74, 0.7, 0.68), vec3(1.05, 1.02, 0.97), smoothstep(float(-0.4), float(0.35), banded)) as unknown as Vec3);
   stage.add(tall.geometry(), await stage.coat(pale, [{ layer: 'streaks', amount: 0.12, stain: '#4a3a2a' }, { layer: 'dirt', amount: smoothstep(float(1.4), float(0), worldPosition.y.sub(lie(-4.3, -14))).mul(0.6) as never }]));
@@ -234,37 +252,84 @@ export async function steppe(stage: SceneStage): Promise<void> {
   let plain = tinted(ground(turf, 1.4), cloud(0.12, 5).mul(0.35).add(1) as unknown as Float);
   const cracked = tinted(ground(earth, 1.5, 0.9), vec3(0.78, 0.72, 0.7) as unknown as Vec3);
   plain = mixLayers(plain, cracked, smoothstep(float(0.35), float(0.62), max(paint.x, paint.z).add(cloud(1.9, 7).mul(0.22))) as unknown as Float);
+  // The earth is soaked black some way out, thinning into stains.
+  plain = mixLayers(plain, { ...tinted(cracked, 0.16), roughness: mix(cracked.roughness, float(0.35), 0.7) as unknown as Float }, smoothstep(float(0.4), float(0.8), paint.w.add(cloud(1.5, 17).mul(0.55)).add(drift(7, 19).mul(0.2))) as unknown as Float);
   // Thick and glossy, wrinkled only where a skin has begun to set by the edge.
   const skin = smoothstep(float(0.98), float(0.6), paint.y);
-  const pitch = { ...calmed(ground(tar, 1, 1.1), skin.mul(0.3).add(0.03) as unknown as Float), colour: vec3(0.006, 0.0055, 0.006) as unknown as Vec3, roughness: mix(float(0.06), float(0.24), skin) as unknown as Float };
+  // Rings creep out from every bubble that has burst, and an oily film lies on the tar in drawn-out bands.
+  let rings = float(0) as unknown as Float;
+  for (const [bx, bz, size] of BUBBLES) {
+    const off = worldPosition.xz.sub(vec2(TAR[0] + bx, TAR[1] + bz)).length().toVar();
+    rings = rings.add(sin(off.sub(size).mul(62)).mul(smoothstep(float(size + 0.24), float(size), off)).mul(smoothstep(float(size * 0.9), float(size), off)).mul(0.0022)) as unknown as Float;
+  }
+  const film = drift(1.3, 23, vec3(worldPosition.x.add(cloud(0.8, 27).mul(0.7)), 0, worldPosition.z.mul(2.3).add(cloud(0.9, 29).mul(0.8))) as unknown as Vec3).add(rings.mul(40)).toVar();
+  const sheen = vec3(sin(film.mul(17)), sin(film.mul(17).add(2.1)), sin(film.mul(17).add(4.2))).mul(0.5).add(0.5).mul(smoothstep(float(0.02), float(0.4), cloud(0.8, 31).add(0.12))).mul(vec3(0.02, 0.015, 0.024));
+  const pitch = { ...raise(calmed(ground(tar, 1, 1.1), skin.mul(0.45).add(0.05) as unknown as Float), rings.add(cloud(1.1, 33).mul(0.004)) as unknown as Float), colour: vec3(0.006, 0.0055, 0.006).add(sheen) as unknown as Vec3, roughness: mix(float(0.09), float(0.26), skin) as unknown as Float, occlusion: mix(float(0.62), float(0.3), smoothstep(float(0.2), float(-0.5), cloud(0.7, 37).add(worldPosition.z.sub(TAR[1]).mul(0.3)))) as unknown as Float };
   plain = mixLayers(plain, pitch, smoothstep(float(0.46), float(0.52), paint.y.add(cloud(3.2, 9).mul(0.05))) as unknown as Float);
   const masks = (x: number, z: number): readonly [number, number, number, number] => {
-    const pool = Math.hypot((x - TAR[0]) * 0.8, z - TAR[1]) + fractal(x * 0.8, 5, z * 0.8, 77, 3) * 0.55;
+    const pool = poolAt(x, z);
     const camp = step(3.4, 1.6, Math.hypot((x - 1.1) * 0.8, z + 12.9));
-    return [Math.max(step(0.75, 0.3, Math.abs(x - pathAt(z) + fractal(x, 3, z, 79, 2) * 0.4)) * step(-14, -12, z), camp), step(TAR[2] + 0.3, TAR[2] - 0.3, pool), step(TAR[2] + 1.4, TAR[2] + 0.2, pool), 0];
+    return [Math.max(step(0.75, 0.3, Math.abs(x - pathAt(z) + fractal(x, 3, z, 79, 2) * 0.4)) * step(-14, -12, z), camp), step(TAR[2] + 0.3, TAR[2] - 0.3, pool), step(TAR[2] + 0.75, TAR[2] + 0.1, pool), step(TAR[2] + 1.1, TAR[2] + 0.15, pool)];
   };
   const dusted = await stage.coat(plain, [{ layer: 'dirt', amount: smoothstep(float(0.4), float(0.1), paint.y).mul(0.25) as never }]);
   for (const part of groundAndPatch({ x: [-120, 120], z: [-140, 2.2] }, [460, 380], 2.4, { x: [-6, 8.5], z: [-17, 2] }, [560, 660], lie, masks)) stage.add(part, dusted);
   stage.add(terrain({ x: [-120, 120], z: [130, 2] }, 360, 260, lie, 2.4, masks, 1.8), dusted);
 
+  // Roots hang out of the bank and trail into the tar, and a dead branch has half gone under.
+  const snags = new Sculpture();
+  for (let index = 0; index < 30; index += 1) {
+    const angle = Math.PI * (1.02 + 0.96 * random.next()) + (index % 7 === 0 ? Math.PI : 0);
+    let out = 1;
+    while (poolAt(TAR[0] + Math.cos(angle) * out, TAR[1] + Math.sin(angle) * out) < TAR[2] + 0.34 && out < 5) out += 0.04;
+    const spot = (share: number, aside: number): Triple => {
+      const [x, z] = [TAR[0] + Math.cos(angle + aside) * share, TAR[1] + Math.sin(angle + aside) * share];
+      return [x, lie(x, z), z];
+    };
+    const [top, brow, end] = [spot(out + 0.12, 0), spot(out - 0.12, random.around(0.03)), spot(out - random.between(0.35, 0.75), random.around(0.12))];
+    addTube(snags, curve([[top[0], top[1] - 0.03, top[2]], [brow[0], brow[1] + random.between(0.03, 0.09), brow[2]], [end[0], TAR_LEVEL - 0.03, end[2]]], 10), (t) => 0.004 + (1 - t) * (index % 5 === 0 ? 0.022 : 0.009), { around: 7, lumps: 0.004, lumpMetres: 0.05 }, 610 + index);
+  }
+  const [bx, bz] = [TAR[0] + 0.25, TAR[1] - 0.35];
+  addTube(snags, curve([[bx + 2.6, lie(bx + 2.6, bz - 1.9) + 0.02, bz - 1.9], [bx + 1.75, lie(bx + 1.75, bz - 1.2) + 0.1, bz - 1.2], [bx + 1.15, TAR_LEVEL + 0.2, bz - 1.02], [bx + 0.62, TAR_LEVEL + 0.17, bz - 0.6], [bx + 0.1, TAR_LEVEL + 0.05, bz - 0.36], [bx - 0.5, TAR_LEVEL - 0.08, bz - 0.12]], 64), (t) => 0.075 - t * 0.045, { around: 18, lumps: 0.026, lumpMetres: 0.3, flutes: 0.22, fluteCount: 4, twist: 1.6 }, 651);
+  addTube(snags, curve([[bx + 0.62, TAR_LEVEL + 0.17, bz - 0.6], [bx + 0.42, TAR_LEVEL + 0.33, bz - 0.74], [bx + 0.36, TAR_LEVEL + 0.44, bz - 0.7], [bx + 0.16, TAR_LEVEL + 0.56, bz - 0.86]], 22), (t) => 0.03 - t * 0.024, { around: 9, lumps: 0.012, lumpMetres: 0.12, flutes: 0.2 }, 652);
+  addTube(snags, curve([[bx + 0.38, TAR_LEVEL + 0.41, bz - 0.71], [bx + 0.45, TAR_LEVEL + 0.52, bz - 0.62], [bx + 0.4, TAR_LEVEL + 0.66, bz - 0.6]], 12), (t) => 0.013 - t * 0.01, { around: 6, lumps: 0.005, lumpMetres: 0.08 }, 654);
+  addTube(snags, curve([[bx + 0.1, TAR_LEVEL + 0.08, bz - 0.32], [bx - 0.12, TAR_LEVEL + 0.2, bz - 0.5], [bx - 0.42, TAR_LEVEL + 0.27, bz - 0.48]], 10), (t) => 0.022 - t * 0.016, { around: 7, lumps: 0.006, lumpMetres: 0.07 }, 653);
+  // Tar has climbed the wood as far as it once stood.
+  stage.add(snags.geometry(), (material) => {
+    const tarred = smoothstep(float(TAR_LEVEL + 0.13), float(TAR_LEVEL + 0.03), worldPosition.y.add(drift(9, 41).mul(0.05)));
+    // Weathered wood, checked along its length.
+    const streaks = drift(1, 43, vec3(local.x.mul(5), local.y.mul(5.5), 0) as unknown as Vec3).add(drift(1, 45, vec3(local.x.mul(14), local.y.mul(13), 3) as unknown as Vec3).mul(0.7));
+    material.colorNode = mix(mix(vec3(0.035, 0.024, 0.016), vec3(0.23, 0.17, 0.115), smoothstep(float(-0.35), float(0.45), streaks)), vec3(0.007, 0.006, 0.006), tarred);
+    material.roughnessNode = mix(float(0.9), float(0.18), tarred);
+  });
+
   // Slow bubbles stand in the tar; some have only just begun to rise.
   const bubbles = new Sculpture();
-  for (const [index, [dx, dz, size]] of ([[-0.5, 0.5, 0.17], [-0.2, 0.68, 0.08], [0.65, 0.1, 0.13], [-0.95, -0.2, 0.07], [0.3, -0.7, 0.11], [0.95, 0.75, 0.09]] as const).entries()) addBoulder(bubbles, new Matrix4().makeScale(size, size * 0.42, size).setPosition(TAR[0] + dx, TAR_LEVEL - size * 0.06, TAR[1] + dz), 18, () => 1, 560 + index);
-  stage.add(bubbles.geometry(), (material) => { material.colorNode = vec3(0.006, 0.0055, 0.006); material.roughness = 0.07; });
+  for (const [index, [dx, dz, size]] of BUBBLES.entries()) addBoulder(bubbles, new Matrix4().makeScale(size * 1.25, size * 0.62, size * 1.25).setPosition(TAR[0] + dx, TAR_LEVEL - size * 0.1, TAR[1] + dz), 26, () => 1, 560 + index);
+  // A bubble is a film: dark where it is looked at squarely, with colours crowding towards its edge.
+  stage.add(bubbles.geometry(), (material) => {
+    const edge = dot(normalize(cameraPosition.sub(worldPosition)), worldNormal).clamp(0, 1).oneMinus().toVar();
+    const thick = edge.mul(9).add(cloud(5, 7).mul(3)).add(worldPosition.y.mul(22));
+    material.colorNode = mix(vec3(0.008, 0.007, 0.007), vec3(sin(thick), sin(thick.add(2.1)), sin(thick.add(4.2))).mul(0.5).add(0.5).mul(vec3(0.5, 0.36, 0.3)).add(0.1), edge.pow(1.2));
+    material.metalness = 0.45;
+    material.roughness = 0.08;
+  });
 
   // Wind has combed the grass one way; long gusts lie across it as paler bands.
   const [fore, round]: [Blade[], Blade[]] = [[], []];
   const sow = (x: number, z: number, into: Blade[], width: number, high: number): void => {
     const [open, tarred, bare] = masks(x, z);
-    if (random.next() < Math.max(open, bare * 1.1) * 1.4 || tarred > 0.05) return;
+    if (random.next() < Math.max(open, bare * 0.5) * 1.4 || tarred > 0.22) return;
+    const brink = masks(x, z)[3];
     if (STONES.some((stone) => Math.hypot(x - stone.x, z - stone.z) < Math.max(stone.size[0], stone.size[2]) * 0.62) || Math.hypot(x - 3.7, z + 15.2) < 2.1 || Math.hypot(x + 0.4, z + 17.6) < 1.7) return;
     const clump = fractal(x * 0.9, 1, z * 0.9, 101, 3);
     const gust = fractal(x * 0.09 + z * 0.04, 3, z * 0.13, 103, 3);
     if (random.next() > 0.78 + clump * 1.3) return;
-    const height = high * random.between(0.65, 1.15) * (1 + clump * 1.1 + gust * 0.5) * (1 - 0.72 * Math.max(open, bare));
-    into.push({ root: [x, lie(x, z) - 0.02, z], height, heading: 2.75 + gust * 1.6 + random.around(0.42), lean: Math.min(Math.max(0.5 + gust * 0.75 + random.around(0.2), 0.1), 1), width: width * random.between(0.7, 1.35), tone: Math.min(Math.max(0.4 + gust * 0.9 + random.around(0.32), 0), 1) });
+    const height = high * random.between(0.65, 1.15) * (1 + clump * 1.1 + gust * 0.5) * (1 - 0.72 * open) * (1 - 0.25 * bare) * (1 - 0.62 * heathy(x, z)) * (1 - brink * Math.min(Math.max(0.35 + fractal(x * 1.9, 9, z * 1.9, 87, 3) * 1.6 + step(-0.6, 1, z - TAR[1]) * 0.35, 0), 0.85));
+    // By the pool it leans out over the edge and trails.
+    const inwards = Math.atan2(TAR[1] - z, TAR[0] - x);
+    into.push({ root: [x, lie(x, z) - 0.02, z], height, heading: brink > 0.35 && random.next() < 0.8 ? inwards + random.around(0.6) : 2.75 + gust * 1.6 + random.around(0.42), lean: Math.min(Math.max(0.5 + gust * 0.75 + random.around(0.2) + brink * 0.4, 0.1), 1.15), width: width * random.between(0.7, 1.35), tone: Math.min(Math.max(0.4 + gust * 0.9 + random.around(0.32), 0), 1) });
   };
-  for (const [count, from, to, width, high] of [[120000, 1, 9, 0.0062, 0.5], [130000, 7, 34, 0.014, 0.58], [80000, 30, 95, 0.045, 0.72]] as const) {
+  for (const [count, from, to, width, high] of [[96000, 1, 9, 0.0082, 0.5], [130000, 7, 34, 0.014, 0.58], [80000, 30, 95, 0.045, 0.72]] as const) {
     for (let index = 0; index < count; index += 1) {
       const z = 0.2 - from - (to - from) * random.next() ** 1.25;
       sow(random.around(1) * (-z * 1.05 + 1.7), z, fore, width, high);
@@ -273,37 +338,96 @@ export async function steppe(stage: SceneStage): Promise<void> {
   for (const [count, from, to, width, high] of [[120000, 0.8, 10, 0.009, 0.5], [110000, 8, 40, 0.024, 0.6], [50000, 34, 95, 0.06, 0.75]] as const) {
     for (const [x, z] of strewn(random, count, [0, 0.2], from, to, 1.1)) if (z > -0.8 || Math.abs(x) > -z * 1.05 + 1.7) sow(x, z, round, width, high);
   }
-  const straw = { root: [0.12, 0.075, 0.025], middle: [0.4, 0.27, 0.08], tip: [0.56, 0.41, 0.16], dry: [0.5, 0.31, 0.11], dryness: 0.3, glow: 0.03, through: [0.58, 0.36, 0.1] } as const;
+  const straw = { root: [0.12, 0.075, 0.025], middle: [0.4, 0.27, 0.08], tip: [0.56, 0.41, 0.16], dry: [0.5, 0.31, 0.11], dryness: 0.3, glow: 0.03, through: [0.58, 0.36, 0.1], hairline: 0.0005 } as const;
   plantGrass(stage, fore, straw);
   plantGrass(stage, round, straw, false, [0, 0.2]);
 
   // Red heath grows in patches through the grass, with grey thorn bushes here and there in the open.
-  const [heath, thorn]: [Hung[], Hung[]] = [[], []];
+  const thorn: Hung[] = [];
+  const heath: Array<[number, number, number]> = [];
   const free = (x: number, z: number): boolean => {
     const [open, tarred, border] = masks(x, z);
     return Math.max(open, tarred, border) < 0.15 && Math.hypot(x - 1.6, z + 13.6) > 6 && !STONES.some((stone) => Math.hypot(x - stone.x, z - stone.z) < Math.max(stone.size[0], stone.size[2]) * 0.9);
   };
-  for (const [cx, cz, reach, count] of [[-2.7, -6.1, 0.9, 90], [-3.9, -7.6, 1.2, 100], [6.4, -8.2, 1, 80], [-1.5, 5.4, 1.3, 90], [5.6, 3.4, 1.4, 100], [-7.5, 1.5, 1.8, 110], [9.5, -3, 1.6, 90], [-5.5, 11, 2.2, 110], [4, 13.5, 2.4, 110], [-13, -6, 2.4, 100], [14.5, -14, 2.6, 100]] as const) {
+  for (const [cx, cz, reach, count] of HEATH) {
     for (let index = 0; index < count; index += 1) {
       const [angle, away] = [random.between(0, 6.28), reach * 1.5 * random.next() ** 0.75];
       const [x, z] = [cx + Math.cos(angle) * away, cz + Math.sin(angle) * away * 0.7];
-      if (free(x, z) && fractal(x * 1.3, 4, z * 1.3, 503, 2) > -0.12) heath.push({ at: [x, lie(x, z) + random.between(0.02, 0.3), z], heading: random.between(0, 6.28), size: random.between(0.2, 0.42), droop: -random.between(0.75, 1.35) });
+      if (free(x, z) && fractal(x * 1.3, 4, z * 1.3, 503, 2) > -0.12) heath.push([x, z, random.between(0.22, 0.42)]);
     }
   }
   for (const [cx, cz, size] of [[-9.8, -7.4, 1.5], [9.2, 7, 1.3], [-6.4, 6.2, 1.1], [1.6, 9.8, 1.2], [18, -22, 2.2], [-17, -30, 2.4], [-14, 21, 2], [21, 8, 1.8], [-22, 3, 2]] as const) {
     for (let index = 0; index < 90; index += 1) thorn.push({ at: [cx + random.around(size * 0.3), lie(cx, cz) + random.between(0, size * 0.55), cz + random.around(size * 0.3)], heading: random.between(0, 6.28), size: size * random.between(0.45, 0.8), droop: -random.between(0.1, 1.3) });
   }
-  hangFronds(stage, 'bough', heath, { dark: [0.07, 0.05, 0.025], light: [0.33, 0.062, 0.06], through: [0.32, 0.07, 0.045], strength: 0.6 }, 501);
+  // Heather: a woody tuft of upright sprigs, each a spike set with small bells that fade downwards.
+  const heather = new Sculpture();
+  for (const [index, [x, z, size]] of heath.entries()) {
+    const isNear = Math.hypot(x, z) < 11;
+    for (let sprig = 0; sprig < (isNear ? 15 : 8); sprig += 1) {
+      const [angle, splay] = [random.between(0, 6.28), random.between(0.08, 0.62)];
+      const high = size * random.between(0.7, 1.35);
+      const [ox, oz] = [x + Math.cos(angle) * size * 0.16, z + Math.sin(angle) * size * 0.16];
+      const root = new Vector3(ox, lie(ox, oz) - 0.02, oz);
+      const tip = root.clone().add(new Vector3(Math.cos(angle) * splay * high, high, Math.sin(angle) * splay * high));
+      const middle = root.clone().lerp(tip, 0.5).add(new Vector3(-Math.cos(angle) * high * 0.06, 0, -Math.sin(angle) * high * 0.06));
+      const tone = random.next();
+      const stalk = curve([root.toArray(), middle.toArray(), tip.toArray()], isNear ? 6 : 4);
+      addTube(heather, stalk, (t) => 0.0026 - t * 0.0014, { around: 3, tone }, 3000 + index * 16 + sprig);
+      // Bells hang all round the upper half of it, smaller towards the tip.
+      const bells = isNear ? 20 : 9;
+      const place = new Vector3();
+      for (let bell = 0; bell < bells; bell += 1) {
+        const t = 0.36 + 0.64 * (bell + random.next() * 0.6) / bells;
+        const [turn, big] = [bell * 2.4 + random.around(0.5), (isNear ? 0.019 : 0.03) * (1.25 - t * 0.75) * random.between(0.75, 1.3)];
+        const at = t * (stalk.length - 1);
+        const from = Math.min(Math.floor(at), stalk.length - 2);
+        place.copy(stalk[from]!).lerp(stalk[from + 1]!, at - from);
+        const [out, over] = [new Vector3(Math.cos(turn), 0, Math.sin(turn)), new Vector3(-Math.sin(turn), 0, Math.cos(turn))];
+        const first = heather.vertexCount;
+        const start = heather.indexCount;
+        const tones = [Math.min(Math.max(tone * 0.6 + random.next() * 0.4, 0), 1), 1, 0, 0] as const;
+        const corner = (outwards: number, sideways: number, rise: number): void => {
+          heather.vertex(place.clone().addScaledVector(out, outwards * big).addScaledVector(over, sideways * big).add(new Vector3(0, rise * big, 0)), [t, turn], out, over, [...tones], [high, turn, 1, 1]);
+        };
+        corner(0, 0, 0.35); corner(1.15, 0.6, 0.1); corner(1.15, -0.6, 0.1); corner(0.75, 0, -0.75);
+        heather.triangle(first, first + 1, first + 2);
+        heather.triangle(first + 1, first + 3, first + 2);
+        heather.smooth(first, start);
+      }
+    }
+  }
+  stage.add(heather.geometry(), (material) => {
+    const [own, up] = [piece.x, smoothstep(float(0.1), float(0.12), local.x)];
+    const bells = mix(mix(vec3(0.42, 0.075, 0.075), vec3(0.8, 0.33, 0.27), own.mul(own)), vec3(0.3, 0.15, 0.07), smoothstep(float(0.72), float(0.95), own.add(drift(9, 3).mul(0.3))));
+    material.colorNode = mix(vec3(0.09, 0.075, 0.03), bells, up).mul(drift(60, 5).mul(0.7).add(1));
+    material.emissiveNode = bells.mul(0.16).mul(up);
+    material.roughness = 0.95;
+    material.side = DoubleSide;
+  });
   hangFronds(stage, 'bough', thorn, { dark: [0.045, 0.045, 0.02], light: [0.2, 0.17, 0.07], through: [0.25, 0.2, 0.05], strength: 0.6 }, 511);
 
   plume(stage, [fx, lie(fx, fz) + 0.7, fz - 0.2], 6.5, -3.2, [0.62, 0.52, 0.46], 0.26, 5);
   stage.sky('#5d86b8', '#f3c98e', '#7a5a34', 0.72, { colour: '#ffd899', direction: SUN, strength: 0.95, tightness: 13, veils: true }, { colour: '#ffe2b8', shade: '#a98f94', amount: 0.75, seed: 23 });
-  raiseHills(stage, { near: 125, far: 190, foot: -1, rise: 15, hills: 0.11, from: 62, to: -62, low: '#a8803c', high: '#c79c52', trees: 60, treeMetres: 5, leaf: '#4d4526', seed: 61 });
-  raiseHills(stage, { near: 200, far: 290, foot: 0, rise: 52, hills: 0.17, from: 62, to: -62, low: '#8d7a6a', high: '#b59a88', trees: 0, treeMetres: 1, leaf: '#444444', seed: 67 });
+  // The plain breaks up towards its edge: a scrubby swell, then wooded hills, then pale mountains.
+  raiseHills(stage, { near: 92, far: 125, foot: -1.4, rise: 6.5, hills: 0.07, from: 62, to: -62, low: '#96702f', high: '#c2954a', trees: 150, treeMetres: 2.1, leaf: '#57491f', treesFrom: 0.1, seed: 57 });
+  raiseHills(stage, { near: 135, far: 205, foot: -1, rise: 21, hills: 0.13, from: 62, to: -62, low: '#8b6c3a', high: '#ac8a52', trees: 210, treeMetres: 6.5, leaf: '#4a4427', treesFrom: 0.05, seed: 61 });
+  // A drift of low humped rocks out on the plain, like beasts lying down to rest.
+  const herd = new Sculpture();
+  for (let index = 0; index < 15; index += 1) {
+    const [x, z] = [-13 + index * 1.1 + random.around(3.2) + (index > 10 ? 5 : 0), -70 - index * 0.8 + random.around(5)];
+    const bulk = random.between(0.55, 1.5) * (index === 4 || index === 11 ? 1.5 : 1);
+    addBoulder(herd, new Matrix4().makeRotationY(random.around(0.9)).multiply(new Matrix4().makeScale(bulk * random.between(1.1, 1.7), bulk * random.between(0.7, 1.05), bulk)).setPosition(x, lie(x, z) + bulk * 0.25, z), 16, ([px, py, pz]) => 1 + fractal(px * 1.3, py * 1.3, pz * 1.3, 700 + index, 3) * 0.5, 720 + index);
+  }
+  stage.add(herd.geometry(), (material) => {
+    const up = worldNormal.y.clamp(0, 1);
+    material.colorNode = mix(vec3(0.17, 0.115, 0.08), mix(vec3(0.36, 0.27, 0.18), vec3(0.4, 0.17, 0.07), smoothstep(float(0), float(0.35), cloud(0.9, 5))), up);
+    material.roughness = 0.95;
+  });
+  raiseHills(stage, { near: 215, far: 300, foot: 0, rise: 58, hills: 0.17, from: 62, to: -62, low: '#8d7a6a', high: '#b59a88', trees: 0, treeMetres: 1, leaf: '#444444', seed: 67 });
   stage.sun('#ffb565', 6.4, SUN, [-0.4, 1, -10], 19, 1.8, 0.03);
   stage.fill('#9db8dc', '#8a6430', 0.8);
   stage.haze('#e2bd8a', 0.0052, 0.015, 9, 0.65);
-  blow(stage, { count: 160, centre: [0, 2, -7], box: [18, 4, 18], wind: [-0.9, 0.05, 0.25], size: 0.008, colour: [1.5, 1.1, 0.55], opacity: 0.55, sway: 0.2, seed: 9 });
+  blow(stage, { count: 80, centre: [0, 2, -7], box: [18, 4, 18], wind: [-0.9, 0.05, 0.25], size: 0.0055, colour: [1.5, 1.1, 0.55], opacity: 0.55, sway: 0.2, seed: 9 });
   const ahead = new Vector3(...SUN).normalize();
   glows.push({ at: [ahead.x * 280, ahead.y * 280, ahead.z * 280], colour: '#ffd592', strength: 6, core: 5, reach: 20 });
   stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 0.86, shadows: [0.95, 0.99, 1.07], highlights: [1.04, 1, 0.93], lift: [0.012, 0.012, 0.018], contrast: 1.1, saturation: 1.05, occlusion: 0.82, occlusionMetres: 0.35, bloom: 0.15, bloomThreshold: 1.1 }, {
