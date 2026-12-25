@@ -249,7 +249,12 @@ export class SceneStage {
     const generator = new PMREMGenerator(this.renderer);
     this.scene.environment = generator.fromScene(room).texture;
     this.scene.environmentIntensity = intensity;
-    const dome = new Mesh(new SphereGeometry(300, 48, 32), material);
+    // The dome is drawn after everything solid and as far off as can be, so that only the sky that shows is ever worked out.
+    const backdrop = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
+    backdrop.colorNode = colour;
+    Object.assign(backdrop, { polygonOffset: true, polygonOffsetUnits: 4000 });
+    const dome = new Mesh(new SphereGeometry(300, 48, 32), backdrop);
+    dome.renderOrder = 1e9;
     dome.frustumCulled = false;
     this.scene.add(dome);
   }
