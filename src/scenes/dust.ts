@@ -53,7 +53,7 @@ export function blow(stage: SceneStage, dust: Dust): Mesh {
   const place = varying(corner.xy) as unknown as Vec2;
   const own = varying(seat.w) as unknown as Float;
   const isOther = smoothstep(float(1 - otherShare - 0.001), float(1 - otherShare), varying(seat.y.mul(7.31).fract()) as unknown as Float);
-  const near = varying(smoothstep(float(0.5), float(1.6), cameraPosition.sub(spot).length())) as unknown as Float;
+  const near = varying(smoothstep(float(1.3), float(3.2), cameraPosition.sub(spot).length())) as unknown as Float;
   const round = long > 1 ? smoothstep(float(0.5), float(0.1), max(place.x.abs(), place.y.abs())) : smoothstep(float(0.5), float(0.18), place.length());
   material.colorNode = mix(vec3(...colour), vec3(...other), isOther) as unknown as Vec3;
   material.opacityNode = round.mul(own.mul(0.6).add(0.4)).mul(opacity).mul(near);

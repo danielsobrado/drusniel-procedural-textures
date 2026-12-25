@@ -240,6 +240,9 @@ export interface Limbs {
   /** How steeply they set out, and how crooked they grow. */
   climb: number;
   crook: number;
+  /** Radius of the last twigs, and how long a fork is beside its parent. */
+  tip?: number;
+  onwards?: number;
   /** Times they fork again. */
   forks: number;
   /** Which way most of them reach, in radians; all round when left out. */
@@ -261,7 +264,7 @@ export function addLimbs(into: Sculpture, trunk: Trunk, stem: Stem, limbs: Limbs
       if (step > steps * 0.25) perches.push(path.at(-1)!.clone());
     }
     piece += 1;
-    addTube(into, path, (t) => girth * (1 - t) ** 0.75 + 0.006, { around: Math.max(5, Math.min(Math.round(girth * 70), 16)), lumps: girth * 0.22, lumpMetres: girth * 3, flutes: 0.06, fluteCount: 3, tone: 0.5 }, seed + piece);
+    addTube(into, path, (t) => girth * (1 - t) ** 0.75 + (limbs.tip ?? 0.006), { around: Math.max(5, Math.min(Math.round(girth * 70), 16)), lumps: girth * 0.22, lumpMetres: girth * 3, flutes: 0.06, fluteCount: 3, tone: 0.5 }, seed + piece);
     if (fork >= limbs.forks) return;
     const children = 2 + Math.floor(random.next() * 3);
     for (let child = 0; child < children; child += 1) {
@@ -270,7 +273,7 @@ export function addLimbs(into: Sculpture, trunk: Trunk, stem: Stem, limbs: Limbs
       const ahead = path[index + 1]!.clone().sub(path[index]!).normalize();
       const side = new Vector3().crossVectors(ahead, new Vector3(random.around(0.6), 1, random.around(0.6))).normalize().multiplyScalar(child % 2 === 0 ? 1 : -1);
       const out = ahead.multiplyScalar(random.between(0.5, 0.9)).addScaledVector(side, random.between(0.5, 1)).add(new Vector3(0, random.between(-0.15, 0.5), 0)).normalize();
-      grow(path[index]!, out, length * random.between(0.35, 0.65) * (1.15 - t * 0.4), girth * (1 - t) ** 0.75 * random.between(0.5, 0.75) + 0.008, fork + 1);
+      grow(path[index]!, out, length * (limbs.onwards ?? 1) * random.between(0.35, 0.65) * (1.15 - t * 0.4), girth * (1 - t) ** 0.75 * random.between(0.5, 0.75) + (limbs.tip ?? 0.006) * 1.3, fork + 1);
     }
   };
   for (let limb = 0; limb < limbs.count; limb += 1) {
