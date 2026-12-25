@@ -54,7 +54,7 @@ export function addTrunk(into: Sculpture, trunk: Trunk, seed: number): Stem {
     const y = -0.5 + (height + 0.5) * share ** 1.7;
     const centre = spine(y);
     up.copy(spine(y + 0.2)).sub(spine(y)).normalize();
-    const plain = girth * (top + (1 - top) * (1 - Math.max(y, 0) / height) ** 0.9);
+    const plain = girth * (top + (1 - top) * Math.max(1 - Math.max(y, 0) / height, 0) ** 0.9);
     const spread = Math.exp(-Math.max(y, -0.2) / rise);
     for (let turn = 0; turn <= around; turn += 1) {
       const angle = turn / around * Math.PI * 2;

@@ -1,12 +1,11 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import { float, max, mix, smoothstep, vec2, vec3 } from 'three/tsl';
+import { float, max, min, mix, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { plume } from './air';
 import type { Glow } from './atmosphere';
 import { BEAM, timberBetween } from './carpentry';
 import { addCrag, addSheaf } from './crags';
 import { blow, heat } from './dust';
-import { scatterField } from './field';
 import { FIRE, flame } from './flame';
 import { addTube } from './forms';
 import { raiseHills } from './horizon';
@@ -75,7 +74,9 @@ export async function cinder(stage: SceneStage): Promise<void> {
   const heart = smoothstep(float(0.2), float(-1.5), from.add(cloud(0.9, 5).mul(0.6)));
   // Cooled plates ride on the flow, crowded and thick by the banks and torn open where it runs fastest.
   const afloat = vec3(stream.x.add(drift(1.7, 31).mul(0.16)), 4.4, stream.y.mul(0.72).add(drift(1.7, 37).mul(0.16))) as unknown as Vec3;
-  const plates = max(smoothstep(float(0.62), float(0.5), scatterField(afloat.mul(0.95) as unknown as Vec3).add(heart.mul(0.3))), smoothstep(float(0.5), float(0.38), scatterField(afloat.mul(2.6) as unknown as Vec3).add(heart.mul(0.22))).mul(0.9)).toVar();
+  const seam = (scale: number, seed: number): Float => drift(scale, seed, afloat).abs() as unknown as Float;
+  const torn = heart.mul(0.1).add(0.035);
+  const plates = smoothstep(torn.mul(0.45), torn.mul(1.5), min(seam(0.8, 51), seam(1.9, 57).mul(1.5).add(0.02))).mul(heart.mul(-0.3).add(1)).toVar();
   const fire: Layer = {
     ...molten, colour: mix(molten.colour, vec3(0.022, 0.017, 0.017), plates) as unknown as Vec3, roughness: mix(molten.roughness, float(0.75), plates) as unknown as Float,
     glow: molten.glow!.mul(heart.mul(2.4).add(0.7)).mul(plates.mul(0.965).oneMinus()) as unknown as Vec3
@@ -89,7 +90,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
   floor = mixLayers(floor, fire, smoothstep(float(0.14), float(-0.1), from.add(cloud(2.4, 23).mul(0.16))) as unknown as Float);
   for (const part of groundAndPatch({ x: [-90, 90], z: [-120, 2.6] }, [460, 420], 2, { x: [-9, 11], z: [-17, 2.4] }, [660, 680], lie, masks)) stage.add(part, floor);
   stage.add(terrain({ x: [-90, 90], z: [90, 2.4] }, 380, 300, lie, 2.2, masks, 1.7), floor);
-  for (const [x, z, high, power] of [[2.2, -8.8, 1.15, 36], [-4.6, -15.6, 1.5, 48], [-8, -26, 2.6, 85], [7.6, -4.2, 0.9, 24], [8, 10, 1.1, 30], [-4, 14.6, 1.3, 40]] as const) stage.lamp('#ff5418', power, [x, river(x, z).level + high, z], false, 1.9);
+  for (const [x, z, high, power] of [[2.2, -8.8, 1.15, 36], [-4.6, -15.6, 1.5, 48], [-8, -26, 2.2, 55], [7.6, -4.2, 0.9, 24], [8, 10, 1.1, 30], [-4, 14.6, 1.3, 40]] as const) stage.lamp('#ff5418', power, [x, river(x, z).level + high, z], false, 1.9);
   for (const [x, z, strength, core, reach] of [[2.4, -8.6, 0.05, 1.1, 3], [-4.4, -15, 0.05, 1.3, 4], [-8, -26, 0.05, 2, 6], [7.6, -4.2, 0.035, 0.9, 3], [-17, -44, 0.05, 3, 9], [8, 10, 0.04, 1.2, 4], [-4, 14.6, 0.04, 1.4, 5]] as const) glows.push({ at: [x, river(x, z).level + 0.2, z], colour: '#ff5a1c', strength, core, reach });
 
   // The keep: a round tower burst open towards the river, a stub of wall, and a gate with nothing behind it.
@@ -100,7 +101,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
   const radius = round / (Math.PI * 2);
   const tower = new Matrix4().makeRotationZ(0.03).setPosition(KEEP[0], base, KEEP[1]);
   const slit = (x: number, y: number): boolean => [[2.1, 4], [19.4, 6.4], [6, 7.2], [17.6, 3]].some(([sx, sy]) => Math.abs(x - sx!) < 0.45 && Math.abs(y - sy!) < 0.75);
-  addMasonry(walls, tower, { width: round, height: 13, thick: 0.85, stone: bond, radius, bulge: 0.12, loose: 0.035, batter: 0.035, uneven: 0.24, keep: (x, y) => {
+  addMasonry(walls, tower, { width: round, height: 13, thick: 0.85, stone: bond, radius, bulge: 0.12, loose: 0.055, batter: 0.035, uneven: 0.3, keep: (x, y) => {
     const turn = (x / radius + 0.62) % (Math.PI * 2);
     const open = Math.min(turn, Math.PI * 2 - turn);
     const crown = 4.4 + 7.6 * step(0.35, 1.5, open) - 2.6 * step(2, 3, open) + 1.3 * fractal(x * 0.9, 3, 0, 193, 3);
@@ -110,7 +111,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
   } }, 701);
   const wing = (x: number, z: number, yaw: number, width: number, tall: number, seed: number, keep: (u: number, y: number) => boolean): void => {
     const turn = new Matrix4().makeRotationY(yaw);
-    addMasonry(walls, turn.setPosition(x, lie(x, z) - 3.7, z), { width, height: tall + 2.6, thick: 1.1, stone: bond, bulge: 0.12, loose: 0.035, batter: 0.02, uneven: 0.24, keep: (u, y) => keep(u, y - 2.6) }, seed);
+    addMasonry(walls, turn.setPosition(x, lie(x, z) - 3.7, z), { width, height: tall + 2.6, thick: 1.1, stone: bond, bulge: 0.12, loose: 0.055, batter: 0.02, uneven: 0.3, keep: (u, y) => keep(u, y - 2.6) }, seed);
   };
   wing(-1.5, -24.4, 0.16, 6.1, 6.8, 711, (u, y) => {
     const arch = Math.hypot((u - 3) / 1.25, Math.max(y - 3.3, 0) / 1.25);
@@ -121,8 +122,10 @@ export async function cinder(stage: SceneStage): Promise<void> {
   // Behind the viewer: what is left of an outwork, two leaning stumps and a fallen length between them.
   wing(4.4, 8.2, Math.PI - 0.25, 2.6, 5.2, 713, (u, y) => y < 4.9 - 1.1 * u + fractal(u, 9, 0, 198, 3));
   wing(-1.6, 9.4, Math.PI + 0.12, 3.5, 3.6, 714, (u, y) => y < 1.7 + 0.5 * u + 0.8 * fractal(u, 3, 0, 199, 3));
-  const burnt = tinted(carved(fortress, 1.5, 1, true), mix(vec3(0.5, 0.5, 0.56), vec3(0.95, 0.9, 0.92), piece.x) as unknown as Vec3);
-  const charred: Layer = { ...burnt, glow: burnt.glow!.mul(smoothstep(float(2.6), float(0.6), worldPosition.y.add(cloud(0.5, 7).mul(1.6))).mul(smoothstep(float(0.05), float(0.4), cloud(0.42, 41))).mul(0.8)) as unknown as Vec3 };
+  // Fire has blackened all of it: only a cool ghost of the baked colour is left, and none of its orange joints.
+  const sooty = (layer: Layer, most: number): Layer => ({ ...layer, colour: mix(vec3(layer.colour.b.mul(1.25)).mul(vec3(0.95, 0.94, 1.06)), layer.colour, 0.12).min(vec3(most)) as unknown as Vec3 });
+  const burnt = tinted(sooty(carved(fortress, 1.5, 1, true), 0.05), mix(vec3(0.55, 0.55, 0.62), vec3(1.1, 1.06, 1.08), piece.x) as unknown as Vec3);
+  const charred: Layer = { ...burnt, glow: burnt.glow!.mul(smoothstep(float(2.6), float(0.6), worldPosition.y.add(cloud(0.5, 7).mul(1.6))).mul(smoothstep(float(0.12), float(0.42), cloud(0.42, 41))).mul(0.7)) as unknown as Vec3 };
   const sooted = await stage.coat(charred, [{ layer: 'soot', amount: smoothstep(float(-0.1), float(0.6), cloud(0.35, 31).add(worldPosition.y.mul(0.03))).mul(0.65) as never }, { layer: 'sand', amount: 0.25 }]);
   stage.add(walls.geometry(), sooted);
   const rubble = new Sculpture();
@@ -139,7 +142,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
     const [x, z] = isLeft ? [-1.2 + t * 5.8, -23.3 - t * 0.9 + random.next() ** 1.6 * 2.2] : index < 70 ? [10 + t * 8.4, -20.6 + t * 4.4 + random.next() ** 1.6 * 2.6] : [-3 + t * 7.6, 8.7 - random.next() ** 1.5 * 2.2];
     const size = random.between(0.2, 0.75) * random.between(0.6, 1);
     if (bank(x, z, river(x, z)) < 0.3) continue;
-    addBlock(rubble, new Matrix4().makeRotationY(random.between(0, 6)).multiply(new Matrix4().makeRotationX(random.around(0.5))).multiply(new Matrix4().makeRotationZ(random.around(0.7))).setPosition(x, lie(x, z) + size * 0.2, z), [size * random.between(1.1, 1.7), size * 0.75, size], { bevel: 0.05, bevelSteps: 2, spacing: 0.08, lumps: 0.07, lumpMetres: 0.4, chips: 0.09, chipMetres: 0.2 }, 1400 + index);
+    addBlock(rubble, new Matrix4().makeRotationY(random.between(0, 6)).multiply(new Matrix4().makeRotationX(random.around(0.5))).multiply(new Matrix4().makeRotationZ(random.around(0.7))).setPosition(x, lie(x, z) + size * 0.2, z), [size * random.between(1.1, 1.7), size * 0.75, size], { bevel: Math.min(0.05, size * 0.16), bevelSteps: 2, spacing: 0.08, lumps: 0.07, lumpMetres: 0.4, chips: 0.09, chipMetres: 0.2 }, 1400 + index);
   }
   stage.add(rubble.geometry(), sooted);
   // Its floors burn yet.
@@ -173,7 +176,7 @@ export async function cinder(stage: SceneStage): Promise<void> {
   const fallen = [[-3.6, -2.7], [-2.7, -3.1], [-1.5, -3.75], [-0.6, -4.5]] as const;
   addTube(char, fallen.map(([x, z], index) => new Vector3(x, lie(x, z) + 0.12 + index * 0.02, z)), (t) => 0.2 - t * 0.09, { around: 30, sawn: true, lumps: 0.03, lumpMetres: 0.3, flutes: 0.07, fluteCount: 5 }, 870);
   const coal = carved(bark, 1.5, 1, true, true);
-  const scorched: Layer = coal.glow === undefined ? coal : { ...coal, glow: coal.glow.mul(smoothstep(float(2.6), float(0.3), worldPosition.y.add(cloud(0.8, 9))).mul(1.6)) as unknown as Vec3 };
+  const scorched: Layer = coal.glow === undefined ? coal : { ...coal, glow: coal.glow.mul(smoothstep(float(1.7), float(0.2), worldPosition.y.add(cloud(0.8, 9))).mul(1.3)) as unknown as Vec3 };
   const burned = await stage.coat(tinted(scorched, 1.25), [{ layer: 'sand', amount: smoothstep(float(0.5), float(1), worldNormal.y).mul(0.35) as never }]);
   stage.add(char.geometry(), burned);
   stage.add(beams.geometry(), burned);
@@ -194,17 +197,17 @@ export async function cinder(stage: SceneStage): Promise<void> {
     else addStone(crags, [x, lie(x, z) + size * 0.15, z], size, 22, 920 + index, 0.7);
   }
   const slag = wrapped(crust, 1.6, 0.8, worldPosition, worldNormal, true);
-  stage.add(crags.geometry(), await stage.coat({ ...tinted(slag, 0.85), glow: slag.glow!.mul(smoothstep(float(0.55), float(-0.1), worldPosition.y.add(cloud(0.6, 3).mul(0.5))).mul(0.35)) as unknown as Vec3 }, [{ layer: 'sand', amount: smoothstep(float(0.45), float(0.95), worldNormal.y).mul(0.4) as never }]));
+  stage.add(crags.geometry(), await stage.coat({ ...tinted(sooty(slag, 0.14), 1.1), glow: slag.glow!.mul(smoothstep(float(0.55), float(-0.1), worldPosition.y.add(cloud(0.6, 3).mul(0.5))).mul(0.35)) as unknown as Vec3 }, [{ layer: 'sand', amount: smoothstep(float(0.45), float(0.95), worldNormal.y).mul(0.4) as never }]));
 
-  stage.sky('#1b1822', '#6a4a52', '#5a2414', 0.75, { colour: '#b07a68', direction: SUN, strength: 0.55, tightness: 5, veils: true }, { colour: '#8a6a74', shade: '#231e29', amount: 0.96, seed: 63 });
+  stage.sky('#1a1a26', '#5a4e5e', '#4a2a22', 0.75, { colour: '#82707c', direction: SUN, strength: 0.5, tightness: 5, veils: true }, { colour: '#7c6e7e', shade: '#211f2b', amount: 0.96, seed: 63 });
   raiseHills(stage, { near: 95, far: 210, foot: -2, rise: 58, hills: 0.1, from: 65, to: -65, low: '#17141a', high: '#2c262e', trees: 0, treeMetres: 1, leaf: '#000000', seed: 71 });
   stage.sun('#c0a8b8', 2.1, SUN, [1, 1, -10], 20, 2.2, 0.03);
   stage.fill('#6e6880', '#7a3418', 0.6);
-  stage.haze('#4c3a44', 0.0105, 0.012, 6, 0.45);
+  stage.haze('#453d4a', 0.0105, 0.012, 6, 0.45);
   plume(stage, [KEEP[0], base + 7.5, KEEP[1]], 17, 9, [0.12, 0.07, 0.065], 0.7, 7);
   plume(stage, [-46, 12, -92], 60, 20, [0.16, 0.07, 0.06], 0.75, 11);
   blow(stage, { count: 1300, centre: [0, 3, -7], box: [22, 8, 22], wind: [0.35, -0.42, 0.12], size: 0.0095, colour: [0.2, 0.18, 0.19], other: [6, 1.6, 0.3], otherShare: 0.1, opacity: 0.75, sway: 0.35, seed: 17 });
   stage.compose({ occlusionSamples: 8, occlusionScale: 0.6, exposure: 1.02, shadows: [0.98, 0.97, 1.05], highlights: [1.03, 1, 0.95], lift: [0.012, 0.01, 0.015], contrast: 1.1, saturation: 1.03, occlusion: 0.85, occlusionMetres: 0.4, bloom: 0.24, bloomThreshold: 1.1 }, {
-    glows, mist: { colour: '#543a40', density: 0.014, height: 2.2, level: -0.5, banks: 0.08 }
+    glows, mist: { colour: '#4c3e48', density: 0.013, height: 2.2, level: -0.5, banks: 0.08 }
   }, heat(stage, (at) => max(drift(1, 5, at), -1) as unknown as Float, 0.0016, 7, 16));
 }

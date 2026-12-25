@@ -75,7 +75,11 @@ export function addMasonry(into: Sculpture, matrix: Matrix4, wall: Masonry, seed
       const wide = x1 - x0;
       const move = moves[row * columns + column]!;
       const at = (d: number) => (s: number, t: number): readonly [number, number, number] => [x0 + wide * s, low + tall * t, d];
-      const flat = (s: number, t: number): readonly [number, number] => [x0 + wide * s, low + tall * t];
+      // The baked joints follow the stone as it was laid, however far it is from the regular bond.
+      const nominal = (of: number): number => of * run + shift(row) - run / 4;
+      const [u0, u1] = uneven === 0 ? [x0, x1] : [isFlat && column === 0 ? 0 : nominal(column), isFlat && column === columns - 1 ? columns * run : nominal(column + 1)];
+      const [v0, v1] = uneven === 0 ? [low, low + tall] : [row * rise, (row + 1) * rise];
+      const flat = (s: number, t: number): readonly [number, number] => [u0 + (u1 - u0) * s, v0 + (v1 - v0) * t];
       face(at(0), [wide, tall], flat, move, false, 'along');
       face(at(thick), [wide, tall], flat, move, true, 'along');
       if (!stands(column - 1, row)) face((s, t) => [x0, low + tall * t, thick * (1 - s)], [thick, tall], (s, t) => [x0 + thick * s, low + tall * t], move, false, 'in');
