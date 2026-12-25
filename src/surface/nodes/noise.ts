@@ -1,7 +1,7 @@
 import type { Node } from 'three/webgpu';
 import {
   Loop, abs, cos, dot, exp, float, floor, fract, int, length, log, max, min, mod, select, sin,
-  sqrt, uint, uvec3, vec2, vec3, vec4
+  sqrt, step, uint, uvec3, vec2, vec3, vec4
 } from 'three/tsl';
 import { foldHighBits, forRange, shaderFunction, type Float, type Vec2, type Vec3, type Vec4 } from './types';
 
@@ -44,6 +44,15 @@ export const idHash = shaderFunction<[Float, Float], Vec3>(
 /** An identifier that a half-float field stores exactly, so every GPU hashes it alike. */
 export function storedId(random: Float): Float {
   return floor(random.mul(1000)).add(8).div(1024);
+}
+
+/**
+ * The sum of two [0, 1) values, wrapped into [0, 1). `fract` of such a sum of hashes came back
+ * as zero on WebGL2 (seen through ANGLE on Windows), so every element got the same identifier.
+ */
+export function wrappedSum(a: Float, b: Float): Float {
+  const sum = a.add(b).toVar();
+  return sum.sub(step(1, sum));
 }
 
 /** Periodic gradient noise: x is the value in about [-1, 1], yz its analytic derivative. */

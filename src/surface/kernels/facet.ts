@@ -1,7 +1,7 @@
 import { abs, cos, exp, float, floor, log, max, min, mix, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { defineKernel } from '../KernelRunner';
 import { mixColour, ramp } from '../nodes/colour';
-import { cellHash, fractalNoise, gradientNoise, idHash, storedId } from '../nodes/noise';
+import { cellHash, fractalNoise, gradientNoise, idHash, storedId, wrappedSum } from '../nodes/noise';
 import { forRange } from '../nodes/types';
 
 export const FACET_FORMS = ['slab', 'scoop'] as const;
@@ -65,7 +65,7 @@ export const slabsKernel = defineKernel({
         const top = bed.add(tilt.add(more.x.add(random.y).sub(1).mul(p.slabDepth)).mul(unit))
           .sub(smoothstep(0.05, 0, inside).mul(unit).mul(0.03)).toVar();
         const wins = step(0, inside).mul(step(result.x, top)).toVar();
-        result.assign(mix(result, vec4(top, inside.mul(unit), 0, storedId(random.x.add(more.y).fract())), wins));
+        result.assign(mix(result, vec4(top, inside.mul(unit), 0, storedId(wrappedSum(random.x, more.y))), wins));
       });
     });
     return result;
@@ -133,7 +133,7 @@ export const scoopKernel = defineKernel({
           sum.addAssign(exp(bowl.mul(sharpness).negate().max(-60)));
           const closer = step(bowl, lowest).toVar();
           second.assign(mix(min(second, bowl), lowest, closer));
-          nearest.assign(mix(nearest, vec3(offset, random.x.add(random.y).fract()), closer));
+          nearest.assign(mix(nearest, vec3(offset, wrappedSum(random.x, random.y)), closer));
           lowest.assign(min(lowest, bowl));
         });
       });
@@ -155,7 +155,7 @@ export const scoopKernel = defineKernel({
       // Shock rings spread from the blow, which landed to one side of the hollow.
       const ring = sin(nearest.xy.add(vec2(0.45, 0.3)).length().mul(p.ripples).mul(Math.PI * 2));
       ripple.assign(mix(ripple.add(ring.mul(share).mul(bites).mul(smoothstep(0.1, 0.5, lowest))), mix(ripple, ring.mul(share), slices), p.scoopCut));
-      id.assign(mix(id.add(nearest.z.mul(taken)).fract(), mix(id, nearest.z, slices), p.scoopCut));
+      id.assign(mix(wrappedSum(id, nearest.z.mul(taken)), mix(id, nearest.z, slices), p.scoopCut));
     }
     const face = fractalNoise(at.mul(p.faceScale), vec2(p.faceScale), p.seed.add(1163), 5, 0.55, 0).x.toVar();
     const metres = mix(height, sliced, p.scoopCut).mul(p.scoopDepth).add(ripple.mul(p.rippleRelief)).add(mass.mul(p.bedRelief)).add(face.mul(p.faceRelief));

@@ -1,7 +1,7 @@
 import { abs, cos, floor, max, mix, pow, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { defineKernel } from '../KernelRunner';
 import { mixColour, ramp } from '../nodes/colour';
-import { cellHash, fractalNoise, idHash, storedId } from '../nodes/noise';
+import { cellHash, fractalNoise, idHash, storedId, wrappedSum } from '../nodes/noise';
 import { forRange } from '../nodes/types';
 
 /** What blades grow from: tussocky soil or skin. [height in metres, cover, lie of the blades, 0],
@@ -59,12 +59,12 @@ export const bladesKernel = defineKernel({
           const width = p.bladeWidth.mul(outline).mul(wave.mul(0.25).add(1)).toVar();
           const side = t.sub(spine).div(max(width, 1e-4)).toVar();
           const round = side.mul(side).oneMinus().max(0).toVar();
-          const covered = step(0, s).mul(step(s, 1)).mul(step(abs(side), 1)).mul(step(random.x.add(more.y).fract(), bed.y));
+          const covered = step(0, s).mul(step(s, 1)).mul(step(abs(side), 1)).mul(step(wrappedSum(random.x, more.y), bed.y));
           // A blade climbs from its root and bows over under its own weight.
           const arch = s.mul(s.mul(-0.55).add(1.3));
           const top = bed.x.add(p.bladeHeight.mul(arch.mul(0.45).add(more.z.mul(0.65)).add(round.mul(0.12))
             .add(side.mul(wave).mul(0.18)))).toVar();
-          result.assign(mix(result, vec4(top, s.mul(0.9).add(0.1), round, storedId(more.x.add(random.z).fract())),
+          result.assign(mix(result, vec4(top, s.mul(0.9).add(0.1), round, storedId(wrappedSum(more.x, random.z))),
             covered.mul(step(result.x, top))));
         }
       });
