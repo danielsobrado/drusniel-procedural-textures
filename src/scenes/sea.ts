@@ -1,5 +1,5 @@
 import { type BufferGeometry, DoubleSide, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
-import { abs, dot, float, max, mix, smoothstep, vec2, vec3 } from 'three/tsl';
+import { abs, dot, float, max, mix, sin, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { blow } from './dust';
 import { SHIP, Rigging, buildShip } from './longship';
@@ -62,6 +62,8 @@ export async function sea(stage: SceneStage): Promise<void> {
   ];
   const [centre, ahead, abeam] = [new Vector3(BERTH[0], 0, BERTH[1]), new Vector3(Math.sin(HEADING), 0, Math.cos(HEADING)), new Vector3(Math.cos(HEADING), 0, -Math.sin(HEADING))];
   const level = (along: number, across: number, seconds: number): number => surge(SWELLS, centre.x + ahead.x * along + abeam.x * across, centre.z + ahead.z * along + abeam.z * across, seconds);
+  /** From the world to the ship as she was built, lying level. */
+  const righted = uniform(new Matrix4());
   stage.follow((seconds) => {
     const [bow, waist, stern] = [level(5.5, 0, seconds), level(0, 0, seconds), level(-5.5, 0, seconds)];
     const [port, starboard] = [level(0, 1.6, seconds), level(0, -1.6, seconds)];
@@ -69,6 +71,7 @@ export async function sea(stage: SceneStage): Promise<void> {
     const roll = Math.atan2(port - starboard, 3.2) * 0.85 - 0.02;
     const turn = new Quaternion().setFromAxisAngle(abeam, pitch).multiply(new Quaternion().setFromAxisAngle(ahead, roll));
     const matrix = new Matrix4().makeTranslation(centre.x, (bow + waist * 2 + stern) / 4 - 0.07, centre.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-centre.x, 0, -centre.z));
+    righted.value.copy(matrix).invert();
     for (const mesh of pose) {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(matrix);
@@ -154,9 +157,14 @@ export async function sea(stage: SceneStage): Promise<void> {
   layOcean(stage, {
     swells: SWELLS, centre: [0, 0], deep: [0.008, 0.032, 0.042], shallow: [0.02, 0.085, 0.09], through: [0.05, 0.3, 0.22], foam: [0.78, 0.83, 0.84], sun: SUN, churned, pushed,
     kept: () => {
-      // Water is kept out of the hull itself, wherever the swell has carried it from.
-      const { along, across } = place(worldPosition.xz as unknown as Vec2);
-      return smoothstep(float(-0.02), float(0.02), drawn(along).mul(0.96).sub(abs(across))) as unknown as Float;
+      // Water is kept out of the hull itself, however she heels: her own section is asked for at the height where the water stands.
+      const inside = righted.mul(vec4(worldPosition, 1)).xyz.toVar();
+      const { along, across } = place(inside.xz as unknown as Vec2);
+      const t = along.div(SHIP.long).abs().clamp(0, 1).toVar();
+      const keel = t.pow(5).mul(0.95).toVar();
+      const share = inside.y.add(SHIP.draught).sub(keel).div(t.pow(3.2).mul(1.15).add(SHIP.deep).sub(keel)).clamp(0, 1);
+      const half = waist(along).mul(sin(share.pow(0.6).mul(Math.PI / 2)));
+      return smoothstep(float(-0.02), float(0.02), half.mul(1.02).sub(0.021).sub(abs(across))) as unknown as Float;
     }
   });
   const spray = (x: number, y: number, z: number, box: readonly [number, number, number], count: number, size: number, wind: readonly [number, number, number], seed: number): void => {

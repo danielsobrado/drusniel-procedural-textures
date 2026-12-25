@@ -53,7 +53,11 @@ export function addSeaStack(into: Sculpture, stack: Stack, seed: number): void {
       const foot = 0.2 * step(5, 1.6, y) - 0.27 * step(2, 0.7, y) * step(-1.6, 0.2, y) + 0.12 * step(0, -1.5, y);
       const girth = (1 - (1 - top) * t ** 0.85) * outline + foot * Math.min(4 / tall + 0.6, 1);
       const [px, pz] = [dx * rx * girth, dz * rz * girth];
-      const joint = Math.exp(-((fractal(dx * 1.4 + place, y * 0.05, dz * 1.4, seed + 9, 2) / 0.035) ** 2));
+      // A joint wanders, steps aside from bed to bed, and closes up for a stretch.
+      const strayed = angle + 1.1 * fractal(y / bed * 0.17, 7, place, seed + 14, 3) + 0.35 * noise(layer * 2.3, 9, 0, seed + 15);
+      const [jx, jz] = [Math.cos(strayed), Math.sin(strayed)];
+      const gape = step(-0.04, 0.22, fractal(dx * 0.8, y / bed * 0.3, dz * 0.8 + place, seed + 16, 2));
+      const joint = Math.exp(-((fractal(jx * 1.4 + place, y * 0.05, jz * 1.4, seed + 9, 2) / (0.03 + 0.03 * gape)) ** 2)) * gape;
       const scars = facets(px * 0.5 + place, y * 0.7, pz * 0.5, seed + 10, 0.012) * 0.75 + facets(px * 1.5, y * 2.1, pz * 1.5 + place, seed + 11, 0.015) * 0.13 + fractal(px * 2.6, y * 3.6, pz * 2.6, seed + 12, 3) * 0.035;
       const size = Math.min(Math.max((rx + rz) / 6, 0.62), 1.4);
       const out = (ledge * 0.95 + scars - joint * 0.5) * size;
