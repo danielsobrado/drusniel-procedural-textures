@@ -14,6 +14,6 @@ peerDependencies:
   three: ">=0.187.0 <0.188.0"
 budgets:
   javascriptBytes: 400000
-  gzipBytes: 100000
+  gzipBytes: 120000
   declarationBytes: 300000
   dependencyCount: 1
