@@ -254,9 +254,6 @@ export async function steppe(stage: SceneStage): Promise<void> {
   plain = mixLayers(plain, cracked, smoothstep(float(0.35), float(0.62), max(paint.x, paint.z).add(cloud(1.9, 7).mul(0.22))) as unknown as Float);
   // The earth is soaked black some way out, thinning into stains.
   plain = mixLayers(plain, { ...tinted(cracked, 0.16), roughness: mix(cracked.roughness, float(0.35), 0.7) as unknown as Float }, smoothstep(float(0.4), float(0.8), paint.w.add(cloud(1.5, 17).mul(0.55)).add(drift(7, 19).mul(0.2))) as unknown as Float);
-  // Far out the blades stand too thinly to hide the earth, which would show between them along the skyline as a row of dark dashes: there it takes the grass's own colour.
-  const afar = smoothstep(float(24), float(46), worldPosition.xz.length()).mul(0.9);
-  plain = mixLayers(plain, { ...calmed(plain, float(0.4) as unknown as Float), colour: mix(vec3(0.5, 0.34, 0.115), vec3(0.66, 0.47, 0.17), cloud(0.12, 5).add(0.5).clamp(0, 1)) as unknown as Vec3 }, afar as unknown as Float);
   // Thick and glossy, wrinkled only where a skin has begun to set by the edge.
   const skin = smoothstep(float(0.98), float(0.6), paint.y);
   // Rings creep out from every bubble that has burst, and an oily film lies on the tar in drawn-out bands.
