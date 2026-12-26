@@ -103,8 +103,7 @@ export async function swamp(stage: SceneStage): Promise<void> {
     return y < 3.15 + 2.3 * (1 - Math.abs(u) / (WIDE / 2)) - (u > 1.5 ? 0.5 + 0.7 * fractal(x * 1.3, 3, 0, 61, 2) : 0);
   } }, 710);
   addMasonry(walls, put(WIDE / 2, 0, -DEEP / 2, Math.PI), { ...course, width: WIDE, height: 5.6, keep: (x, y) => y < Math.min(3.1 + 2.3 * (1 - Math.abs(x - WIDE / 2) / (WIDE / 2)), x < 2 ? ragged(x, 9, 1.7 + x * 1.1) : 9) }, 711);
-  // Its end stands a little behind the front, where the lantern cannot pick out its edge.
-  addMasonry(walls, put(-WIDE / 2, 0, -DEEP / 2 - 0.13, -Math.PI / 2), { ...course, width: DEEP, height: 3.2, keep: (x, y) => !(Math.abs(x - 2.9) < 0.4 && y > 1.6 && y < 2.5) }, 712);
+  addMasonry(walls, put(-WIDE / 2, 0, -DEEP / 2, -Math.PI / 2), { ...course, width: DEEP, height: 3.2, keep: (x, y) => !(Math.abs(x - 2.9) < 0.4 && y > 1.6 && y < 2.5) }, 712);
   addMasonry(walls, put(WIDE / 2, 0, DEEP / 2, Math.PI / 2), { ...course, width: DEEP, height: 3.2, keep: (x, y) => y < ragged(x, 5, x < 1.1 ? 3 - x : 1.5 + 0.25 * Math.sin(x * 2)) }, 713);
   const masonry = tinted(carved(stone, 1.6), vec3(1.35, 1.38, 1.3) as unknown as Vec3);
   const mouldy = await stage.coat(masonry, [{ layer: 'damp', amount: 0.8, riseMetres: 1.1 }, { ...green, amount: smoothstep(float(-0.1), float(0.6), cloud(0.9, 23).add(worldNormal.y.mul(0.6))).mul(0.7) as never }]);
