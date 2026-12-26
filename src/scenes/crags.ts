@@ -166,14 +166,28 @@ export function slabForm(seed: number, size: Point, sides = 6, isEven = false): 
   };
 }
 
+/** What sets a pinnacle apart from a plain thorn. */
+export interface Habit {
+  /** Its thickness the way it leans, as a share of its breadth: well under 1 is a blade. */
+  flat?: number;
+  /** Width where it has snapped, as a share of its girth, and how steeply the break slopes. */
+  snapped?: number;
+  slope?: number;
+  /** How many beds of rock it has weathered back to, each a step narrower than the one below. */
+  beds?: number;
+  /** How far it still bends, as a share of `hook`. */
+  bend?: number;
+}
+
 /** A thorn of rock that leans, twists and bends over at its tip. `heading` is the way it bends, `hook` how far in radians from its foot to its point. */
-export function addThorn(into: Sculpture, at: Point, tall: number, girth: number, heading: number, hook: number, seed: number, spacing = 0.12): void {
+export function addThorn(into: Sculpture, at: Point, tall: number, girth: number, heading: number, hook: number, seed: number, spacing = 0.12, habit: Habit = {}): void {
   const random = new Random(seed);
   const sides = 5 + Math.floor(random.next() * 3);
   const corners = Array.from({ length: sides }, (_, side) => [(side + random.around(0.3)) / sides * Math.PI * 2, random.between(0.72, 1.12)] as const);
   const [twist, start, tone] = [random.around(1.6), random.between(-0.08, 0.16) * Math.sign(hook), random.next()];
   // Some come to a point, some have snapped short, and no two thin out alike.
-  const [thinning, stump] = [random.between(0.55, 1.15), random.next() < 0.4 ? random.between(0.12, 0.3) : 0.012];
+  const [thinning, end] = [random.between(0.55, 1.15), random.next() < 0.4 ? random.between(0.12, 0.3) : 0.012];
+  const { flat = 1, snapped: stump = end, slope = 0, beds = 0, bend: bow = 1 } = habit;
   const [swell, swellAt] = [random.between(0.1, 0.4), random.between(0.25, 0.6)];
   const rows = Math.max(10, Math.round(tall / spacing));
   const around = Math.max(sides * 4, Math.min(Math.round(girth * 6 / spacing), 90));
@@ -193,15 +207,20 @@ export function addThorn(into: Sculpture, at: Point, tall: number, girth: number
   };
   for (let row = 0; row <= rows; row += 1) {
     const t = row / rows;
-    const bend = start + hook * t ** 2.1 + 0.3 * t * fractal(t * 4, seed, 0, seed + 1, 2);
+    const bend = start + bow * hook * t ** 2.1 + 0.3 * t * fractal(t * 4, seed, 0, seed + 1, 2);
     way.set(0, Math.cos(bend), 0).addScaledVector(out, Math.sin(bend)).normalize();
     lean.crossVectors(side, way).normalize();
     if (row > 0) middle.addScaledVector(way, tall / rows);
-    const wide = girth * ((1 - t) ** thinning * (1 + 0.45 * Math.exp(-t * 7) + swell * Math.exp(-(((t - swellAt) / 0.13) ** 2))) * (1 - stump) + stump);
+    const plain = girth * ((1 - t) ** thinning * (1 + 0.45 * Math.exp(-t * 7) + swell * Math.exp(-(((t - swellAt) / 0.13) ** 2))) * (1 - stump) + stump);
     for (let column = 0; column <= around; column += 1) {
       const angle = column / around * Math.PI * 2;
+      // Beds lie tilted, are of unlike thickness, and have crumbled back further in some places than in others.
+      const bed = beds === 0 ? 0 : t * beds + 0.22 * Math.cos(angle + tone * 6) + 0.8 * fractal(t * beds * 0.45, seed, 0, seed + 7, 2) + 0.2 * fractal(Math.cos(angle) * 1.4, Math.sin(angle) * 1.4, t * 5, seed + 8, 2);
+      const wide = beds === 0 ? plain : plain * (1 + (0.1 + 0.16 * Math.max(fractal(Math.cos(angle), Math.sin(angle), Math.floor(bed) * 3.7, seed + 9, 2) + 0.4, 0)) * (bed - Math.floor(bed) - 0.35) * Math.min(1, (1 - t) * 4));
       const reach = wide * section(angle + twist * t);
-      point.copy(middle).addScaledVector(side, Math.cos(angle) * reach).addScaledVector(lean, Math.sin(angle) * reach);
+      point.copy(middle).addScaledVector(side, Math.cos(angle) * reach).addScaledVector(lean, Math.sin(angle) * reach * flat);
+      // The break slopes to one side, and is itself uneven.
+      if (slope !== 0) point.addScaledVector(way, girth * stump * slope * t ** 9 * (Math.cos(angle + tone * 6) + 0.5 * facets(angle * 1.3, seed, 0, seed + 6, 0.05)));
       const chip = facets(point.x / metres + seed, point.y / metres * 0.55, point.z / metres, seed + 2, 0.04) * 0.44 + facets(point.x / metres * 2.7, point.y / metres * 1.3 + seed, point.z / metres * 2.7, seed + 4, 0.05) * 0.2 + fractal(point.x / metres * 4, point.y / metres * 4, point.z / metres * 4, seed + 3, 3) * 0.12;
       normal.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(lean, Math.sin(angle));
       point.addScaledVector(normal, chip * Math.min(wide, girth * 0.7) * (0.35 + 0.65 * (1 - t)));
@@ -220,17 +239,28 @@ export function addThorn(into: Sculpture, at: Point, tall: number, girth: number
   into.smooth(first, begin, weld);
 }
 
+/** How one growth of crystals differs from the next. */
+export interface Druse {
+  /** How far they spread from one another, and how stout they are, against the usual. */
+  splay?: number;
+  stout?: number;
+  /** Share of them that have lost their points. */
+  broken?: number;
+  /** 0 keeps the tallest in the middle; 1 strews tall and short alike. */
+  mingled?: number;
+}
+
 /** Crystals that burst from one place, none like its neighbour. `piece` carries [tone, share along, crystal, 0]. */
-export function addCrystals(into: Sculpture, at: Point, reach: number, tall: number, count: number, lean: readonly [number, number], seed: number): void {
+export function addCrystals(into: Sculpture, at: Point, reach: number, tall: number, count: number, lean: readonly [number, number], seed: number, { splay: spread = 1, stout = 1, broken = 0, mingled = 0 }: Druse = {}): void {
   const random = new Random(seed);
   const [side, back, point] = [new Vector3(), new Vector3(), new Vector3()];
   for (let index = 0; index < count; index += 1) {
     const share = index / Math.max(count - 1, 1);
     const angle = index * 2.4 + random.around(0.7);
-    const splay = 0.12 + share * random.between(0.35, 1);
+    const splay = (0.12 + share * random.between(0.35, 1)) * spread;
     const way = new Vector3(Math.cos(angle) * splay + lean[0], 1, Math.sin(angle) * splay + lean[1]).normalize();
-    const long = tall * (1 - share * 0.78) * random.between(0.65, 1.15);
-    const wide = Math.max(long * random.between(0.09, 0.17), 0.02);
+    const long = tall * (1 - share * 0.78 * (1 - mingled)) * random.between(0.65, 1.15) * (mingled === 0 ? 1 : 1 - mingled * 0.75 * ((index * 0.618) % 1));
+    const wide = Math.max(long * random.between(0.09, 0.17) * stout, 0.02);
     side.crossVectors(way, new Vector3(0.3, 0.1, 1)).normalize();
     back.crossVectors(side, way);
     const foot = new Vector3(at[0] + Math.cos(angle) * reach * share, at[1] - long * 0.12, at[2] + Math.sin(angle) * reach * share);
@@ -238,7 +268,10 @@ export function addCrystals(into: Sculpture, at: Point, reach: number, tall: num
     const slant = Array.from({ length: sides }, () => random.between(0.62, 0.92));
     const tone = random.next();
     const ring = Array.from({ length: sides }, (_, corner) => [(corner + random.around(0.28)) / sides * 6.2832, random.between(0.8, 1.15)] as const);
-    const tip = foot.clone().addScaledVector(way, long).addScaledVector(side, random.around(0.4) * wide);
+    // A broken one ends in a slanting face instead of a point.
+    const isBroken = (index * 0.382 + 0.2) % 1 < broken;
+    if (isBroken) for (let corner = 0; corner < sides; corner += 1) slant[corner] = 0.62 + 0.13 * Math.cos(ring[corner]![0] + tone * 6);
+    const tip = foot.clone().addScaledVector(way, long * (isBroken ? 0.62 : 1)).addScaledVector(side, random.around(0.4) * wide);
     const place = (corner: number, along: number): Vector3 => {
       const [turn, out] = ring[corner % sides]!;
       return point.copy(foot).addScaledVector(way, long * along).addScaledVector(side, Math.cos(turn) * out * wide * (1 - along * 0.22)).addScaledVector(back, Math.sin(turn) * out * wide * (1 - along * 0.22));

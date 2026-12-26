@@ -3,7 +3,7 @@ import { float, max, min, mix, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import type { Glow } from './atmosphere';
 import { BEAM, timberBetween } from './carpentry';
-import { addCrag, addCrystals, addThorn, slabForm } from './crags';
+import { addCrag, addCrystals, addThorn, slabForm, type Druse, type Habit } from './crags';
 import { blow, heat } from './dust';
 import { FIRE, flame } from './flame';
 import { addTube, curve } from './forms';
@@ -87,6 +87,18 @@ function lie(x: number, z: number): number {
   const clods = 0.07 * Math.max(fractal(x * 2.3, 2, z * 2.3, 189, 3), -0.1) + 0.03 * fractal(x * 7, 4, z * 7, 191, 2);
   return at.level + (land - at.level) * step(-0.12, 1.5, from) + lip - 0.14 * step(0.1, -0.3, from) + clods * step(0, 0.6, from) + plate - 0.1 * crack;
 }
+
+/** Pinnacles: a blade, a snapped stub, a bedded stack, and a horn. */
+const PINNACLES: readonly Habit[] = [
+  { flat: 0.42, bend: 0.22, slope: 1.2, snapped: 0.1 }, { snapped: 0.5, slope: 0.9, bend: 0.12 }, { beds: 6, snapped: 0.24, slope: 0.5, bend: 0.16 }, {}
+];
+/** Splinters of glass: straight, flat, and struck off at a slant. */
+const SHARDS: readonly Habit[] = [{ flat: 0.38, bend: 0.12, snapped: 0.02 }, { flat: 0.55, bend: 0.2, snapped: 0.3, slope: 1.6 }, { flat: 0.3, bend: 0.4, snapped: 0.012 }];
+/** How each growth of crystals differs, by its number. */
+const GROWTHS: Readonly<Record<number, Druse & { leaning?: number }>> = {
+  1: { mingled: 0.7, splay: 1.25, stout: 1.3 }, 2: { leaning: -0.3, splay: 0.8, stout: 1.1, broken: 0.25 }, 3: { broken: 0.35, stout: 1.35, mingled: 0.35, splay: 0.95 }, 4: { leaning: 0.35, splay: 1.15, broken: 0.2 },
+  5: { mingled: 0.8, splay: 1.4, stout: 1.4 }, 6: { mingled: 0.6, splay: 1.3 }, 7: { mingled: 0.7, splay: 1.3, stout: 1.3, broken: 0.3 }, 8: { leaning: 0.5, splay: 0.5 }, 9: { broken: 0.6, stout: 1.6 }
+};
 
 /** Burnt land under a red sky: a river of fire lights a broken gatehouse from below, and ash comes down on all of it. */
 export async function cinder(stage: SceneStage): Promise<void> {
@@ -213,10 +225,14 @@ export async function cinder(stage: SceneStage): Promise<void> {
   timberBetween(beams, inside(-2.1, 1.3, 0.48), inside(1.9, 1.05, 0.5), 0.2, 0.3, 771, charredBeam);
   timberBetween(beams, inside(-2.1, 3.5, 0.48), inside(-0.2, 3.2, 0.5), 0.2, 0.3, 772, charredBeam);
   timberBetween(beams, inside(2.6, 0.1, 2.6), inside(-0.6, 4.6, 0.7), 0.3, 0.34, 773, charredBeam);
-  for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 3.2, 3], [0.5, 0, -1.9, 4, 6], [1.5, 0.1, -1.3, 2.4, 8], [-0.2, 0, -1.2, 2.2, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
-  stage.lamp('#ff7a2e', 150, inside(0.1, 2.6, -2.4), true, 1.8);
-  stage.lamp('#ff7a30', 80, inside(0.4, 1.9, 3.6), false, 1.9);
-  glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff6a26', strength: 0.13, core: 1.1, reach: 6 });
+  for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 4.3, 3], [0.5, 0, -1.9, 5.2, 6], [1.5, 0.1, -1.3, 3.2, 8], [-0.2, 0, -1.2, 2.8, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
+  // Behind the timbers the whole opening is hot air, so that they stand black against it.
+  wisp(stage, inside(0.1, 2.5, -2.9), 6.4, 7.2, [2.6, 0.78, 0.16], 0.62, 91);
+  wisp(stage, inside(0, 1.5, -2.5), 4.4, 3.8, [4.2, 1.7, 0.42], 0.5, 92);
+  stage.lamp('#ff7a2e', 230, inside(0.1, 2.6, -2.4), true, 1.8);
+  // It spills out over the sill and down the knoll towards whoever comes.
+  stage.lamp('#ff7e34', 135, inside(0.4, 2.1, 4), false, 1.85);
+  glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff7a2c', strength: 0.19, core: 1.3, reach: 7 });
 
   // Trees that burnt standing. The nearest leans over the path to the fire.
   const char = new Sculpture();
@@ -246,10 +262,13 @@ export async function cinder(stage: SceneStage): Promise<void> {
     const own = new Random(1500 + seed);
     for (let index = 0; index < count; index += 1) {
       const [angle, out, high] = [own.between(0, 6.28), reach * own.between(0.3, 1), reach * own.between(0.5, 1.35)];
-      const [curl, hook] = [own.around(1.3), own.between(-0.5, 1.1)];
+      // Few curl over; most are crooked, and every third has burnt off short.
+      const [curl, hook] = [own.around(1.3), own.between(-0.5, 1.1) * (index % 5 === 0 ? 0.8 : 0.15)];
+      const isShort = index % 3 === 1;
+      const crook = (knot: number): number => high * 0.34 * fractal(knot * 1.3, index, seed, 197, 2);
       const [x, z] = [cx + Math.cos(angle) * out, cz + Math.sin(angle) * out];
       const ground = lie(x, z);
-      addTube(char, curve(([[0, -0.12], [0.18, 0.4], [0.2 + own.around(0.1), 0.75], [0.2 - 0.25 * hook, 1], [0.2 - 0.62 * hook, 1.25 - 0.25 * Math.abs(hook)]] as const).map(([along, up], knot): readonly [number, number, number] => [x + Math.cos(angle + curl * knot * 0.2) * along * high, ground + up * high, z + Math.sin(angle + curl * knot * 0.2) * along * high]), 5), (t) => high * 0.085 * (1 - t) ** 0.8 + 0.002, { around: 10, lumps: 0.012, lumpMetres: 0.12, flutes: 0.1, fluteCount: 3 }, 1510 + seed * 10 + index);
+      addTube(char, curve(([[0, -0.12], [0.18, 0.4], [0.2 + own.around(0.1), 0.75], [0.2 - 0.25 * hook, isShort ? 0.86 : 1], [0.2 - 0.62 * hook, isShort ? 0.95 : 1.25 - 0.25 * Math.abs(hook)]] as const).map(([along, up], knot): readonly [number, number, number] => [x + Math.cos(angle + curl * knot * 0.2) * along * high + crook(knot), ground + up * high, z + Math.sin(angle + curl * knot * 0.2) * along * high + crook(knot + 9)]), 5), (t) => high * (0.085 * (1 - t) ** 0.8 + (isShort ? 0.009 : 0)) + 0.002, { around: 10, lumps: 0.012, lumpMetres: 0.12, flutes: 0.1, fluteCount: 3 }, 1510 + seed * 10 + index);
     }
   }
   const coal = carved(bark, 1.5, 1, true, true);
@@ -258,35 +277,40 @@ export async function cinder(stage: SceneStage): Promise<void> {
   stage.add(char.geometry(), burned);
   stage.add(beams.geometry(), burned);
 
-  // Black thorns of rock lean over the land, from splinters to peaks, and most of them bend towards the fire.
+  // Black rock stands over the land, from splinters to peaks: blades, snapped stubs, bedded stacks, and here and there a horn that bends towards the fire.
   const [glass, crags, lit] = [new Sculpture(), new Sculpture(), new Sculpture()];
   for (const [x, z, reach, tall, count, seed] of [[3.05, -2.75, 0.42, 1, 8, 1], [-1.9, -8.2, 0.35, 0.6, 5, 3], [6, 4, 0.6, 1.3, 7, 4]] as const) for (let index = 0; index < count; index += 1) {
     const angle = index * 2.4 + random.around(0.5);
     const out = reach * (index / count) ** 0.7;
     const [px, pz] = [x + Math.cos(angle) * out, z + Math.sin(angle) * out];
-    addThorn(glass, [px, lie(px, pz) - 0.08, pz], tall * (1.1 - index / count * 0.85) * random.between(0.7, 1.15), tall * random.between(0.09, 0.17), angle + random.around(0.6), random.between(0.25, 0.9), 880 + seed * 20 + index, 0.03);
+    addThorn(glass, [px, lie(px, pz) - 0.08, pz], tall * (1.1 - index / count * 0.85) * random.between(0.7, 1.15), tall * random.between(0.09, 0.17) * (index % 3 === 0 ? 1.35 : 1), angle + random.around(0.6), random.between(0.25, 0.9), 880 + seed * 20 + index, 0.03, SHARDS[(index + seed) % SHARDS.length]!);
   }
   stage.add(glass.geometry(), wrapped(obsidian, 1.2, 1.4, worldPosition, worldNormal, true));
-  for (const [x, z, tall, girth, hook, count, seed] of [[-13.5, -15, 11, 1.9, 1.15, 5, 1], [-22, -31, 23, 3.6, 0.95, 5, 2], [17.5, -14, 7.5, 1.3, -1.3, 5, 3], [24, -37, 27, 4.2, -1.05, 5, 4], [14.8, -31, 14, 1.7, -0.75, 3, 13], [-12, 7, 6, 1.2, 1.2, 5, 5], [13.5, 15.5, 11, 1.9, -1.1, 5, 6], [-9, 25, 15, 2.6, 0.9, 4, 9], [7, 29, 21, 3.2, -1, 4, 10], [-27, 9, 17, 3, 1.1, 4, 11], [27, 5, 16, 2.8, -1.2, 4, 12], [-33, -56, 34, 5, 0.8, 4, 7], [4, -70, 24, 4, -0.9, 4, 8], [46, -66, 40, 6, -1, 3, 14]] as const) {
+  for (const [x, z, tall, girth, hook, count, seed, first] of [[-13.5, -15, 11, 1.9, 1.15, 5, 1, 2], [-22, -31, 23, 3.6, 0.95, 5, 2, 0], [17.5, -14, 7.5, 1.3, -1.3, 5, 3, 1], [24, -37, 27, 4.2, -1.05, 5, 4, 2], [14.8, -31, 14, 1.7, -0.75, 3, 13, 3], [-12, 7, 6, 1.2, 1.2, 5, 5, 0], [13.5, 15.5, 11, 1.9, -1.1, 5, 6, 1], [-9, 25, 15, 2.6, 0.9, 4, 9, 2], [7, 29, 21, 3.2, -1, 4, 10, 0], [-27, 9, 17, 3, 1.1, 4, 11, 1], [27, 5, 16, 2.8, -1.2, 4, 12, 2], [-33, -56, 34, 5, 0.8, 4, 7, 1], [4, -70, 24, 4, -0.9, 4, 8, 0], [46, -66, 40, 6, -1, 3, 14, 2]] as const) {
     const towards = Math.atan2(-6 - z, 1 - x);
     for (let index = 0; index < count; index += 1) {
       const share = index === 0 ? 1 : random.between(0.12, 0.62);
       const [angle, out] = [random.between(0, 6.28), index === 0 ? 0 : girth * random.between(0.9, 2.6)];
       const [px, pz] = [x + Math.cos(angle) * out, z + Math.sin(angle) * out];
-      addThorn(crags, [px, lie(px, pz) - 0.5, pz], tall * share, girth * share ** 0.8, (hook > 0 ? 0 : Math.PI) * 0.35 + towards + random.around(0.7), Math.abs(hook) * random.between(0.6, 1.25), 900 + seed * 20 + index, Math.hypot(x, z) < 26 ? 0.13 : 0.3);
+      const habit = PINNACLES[(first + index * (index % 2 === 0 ? 1 : 2)) % PINNACLES.length]!;
+      const [stout, spacing] = [girth * share ** 0.8 * (habit.flat === undefined ? 1 : 1.25), Math.hypot(x, z) < 26 ? 0.13 : 0.3];
+      const heading = (hook > 0 ? 0 : Math.PI) * 0.35 + towards + random.around(0.7);
+      addThorn(crags, [px, lie(px, pz) - 0.5, pz], tall * share, stout, heading, Math.abs(hook) * random.between(0.6, 1.25), 900 + seed * 20 + index, spacing, habit);
+      // Some have split from the foot, and the lesser half leans away.
+      if (index % 4 === 1 || (index === 0 && first === 0)) addThorn(crags, [px - Math.cos(heading) * stout * 0.5, lie(px, pz) - 0.5, pz - Math.sin(heading) * stout * 0.5], tall * share * 0.56, stout * 0.7, heading + 2.6, 0.45, 1900 + seed * 20 + index, spacing, PINNACLES[(first + index + 1) % 3]!);
     }
   }
-  // Crystals have grown where the heat comes through, and hold it like coals.
-  for (const [x, z, reach, tall, count, seed] of [[-3.3, -9.4, 0.42, 1.25, 11, 1], [6.4, -12.6, 0.65, 2.1, 13, 2], [8.4, -9.6, 0.5, 1.5, 11, 3], [-10.5, -18.5, 0.9, 3, 12, 4], [14.2, -19, 0.9, 2.6, 11, 5], [2.35, -4.1, 0.16, 0.42, 8, 6], [4.2, 5.6, 0.5, 1.3, 11, 7], [-6, 9.8, 0.6, 1.7, 11, 8], [-9.6, 1.5, 0.5, 1.4, 10, 9]] as const) {
-    addCrystals(lit, [x, lie(x, z), z], reach, tall, count, [random.around(0.25), random.around(0.2)], 1600 + seed);
-    stage.lamp('#ff5a1c', tall * tall * 1.6 + 0.6, [x, lie(x, z) + tall * 0.75, z + reach * 0.5], false, 2);
-    glows.push({ at: [x, lie(x, z) + tall * 0.42, z], colour: '#ff5a24', strength: 0.018 + tall * 0.005, core: tall * 0.3, reach: tall * 1.5 });
+  // Crystals have grown where the heat comes through, and hold it like coals: a low crust of points, a leaning spear, a stand that something has trampled.
+  for (const [x, z, reach, tall, count, seed] of [[-3.3, -9.4, 0.62, 0.95, 24, 1], [6.4, -12.6, 0.6, 2, 12, 2], [8.4, -9.6, 0.6, 1.3, 14, 3], [-10.5, -18.5, 1.15, 3, 15, 4], [14.2, -19, 1.1, 1.3, 22, 5], [2.35, -4.1, 0.2, 0.26, 9, 6], [4.2, 5.6, 0.7, 0.75, 20, 7], [-6, 9.8, 0.35, 1.7, 5, 8], [-9.6, 1.5, 0.55, 1.1, 9, 9]] as const) {
+    addCrystals(lit, [x, lie(x, z) - tall * 0.06, z], reach, tall, count, [random.around(0.25) + (GROWTHS[seed]?.leaning ?? 0), random.around(0.2)], 1600 + seed, GROWTHS[seed]);
+    stage.lamp('#ff5a1c', tall * tall * 0.9 + 0.35, [x, lie(x, z) + tall * 0.75, z + reach * 0.5], false, 2);
+    glows.push({ at: [x, lie(x, z) + tall * 0.42, z], colour: '#ff5a24', strength: 0.009 + tall * 0.003, core: tall * 0.3, reach: tall * 1.5 });
   }
   const veinlet = smoothstep(float(0.14), float(0.0), drift(5, 91).abs()).mul(0.5);
   const inner = smoothstep(float(0.85), float(0.05), piece.y);
   stage.add(lit.geometry(), {
     ...wrapped(obsidian, 0.8, 1.2, worldPosition, worldNormal, true), metal: float(0) as unknown as Float, roughness: float(0.18) as unknown as Float, colour: vec3(0.35, 0.03, 0.02) as unknown as Vec3,
-    glow: mix(vec3(0.1, 0.008, 0.008), vec3(1.7, 0.27, 0.025), inner.mul(cloud(3, 93).mul(0.8).add(0.5)).add(veinlet.mul(0.16)).add(piece.x.mul(0.12)).clamp(0, 1)).mul(piece.x.mul(0.5).add(0.6)).mul(worldNormal.dot(vec3(-0.55, 0.45, 0.6)).mul(0.6).add(0.62)) as unknown as Vec3
+    glow: mix(vec3(0.1, 0.008, 0.008), vec3(1.3, 0.18, 0.018), inner.mul(cloud(3, 93).mul(0.8).add(0.5)).add(veinlet.mul(0.16)).add(piece.x.mul(0.12)).clamp(0, 1)).mul(piece.x.mul(0.5).add(0.6)).mul(worldNormal.dot(vec3(-0.55, 0.45, 0.6)).mul(0.6).add(0.62)) as unknown as Vec3
   } as Layer, false);
   for (let index = 0; index < 60; index += 1) {
     const t = random.between(4.4, 8.8);
