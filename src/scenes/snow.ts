@@ -178,11 +178,10 @@ export async function snow(stage: SceneStage): Promise<void> {
   }
   addBlock(caps, frame.clone().multiply(moved(0, house.wall + house.rise + 0.24, 0)), [0.62, 0.3, house.depth + 1.5], { ...PILLOW, bevel: 0.14 }, 236);
   addBlock(caps, frame.clone().multiply(moved(1.15, 0.98 + 0.02, 2.95)), [0.86, 0.17, 0.2], { ...PILLOW, bevel: 0.075, lumps: 0.045, lumpMetres: 0.24 }, 237);
-  // Snow has lodged on every ledge: the beam over the door, the shutters, the ends of the logs.
+  // Snow has lodged on the ledges: the beam over the door, and the shutters.
   addBlock(caps, frame.clone().multiply(moved(-0.55, 2.12, 2.93)), [1.24, 0.12, 0.17], { ...PILLOW, bevel: 0.055, lumps: 0.035, lumpMetres: 0.25 }, 238);
   addBlock(caps, frame.clone().multiply(moved(1.15, 1.75, 2.92)), [0.92, 0.1, 0.15], { ...PILLOW, bevel: 0.045, lumps: 0.03, lumpMetres: 0.22 }, 239);
   addBlock(caps, frame.clone().multiply(moved(-2.27, 1.06, 0.5)), [0.18, 0.15, 0.74], { ...PILLOW, bevel: 0.065, lumps: 0.04, lumpMetres: 0.22 }, 240);
-  for (const [side, y, big] of [[-1, 0.9, 0.055], [-1, 1.72, 0.045], [1, 1.34, 0.06]] as const) addBlock(caps, frame.clone().multiply(moved(side * 2.2, y, 3.02)), [0.24, big, 0.24], { ...PILLOW, bevel: big * 0.42, lumps: 0.03, lumpMetres: 0.18 }, 241 + Math.round(y * 10) + side);
   const spot = (x: number, y: number, z: number): Triple => {
     const point = new Vector3(x, y, z).applyMatrix4(frame);
     return [point.x, point.y, point.z];
@@ -199,9 +198,14 @@ export async function snow(stage: SceneStage): Promise<void> {
     const y = swell(x, z);
     const lean = random.around(0.09);
     addTube(yard.wood, [-0.2, 0.4, 1].map((t) => new Vector3(x + lean * t, y + tall * t, z + lean * 0.4 * t)), () => 0.062, { around: 18, sawn: true, lumps: 0.012, lumpMetres: 0.16, flutes: 0.04, fluteCount: 5 }, 270 + index);
-    // Each cap leans the way the wind left it, and no two are of a height.
-    const [wide, high] = [random.between(0.085, 0.135), random.between(0.08, 0.2)];
-    addBoulder(caps, new Matrix4().makeRotationZ(random.around(0.25)).multiply(new Matrix4().makeScale(wide, high * 0.72, wide)).setPosition(x + lean + 0.012, y + tall + high * 0.42, z + lean * 0.4 + 0.01), 22, ([dx, dy, dz]) => 1 + 0.3 * fractal(dx * 0.9, dy * 0.9, dz * 0.9, 280 + index, 2) + (dy < 0 ? 0.12 * Math.hypot(dx, dz) : 0), 280 + index);
+    // What lies on a post sits flat on its sawn top and hangs a little over the lee side: a low cushion on one, a leaning peak on the next.
+    const [wide, high] = [random.between(0.07, 0.092), random.between(0.045, 0.13)];
+    const peak = 0.5 * fractal(index * 1.7, 2, 0, 283, 2);
+    addBoulder(caps, new Matrix4().makeRotationZ(random.around(0.09)).multiply(new Matrix4().makeScale(wide, high, wide)).setPosition(x + lean + 0.01, y + tall - 0.004, z + lean * 0.4 + 0.008), 28, ([dx, dy, dz]) => {
+      const under = 0.12 + 0.3 * Math.max(dx * 0.93 - dz * 0.36, 0);
+      const lump = 1 + 0.2 * fractal(dx * 0.9, dy * 0.9, dz * 0.9, 280 + index, 2) + peak * dx * Math.max(dy, 0);
+      return dy < 0 ? Math.min(lump, under / Math.max(-dy, 0.02)) : lump;
+    }, 280 + index);
   }
   for (const [from, to, high] of [[0, 1, 0.3], [0, 1, 0.62], [1, 2, 0.32], [1, 2, 0.64], [2, 3, 0.6], [3, 4, 0.3], [3, 4, 0.58], [4, 5, 0.33], [5, 6, 0.3], [5, 6, 0.65]] as const) {
     const [a, b] = [POSTS[from], POSTS[to]];
@@ -223,7 +227,7 @@ export async function snow(stage: SceneStage): Promise<void> {
     }
   }
   await raiseYard(stage, yard, { timber, stone: crag, loam }, {
-    wood: [{ layer: 'snow', amount: smoothstep(float(-0.3), float(0.5), cloud(1.6, 93)).mul(0.4) as never }, { layer: 'frost', amount: 0.3 }], stone: [{ layer: 'snow', amount: 0.5 }], woodTint: [0.72, 0.68, 0.66]
+    wood: [{ layer: 'snow', amount: smoothstep(float(-0.3), float(0.5), cloud(1.6, 93)).mul(smoothstep(float(0.3), float(0.75), worldNormal.y)).mul(0.5) as never }, { layer: 'frost', amount: 0.3 }], stone: [{ layer: 'snow', amount: 0.5 }], woodTint: [0.72, 0.68, 0.66]
   });
   const settled = raise(calmed(wrapped(drifted, 0.6), float(0.3) as unknown as Float), cloud(7, 13).mul(0.004).add(drift(160, 5).mul(0.0003)) as unknown as Float);
   stage.add(caps.geometry(), { ...settled, occlusion: float(1) as unknown as Float });
