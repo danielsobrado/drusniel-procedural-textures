@@ -4,7 +4,7 @@ import {
   type BufferGeometry, type ColorRepresentation, type ToneMapping, ACESFilmicToneMapping, WebGPURenderer
 } from 'three/webgpu';
 import {
-  attribute, dot, exp, float, fog, fract, instanceIndex, max, mix, normalize, pass, uniform, positionWorldDirection, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, vec2, vec3, vec4
+  attribute, dot, exp, float, fog, fract, max, mix, normalize, pass, uniform, positionWorldDirection, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, vec2, vec3, vec4
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -12,6 +12,7 @@ import { SurfaceBaker, surfacePreset, type BakedSurface, type SurfacePresetId } 
 import type { Float, Vec2, Vec3, Vec4 } from '../surface/nodes/types';
 import { bakeLayerTextures, dressSurface, type LayerTextures, type LayerUse } from '../layers';
 import { hang, type Air } from './atmosphere';
+import { Detail } from './detail';
 import { cloud, drift, wear, wearing, worldPosition, type Layer } from './layers';
 import { cutApart, shareOut } from './parts';
 
@@ -88,8 +89,14 @@ export class SceneStage {
   public readonly clock = uniform(0) as unknown as Float & { value: number };
   private readonly movers: Array<(seconds: number) => void> = [];
   private isRestless = false;
-  /** Triangles in the largest piece that is drawn whole. Set by `divide`. */
-  public most = Infinity;
+  /**
+   * Triangles in the largest piece that is drawn whole. What has more is cut into parts that lie close together, so that those
+   * out of sight cost nothing, and each is drawn as finely as its own distance asks.
+   */
+  public readonly most = 60_000;
+  private detail: Detail | null = null;
+  /** Height in pixels of the finished picture. */
+  private high = 1080;
   private readonly turning: Mesh[] = [];
   private readonly solids: Array<{ mesh: Mesh; bounds: Sphere }> = [];
 
@@ -154,32 +161,39 @@ export class SceneStage {
     throw new Error(`No ground lies at pixel ${pixelX}, ${pixelY}.`);
   }
 
-  /**
-   * What is added from here on in pieces of more than `most` triangles is cut into parts that lie close together, so that those
-   * behind the eye cost nothing. For things that stand still: `add` then gives back only the first of the parts.
-   */
-  public divide(most: number): void {
-    this.most = most;
-  }
-
   /** The number of the one drawn among its crowd, whichever part of the crowd it has been put in. */
   public get lot(): Float {
-    return (this.most === Infinity ? float(instanceIndex) : attribute('lot', 'float').add(0.5).floor()) as unknown as Float;
+    return attribute('lot', 'float').add(0.5).floor() as unknown as Float;
   }
 
-  public add(geometry: BufferGeometry, dress: Layer | ((material: MeshStandardNodeMaterial) => void), casts = true): Mesh {
+  /** Adds a finished surface, and gives back the parts it was cut into. `layer` is the camera's, for what mirrors leave out. */
+  public add(geometry: BufferGeometry, dress: Layer | ((material: MeshStandardNodeMaterial) => void), casts = true, layer = 0): Mesh[] {
     const material = new MeshStandardNodeMaterial();
     if (typeof dress === 'function') dress(material);
     else wear(material, dress);
-    const meshes = cutApart(geometry, this.most).map((part) => {
+    return cutApart(geometry, this.most).map((part) => {
       const mesh = new Mesh(part, material);
       mesh.castShadow = casts;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
+      mesh.layers.set(layer);
       this.scene.add(mesh);
       return mesh;
     });
-    return meshes[0]!;
+  }
+
+  /**
+   * Has everything added so far drawn no finer than the eye can tell. The last thing done to a scene. Coarser versions of what is
+   * solid are made while the scene is already on show, and take their places as they are done.
+   */
+  public simplify(): void {
+    const { ahead, far } = this.orbit;
+    const aim = this.camera.position.clone().add(this.camera.getWorldDirection(new Vector3()).multiplyScalar(ahead));
+    const meshes: Mesh[] = [];
+    this.scene.updateMatrixWorld();
+    this.scene.traverse((thing) => { if (thing instanceof Mesh) meshes.push(thing as Mesh); });
+    this.detail = new Detail(this.camera.fov, { aim, reach: ahead * Math.max(far, 1) });
+    this.detail.take(meshes);
   }
 
   /** Adds a flat sheet, such as a flame or smoke, that turns about its own upright to face the eye. */
@@ -191,7 +205,7 @@ export class SceneStage {
 
   /** Adds a mesh that brings its own material. */
   public put<Kind extends Mesh<BufferGeometry, Material>>(mesh: Kind, casts = true, receives = true): Kind {
-    if (this.most < Infinity && mesh instanceof InstancedMesh) {
+    if (mesh instanceof InstancedMesh) {
       const parts = shareOut(mesh as InstancedMesh<BufferGeometry, Material>, this.most);
       for (const part of parts) {
         part.castShadow = casts;
@@ -362,6 +376,7 @@ export class SceneStage {
     const { x, z } = this.camera.position;
     for (const sheet of this.turning) sheet.rotation.y = Math.atan2(x - sheet.position.x, z - sheet.position.z);
     this.arrange();
+    this.detail?.choose(this.camera.position, this.high);
     this.pipeline.render();
     // Nothing moves but the eye, so shadows drawn while the scene settles are good for ever.
     // By then every material has been built too, and what lies out of sight can be left out.
@@ -392,9 +407,20 @@ export class SceneStage {
     }
   }
 
+  /** Fits the picture to a window. */
+  public resize(width: number, height: number, ratio: number): void {
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height);
+    this.high = height * ratio;
+  }
+
   /** Draws one frame off screen, `oversample` times larger each way, and shrinks it to size. */
   public async photograph(width: number, height: number, oversample: number): Promise<string> {
     const [wide, high] = [width * oversample, height * oversample];
+    await this.detail?.settled();
+    this.high = height;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(wide, high, false);
     this.camera.aspect = width / height;

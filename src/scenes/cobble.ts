@@ -184,9 +184,8 @@ export async function cobble(stage: SceneStage): Promise<void> {
   // The last of the rain is still a film on the trodden stones, broken where the face stands proud.
   const film = trodden.mul(smoothstep(float(0.75), float(0.3), flag.height).mul(0.4).add(0.35)).mul(cushion.oneMinus()).toVar();
   laid = { ...tinted(laid, film.mul(-0.3).add(1) as unknown as Float), roughness: mix(laid.roughness, float(0.2), film) as unknown as Float };
-  const stones = stage.add(paving.geometry(), laid);
-  stones.layers.set(SUBMERGED);
-  for (const part of [onward, beyond]) stage.add(part.geometry(), laid, false).layers.set(SUBMERGED);
+  stage.add(paving.geometry(), laid, true, SUBMERGED);
+  for (const part of [onward, beyond]) stage.add(part.geometry(), laid, false, SUBMERGED);
 
   let bed = tinted(ground(loam, 1.6), drift(0.8, 5).mul(0.3).add(0.72) as unknown as Float);
   const grown = smoothstep(float(-0.05), float(0.35), damp.add(edge.mul(0.55)).sub(0.1).add(drift(9, 31).mul(0.16))).toVar() as unknown as Float;
@@ -194,8 +193,8 @@ export async function cobble(stage: SceneStage): Promise<void> {
   bed = { ...tinted(bed, soaked.mul(-0.4).add(1) as unknown as Float), roughness: mix(bed.roughness, float(0.2), soaked.mul(0.8)) as unknown as Float };
   // Earth and grit are trodden in between the stones, almost to their shoulders.
   const rough = (x: number, z: number): number => lie(x, z) + 0.012 * step(reach(z) + 0.4, reach(z) - 0.3, Math.abs(x - lane(z))) + fractal(x * 6, 2, z * 6, 9, 3) * 0.012;
-  stage.add(terrain({ x: [-90, 90], z: [-90, 2.4] }, 640, 460, rough, 3, undefined, 1.3), bed).layers.set(SUBMERGED);
-  stage.add(terrain({ x: [-90, 90], z: [90, 2.3] }, 360, 250, rough, 2.8, undefined, 2.2), bed).layers.set(SUBMERGED);
+  stage.add(terrain({ x: [-90, 90], z: [-90, 2.4] }, 640, 460, rough, 3, undefined, 1.3), bed, true, SUBMERGED);
+  stage.add(terrain({ x: [-90, 90], z: [90, 2.3] }, 360, 250, rough, 2.8, undefined, 2.2), bed, true, SUBMERGED);
 
   const gravel = new Sculpture();
   for (let index = 0; index < 5200; index += 1) {
@@ -205,7 +204,7 @@ export async function cobble(stage: SceneStage): Promise<void> {
     const radius = 0.006 + 0.016 * random.next() ** 2;
     addStone(gravel, [x, rough(x, z) + radius * 0.3, z], radius, 2, index + 9000, 0.7);
   }
-  stage.add(gravel.geometry(), tinted(wrapped(stone, 1), piece.x.mul(0.8).add(0.5) as unknown as Float), false).layers.set(SUBMERGED);
+  stage.add(gravel.geometry(), tinted(wrapped(stone, 1), piece.x.mul(0.8).add(0.5) as unknown as Float), false, SUBMERGED);
 
   const yard = new Yard();
   for (const house of HOUSES) buildHouse(yard, house);

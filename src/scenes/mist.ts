@@ -44,7 +44,6 @@ function lie(x: number, z: number): number {
 
 /** Isles of black slate in a sea of cloud: an old paved way runs under the ribs of something vast to a gate that opens on nothing. */
 export async function mist(stage: SceneStage): Promise<void> {
-  stage.divide(160_000);
   const [slab, moss, carvedStone, bone, chitin, turf, bark] = [
     await stage.bake('mist-slab', 2048), await stage.bake('mist-moss', 2048), await stage.bake('mist-carved', 2048), await stage.bake('mist-bone', 2048), await stage.bake('mist-chitin', 1024), await stage.bake('mist-turf', 1024), await stage.bake('pinewood-bark', 1024)
   ];

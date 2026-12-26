@@ -40,6 +40,7 @@ const renderer = new WebGPURenderer({ antialias: false, forceWebGL: query.has('w
 await renderer.init();
 const stage = new SceneStage(renderer);
 await SCENES[wanted](stage);
+if (!query.has('whole')) stage.simplify();
 
 // The controls turn the eye to the origin as they are made, so its aim is noted first.
 const { camera, orbit } = stage;
@@ -71,12 +72,7 @@ window.ptlSurfaceScenes = {
 
 if (!isCapture) {
   document.body.append(renderer.domElement);
-  const fit = (): void => {
-    stage.camera.aspect = innerWidth / innerHeight;
-    stage.camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.max(devicePixelRatio, 1.5));
-    renderer.setSize(innerWidth, innerHeight);
-  };
+  const fit = (): void => stage.resize(innerWidth, innerHeight, Math.max(devicePixelRatio, 1.5));
   fit();
   addEventListener('resize', fit);
   await renderer.setAnimationLoop((milliseconds: number) => {

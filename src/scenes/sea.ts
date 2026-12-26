@@ -65,7 +65,7 @@ export async function sea(stage: SceneStage): Promise<void> {
       material.emissiveNode = weave.colour.mul(vec3(0.42, 0.27, 0.15)).mul(square.mul(1.05).add(0.22));
       material.side = DoubleSide;
     })
-  ];
+  ].flat();
   const [centre, ahead, abeam] = [new Vector3(BERTH[0], 0, BERTH[1]), new Vector3(Math.sin(HEADING), 0, Math.cos(HEADING)), new Vector3(Math.cos(HEADING), 0, -Math.sin(HEADING))];
   const level = (along: number, across: number, seconds: number): number => surge(SWELLS, centre.x + ahead.x * along + abeam.x * across, centre.z + ahead.z * along + abeam.z * across, seconds);
   /** From the world to the ship as she was built, lying level. */
@@ -197,7 +197,7 @@ export async function sea(stage: SceneStage): Promise<void> {
 
   const gulls = flock(random);
   const birds = stage.add(gulls, (material) => { material.colorNode = mix(vec3(0.72, 0.72, 0.7), vec3(0.04, 0.04, 0.045), smoothstep(float(0.78), float(0.88), piece.x)); material.roughness = 0.9; material.side = DoubleSide; }, false);
-  stage.follow((seconds) => { birds.position.set(Math.sin(seconds * 0.12) * 3, Math.sin(seconds * 0.2) * 0.5, Math.cos(seconds * 0.12) * 3 - 3); });
+  stage.follow((seconds) => { for (const part of birds) part.position.set(Math.sin(seconds * 0.12) * 3, Math.sin(seconds * 0.2) * 0.5, Math.cos(seconds * 0.12) * 3 - 3); });
 
   stage.sky('#3a6c9c', '#d9c3a6', '#1a3a44', 0.72, { colour: '#ffdba4', direction: SUN, strength: 0.95, tightness: 10, veils: true }, { colour: '#ffe4c4', shade: '#76839a', amount: 0.95, seed: 33 });
   stage.sun('#ffc27c', 6.6, SUN, [4.5, 2.5, -15], 17, 2, 0.03);

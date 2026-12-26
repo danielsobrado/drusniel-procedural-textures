@@ -35,8 +35,8 @@ export interface GrassColours {
 
 const ROWS = 7;
 
-/** The blade all others are bent from. */
-function straight(rows: number): { points: BufferAttribute; indices: number[] } {
+/** The blade all others are bent from, and simpler versions of it: without its crease, then with fewer and fewer segments. `gap` is the longest of those. */
+function straight(rows: number): { points: BufferAttribute; indices: number[]; versions: Array<{ first: number; count: number; gap: number }> } {
   const points: number[] = [];
   const indices: number[] = [];
   for (let row = 0; row <= rows; row += 1) points.push(-1, row / rows, 0, 0, row / rows, 0, 1, row / rows, 0);
@@ -46,12 +46,25 @@ function straight(rows: number): { points: BufferAttribute; indices: number[] } 
       indices.push(a, a + 1, a + 4, a, a + 4, a + 3);
     }
   }
-  return { points: new BufferAttribute(new Float32Array(points), 3), indices };
+  const versions = [{ first: 0, count: indices.length, gap: 0 }];
+  for (const segments of [rows, Math.ceil(rows / 2), 2]) {
+    if (segments > rows || (versions.length > 1 && segments * 6 >= versions.at(-1)!.count)) continue;
+    const first = indices.length;
+    const stops = Array.from({ length: segments + 1 }, (_, stop) => Math.round(stop / segments * rows));
+    let gap = 0;
+    for (let stop = 0; stop < segments; stop += 1) {
+      const [a, d] = [stops[stop]! * 3, stops[stop + 1]! * 3];
+      gap = Math.max(gap, (d - a) / 3 / rows);
+      indices.push(a, a + 2, d + 2, a, d + 2, d);
+    }
+    versions.push({ first, count: indices.length - first, gap });
+  }
+  return { points: new BufferAttribute(new Float32Array(points), 3), indices, versions };
 }
 
 function sheaf(blades: readonly Blade[], rows: number): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry();
-  const { points, indices } = straight(rows);
+  const { points, indices, versions } = straight(rows);
   geometry.setAttribute('position', points);
   geometry.setIndex(indices);
   const roots = new Float32Array(blades.length * 4);
@@ -67,6 +80,12 @@ function sheaf(blades: readonly Blade[], rows: number): InstancedBufferGeometry 
   const bounds = new Box3();
   const root = new Vector3();
   for (const blade of blades) bounds.expandByPoint(root.set(...blade.root));
+  // A blade bows as the square of its length, which says how far a straight segment strays from it.
+  // Four in five blades are no larger than the one it is reckoned for.
+  const usual = (sizes: Float64Array): number => sizes.sort()[Math.floor(sizes.length * 0.8)] ?? 0;
+  const [bow, crease] = [usual(Float64Array.from(blades, ({ lean, height }) => lean * height)), usual(Float64Array.from(blades, ({ width }) => width * 0.45))];
+  geometry.userData.levels = versions.map(({ first, count, gap }) => ({ first, count, error: gap === 0 ? 0 : Math.max(crease, bow * gap * gap / 4) }));
+  geometry.boundingBox = bounds.clone();
   geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new Sphere());
   return geometry;
 }
