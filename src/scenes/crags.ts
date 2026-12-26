@@ -239,28 +239,17 @@ export function addThorn(into: Sculpture, at: Point, tall: number, girth: number
   into.smooth(first, begin, weld);
 }
 
-/** How one growth of crystals differs from the next. */
-export interface Druse {
-  /** How far they spread from one another, and how stout they are, against the usual. */
-  splay?: number;
-  stout?: number;
-  /** Share of them that have lost their points. */
-  broken?: number;
-  /** 0 keeps the tallest in the middle; 1 strews tall and short alike. */
-  mingled?: number;
-}
-
 /** Crystals that burst from one place, none like its neighbour. `piece` carries [tone, share along, crystal, 0]. */
-export function addCrystals(into: Sculpture, at: Point, reach: number, tall: number, count: number, lean: readonly [number, number], seed: number, { splay: spread = 1, stout = 1, broken = 0, mingled = 0 }: Druse = {}): void {
+export function addCrystals(into: Sculpture, at: Point, reach: number, tall: number, count: number, lean: readonly [number, number], seed: number): void {
   const random = new Random(seed);
   const [side, back, point] = [new Vector3(), new Vector3(), new Vector3()];
   for (let index = 0; index < count; index += 1) {
     const share = index / Math.max(count - 1, 1);
     const angle = index * 2.4 + random.around(0.7);
-    const splay = (0.12 + share * random.between(0.35, 1)) * spread;
+    const splay = 0.12 + share * random.between(0.35, 1);
     const way = new Vector3(Math.cos(angle) * splay + lean[0], 1, Math.sin(angle) * splay + lean[1]).normalize();
-    const long = tall * (1 - share * 0.78 * (1 - mingled)) * random.between(0.65, 1.15) * (mingled === 0 ? 1 : 1 - mingled * 0.75 * ((index * 0.618) % 1));
-    const wide = Math.max(long * random.between(0.09, 0.17) * stout, 0.02);
+    const long = tall * (1 - share * 0.78) * random.between(0.65, 1.15);
+    const wide = Math.max(long * random.between(0.09, 0.17), 0.02);
     side.crossVectors(way, new Vector3(0.3, 0.1, 1)).normalize();
     back.crossVectors(side, way);
     const foot = new Vector3(at[0] + Math.cos(angle) * reach * share, at[1] - long * 0.12, at[2] + Math.sin(angle) * reach * share);
@@ -268,10 +257,7 @@ export function addCrystals(into: Sculpture, at: Point, reach: number, tall: num
     const slant = Array.from({ length: sides }, () => random.between(0.62, 0.92));
     const tone = random.next();
     const ring = Array.from({ length: sides }, (_, corner) => [(corner + random.around(0.28)) / sides * 6.2832, random.between(0.8, 1.15)] as const);
-    // A broken one ends in a slanting face instead of a point.
-    const isBroken = (index * 0.382 + 0.2) % 1 < broken;
-    if (isBroken) for (let corner = 0; corner < sides; corner += 1) slant[corner] = 0.62 + 0.13 * Math.cos(ring[corner]![0] + tone * 6);
-    const tip = foot.clone().addScaledVector(way, long * (isBroken ? 0.62 : 1)).addScaledVector(side, random.around(0.4) * wide);
+    const tip = foot.clone().addScaledVector(way, long).addScaledVector(side, random.around(0.4) * wide);
     const place = (corner: number, along: number): Vector3 => {
       const [turn, out] = ring[corner % sides]!;
       return point.copy(foot).addScaledVector(way, long * along).addScaledVector(side, Math.cos(turn) * out * wide * (1 - along * 0.22)).addScaledVector(back, Math.sin(turn) * out * wide * (1 - along * 0.22));

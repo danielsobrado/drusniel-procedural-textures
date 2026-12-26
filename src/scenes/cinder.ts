@@ -3,7 +3,7 @@ import { float, max, min, mix, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import type { Glow } from './atmosphere';
 import { BEAM, timberBetween } from './carpentry';
-import { addCrag, addCrystals, addThorn, slabForm, type Druse, type Habit } from './crags';
+import { addCrag, addCrystals, addThorn, slabForm, type Habit } from './crags';
 import { blow, heat } from './dust';
 import { FIRE, flame } from './flame';
 import { addTube, curve } from './forms';
@@ -94,12 +94,6 @@ const PINNACLES: readonly Habit[] = [
 ];
 /** Splinters of glass: straight, flat, and struck off at a slant. */
 const SHARDS: readonly Habit[] = [{ flat: 0.38, bend: 0.12, snapped: 0.02 }, { flat: 0.55, bend: 0.2, snapped: 0.3, slope: 1.6 }, { flat: 0.3, bend: 0.4, snapped: 0.012 }];
-/** How each growth of crystals differs, by its number. */
-const GROWTHS: Readonly<Record<number, Druse & { leaning?: number }>> = {
-  1: { mingled: 0.7, splay: 1.25, stout: 1.3 }, 2: { leaning: -0.3, splay: 0.8, stout: 1.1, broken: 0.25 }, 3: { broken: 0.35, stout: 1.35, mingled: 0.35, splay: 0.95 }, 4: { leaning: 0.35, splay: 1.15, broken: 0.2 },
-  5: { mingled: 0.8, splay: 1.4, stout: 1.4 }, 6: { mingled: 0.6, splay: 1.3 }, 7: { mingled: 0.7, splay: 1.3, stout: 1.3, broken: 0.3 }, 8: { leaning: 0.5, splay: 0.5 }, 9: { broken: 0.6, stout: 1.6 }
-};
-
 /** Burnt land under a red sky: a river of fire lights a broken gatehouse from below, and ash comes down on all of it. */
 export async function cinder(stage: SceneStage): Promise<void> {
   const [crust, flow, bark, obsidian] = [
@@ -225,14 +219,14 @@ export async function cinder(stage: SceneStage): Promise<void> {
   timberBetween(beams, inside(-2.1, 1.3, 0.48), inside(1.9, 1.05, 0.5), 0.2, 0.3, 771, charredBeam);
   timberBetween(beams, inside(-2.1, 3.5, 0.48), inside(-0.2, 3.2, 0.5), 0.2, 0.3, 772, charredBeam);
   timberBetween(beams, inside(2.6, 0.1, 2.6), inside(-0.6, 4.6, 0.7), 0.3, 0.34, 773, charredBeam);
-  for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 4.3, 3], [0.5, 0, -1.9, 5.2, 6], [1.5, 0.1, -1.3, 3.2, 8], [-0.2, 0, -1.2, 2.8, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
+  for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 3.8, 3], [0.5, 0, -1.9, 4.6, 6], [1.5, 0.1, -1.3, 2.8, 8], [-0.2, 0, -1.2, 2.5, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
   // Behind the timbers the whole opening is hot air, so that they stand black against it.
-  wisp(stage, inside(0.1, 2.5, -2.9), 6.4, 7.2, [2.6, 0.78, 0.16], 0.62, 91);
-  wisp(stage, inside(0, 1.5, -2.5), 4.4, 3.8, [4.2, 1.7, 0.42], 0.5, 92);
-  stage.lamp('#ff7a2e', 230, inside(0.1, 2.6, -2.4), true, 1.8);
+  wisp(stage, inside(0.1, 2.5, -2.9), 6.4, 7.2, [1.5, 0.42, 0.085], 0.55, 91);
+  wisp(stage, inside(0, 1.5, -2.5), 4.4, 3.8, [2, 0.68, 0.15], 0.42, 92);
+  stage.lamp('#ff7a2e', 175, inside(0.1, 2.6, -2.4), true, 1.8);
   // It spills out over the sill and down the knoll towards whoever comes.
-  stage.lamp('#ff7e34', 135, inside(0.4, 2.1, 4), false, 1.85);
-  glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff7a2c', strength: 0.19, core: 1.3, reach: 7 });
+  stage.lamp('#ff7e34', 100, inside(0.4, 2.1, 4), false, 1.85);
+  glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff7a2c', strength: 0.14, core: 1.2, reach: 7 });
 
   // Trees that burnt standing. The nearest leans over the path to the fire.
   const char = new Sculpture();
@@ -300,17 +294,17 @@ export async function cinder(stage: SceneStage): Promise<void> {
       if (index % 4 === 1 || (index === 0 && first === 0)) addThorn(crags, [px - Math.cos(heading) * stout * 0.5, lie(px, pz) - 0.5, pz - Math.sin(heading) * stout * 0.5], tall * share * 0.56, stout * 0.7, heading + 2.6, 0.45, 1900 + seed * 20 + index, spacing, PINNACLES[(first + index + 1) % 3]!);
     }
   }
-  // Crystals have grown where the heat comes through, and hold it like coals: a low crust of points, a leaning spear, a stand that something has trampled.
-  for (const [x, z, reach, tall, count, seed] of [[-3.3, -9.4, 0.62, 0.95, 24, 1], [6.4, -12.6, 0.6, 2, 12, 2], [8.4, -9.6, 0.6, 1.3, 14, 3], [-10.5, -18.5, 1.15, 3, 15, 4], [14.2, -19, 1.1, 1.3, 22, 5], [2.35, -4.1, 0.2, 0.26, 9, 6], [4.2, 5.6, 0.7, 0.75, 20, 7], [-6, 9.8, 0.35, 1.7, 5, 8], [-9.6, 1.5, 0.55, 1.1, 9, 9]] as const) {
-    addCrystals(lit, [x, lie(x, z) - tall * 0.06, z], reach, tall, count, [random.around(0.25) + (GROWTHS[seed]?.leaning ?? 0), random.around(0.2)], 1600 + seed, GROWTHS[seed]);
-    stage.lamp('#ff5a1c', tall * tall * 0.9 + 0.35, [x, lie(x, z) + tall * 0.75, z + reach * 0.5], false, 2);
-    glows.push({ at: [x, lie(x, z) + tall * 0.42, z], colour: '#ff5a24', strength: 0.009 + tall * 0.003, core: tall * 0.3, reach: tall * 1.5 });
+  // Crystals have grown where the heat comes through, and hold it like coals.
+  for (const [x, z, reach, tall, count, seed] of [[-3.3, -9.4, 0.42, 1.25, 11, 1], [6.4, -12.6, 0.65, 2.1, 13, 2], [8.4, -9.6, 0.5, 1.5, 11, 3], [-10.5, -18.5, 0.9, 3, 12, 4], [14.2, -19, 0.9, 2.6, 11, 5], [2.35, -4.1, 0.16, 0.42, 8, 6], [4.2, 5.6, 0.5, 1.3, 11, 7], [-6, 9.8, 0.6, 1.7, 11, 8], [-9.6, 1.5, 0.5, 1.4, 10, 9]] as const) {
+    addCrystals(lit, [x, lie(x, z), z], reach, tall, count, [random.around(0.25), random.around(0.2)], 1600 + seed);
+    stage.lamp('#ff5a1c', tall * tall * 1.6 + 0.6, [x, lie(x, z) + tall * 0.75, z + reach * 0.5], false, 2);
+    glows.push({ at: [x, lie(x, z) + tall * 0.42, z], colour: '#ff5a24', strength: 0.018 + tall * 0.005, core: tall * 0.3, reach: tall * 1.5 });
   }
   const veinlet = smoothstep(float(0.14), float(0.0), drift(5, 91).abs()).mul(0.5);
   const inner = smoothstep(float(0.85), float(0.05), piece.y);
   stage.add(lit.geometry(), {
     ...wrapped(obsidian, 0.8, 1.2, worldPosition, worldNormal, true), metal: float(0) as unknown as Float, roughness: float(0.18) as unknown as Float, colour: vec3(0.35, 0.03, 0.02) as unknown as Vec3,
-    glow: mix(vec3(0.1, 0.008, 0.008), vec3(1.3, 0.18, 0.018), inner.mul(cloud(3, 93).mul(0.8).add(0.5)).add(veinlet.mul(0.16)).add(piece.x.mul(0.12)).clamp(0, 1)).mul(piece.x.mul(0.5).add(0.6)).mul(worldNormal.dot(vec3(-0.55, 0.45, 0.6)).mul(0.6).add(0.62)) as unknown as Vec3
+    glow: mix(vec3(0.1, 0.008, 0.008), vec3(1.7, 0.27, 0.025), inner.mul(cloud(3, 93).mul(0.8).add(0.5)).add(veinlet.mul(0.16)).add(piece.x.mul(0.12)).clamp(0, 1)).mul(piece.x.mul(0.5).add(0.6)).mul(worldNormal.dot(vec3(-0.55, 0.45, 0.6)).mul(0.6).add(0.62)) as unknown as Vec3
   } as Layer, false);
   for (let index = 0; index < 60; index += 1) {
     const t = random.between(4.4, 8.8);
