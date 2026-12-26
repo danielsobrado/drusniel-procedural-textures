@@ -7,6 +7,9 @@ interface SurfaceScenes {
   photograph(width: number, height: number, oversample: number): Promise<string>;
   /** Turns the eye by degrees from the opening view and sets its distance as a share of the opening one, within the controls' limits. */
   orbit(turn: number, distance: number): { turn: number; distance: number };
+  /** Waits until the scene is drawn as lightly as it will be. */
+  settled(): Promise<void>;
+  drawn(): { triangles: number; calls: number };
 }
 
 declare global {
@@ -63,6 +66,8 @@ controls.enablePan = false;
 
 window.ptlSurfaceScenes = {
   photograph: (width, height, oversample) => stage.photograph(width, height, oversample),
+  settled: () => stage.settled(),
+  drawn: () => stage.drawn(),
   orbit: (turn, distance) => {
     camera.position.copy(opening).sub(aim).multiplyScalar(distance).applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(turn)).add(aim);
     controls.update();
@@ -75,7 +80,10 @@ if (!isCapture) {
   const fit = (): void => stage.resize(innerWidth, innerHeight, Math.max(devicePixelRatio, 1.5));
   fit();
   addEventListener('resize', fit);
+  let before: number | null = null;
   await renderer.setAnimationLoop((milliseconds: number) => {
+    if (before !== null && !query.has('steady')) stage.pass(milliseconds - before);
+    before = milliseconds;
     stage.advance(milliseconds / 1000);
     controls.update();
     stage.render();

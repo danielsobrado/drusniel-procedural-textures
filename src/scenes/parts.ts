@@ -81,6 +81,7 @@ export function shareOut<Dress extends Material>(crowd: InstancedMesh<BufferGeom
     const geometry = new BufferGeometry();
     for (const [name, attribute] of Object.entries(crowd.geometry.attributes)) geometry.setAttribute(name, attribute);
     geometry.setIndex(crowd.geometry.getIndex());
+    geometry.userData = crowd.geometry.userData;
     geometry.setAttribute('lot', new InstancedBufferAttribute(Float32Array.from(bunch), 1));
     const part = new InstancedMesh(geometry, crowd.material, bunch.length);
     for (const [place, index] of bunch.entries()) {

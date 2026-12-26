@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "texture-studio": {
+      "command": "node",
+      "args": ["scripts/mcp/server.mjs"]
+    }
+  }
+}

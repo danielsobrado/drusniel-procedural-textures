@@ -32,6 +32,6 @@ export default defineConfig({
     dedupe: ['three']
   },
   optimizeDeps: {
-    include: ['three', 'three/webgpu', 'three/tsl']
+    include: ['three', 'three/webgpu', 'three/tsl', 'three/addons/libs/meshopt_simplifier.module.js']
   }
 });

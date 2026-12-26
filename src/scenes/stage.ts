@@ -14,6 +14,7 @@ import { bakeLayerTextures, dressSurface, type LayerTextures, type LayerUse } fr
 import { hang, type Air } from './atmosphere';
 import { Detail } from './detail';
 import { cloud, drift, wear, wearing, worldPosition, type Layer } from './layers';
+import { Pace } from './pace';
 import { cutApart, shareOut } from './parts';
 
 export type Triple = readonly [number, number, number];
@@ -95,6 +96,7 @@ export class SceneStage {
    */
   public readonly most = 60_000;
   private detail: Detail | null = null;
+  private readonly pace = new Pace();
   /** Height in pixels of the finished picture. */
   private high = 1080;
   private readonly turning: Mesh[] = [];
@@ -136,6 +138,11 @@ export class SceneStage {
     this.movers.push(move);
     this.isRestless ||= castsShadow;
     move(this.clock.value);
+  }
+
+  /** Tells how many milliseconds the last frame took, so that a machine that cannot keep up is given less to draw. */
+  public pass(milliseconds: number): void {
+    this.pace.tell(milliseconds);
   }
 
   /** Sets the clock. */
@@ -376,7 +383,7 @@ export class SceneStage {
     const { x, z } = this.camera.position;
     for (const sheet of this.turning) sheet.rotation.y = Math.atan2(x - sheet.position.x, z - sheet.position.z);
     this.arrange();
-    this.detail?.choose(this.camera.position, this.high);
+    this.detail?.choose(this.camera.position, this.high, this.pace.coarseness);
     this.pipeline.render();
     // Nothing moves but the eye, so shadows drawn while the scene settles are good for ever.
     // By then every material has been built too, and what lies out of sight can be left out.
@@ -407,6 +414,17 @@ export class SceneStage {
     }
   }
 
+  /** Waits until every coarser version is made and in place. */
+  public async settled(): Promise<void> {
+    await this.detail?.settled();
+  }
+
+  /** What the last frame drew. */
+  public drawn(): { triangles: number; calls: number } {
+    const { triangles, drawCalls } = this.renderer.info.render;
+    return { triangles, calls: drawCalls };
+  }
+
   /** Fits the picture to a window. */
   public resize(width: number, height: number, ratio: number): void {
     this.camera.aspect = width / height;
@@ -419,7 +437,7 @@ export class SceneStage {
   /** Draws one frame off screen, `oversample` times larger each way, and shrinks it to size. */
   public async photograph(width: number, height: number, oversample: number): Promise<string> {
     const [wide, high] = [width * oversample, height * oversample];
-    await this.detail?.settled();
+    await this.settled();
     this.high = height;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(wide, high, false);

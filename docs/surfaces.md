@@ -148,13 +148,33 @@ A surface can be drained of hue for a host that tints it: `weather: { fade: 1, e
   `cobble` (village lane), `dungeon` (crypt), `hall`, `deck` (jetty), `soil` (garden), `snow` (cabin),
   `boulder` (meadow), and one for each biome: `pinewood`, `swamp`, `steppe`, `mist`, `cinder`, `sea`
   and `aurora`. `node scripts/capture-scenes.mjs` saves them. Each is composed for its
-  opening view; some edges show if you orbit far from it.
+  opening view; some edges show if you orbit far from it. `&whole` draws every shape at its finest, and `&steady` keeps the
+  detail from following the speed of the machine.
 - `npm run layers:capture -- --layers moss --amounts 0.5,1` saves layers over six materials on
   walls, a slope and floors. `--sets all` does the named sets.
 - `npm run test:layers` checks in a browser that layers at 0 change nothing, that amounts never
   recompile, and that a host's own nodes can be dressed.
 - `npm run test:surfaces` bakes every preset on software WebGPU and checks operators, seams,
   albedo range, flat channels and determinism. Add `-- --webgl` for the WebGL2 backend.
+
+## Iterating with an MCP client
+
+`.mcp.json` offers `texture-studio`, a Model Context Protocol server for improving scenes and materials by eye. Claude Code finds
+it when started in this folder and asks once whether to use it. Other clients run `node scripts/mcp/server.mjs`.
+
+| Tool | What it does |
+| --- | --- |
+| `list` | Scenes, materials, and the pictures saved so far |
+| `capture_scene` | Photographs a scene from the opening view, or turned and nearer, and saves it under a label |
+| `capture_material` | Bakes a material and saves a lit picture of it |
+| `compare` | Before beside after, how many pixels differ, and the two places that differ most |
+| `measure_scene` | Milliseconds a frame and triangles drawn |
+
+Capture under `before`, change the code, capture under `after`, compare. The source is read afresh for each picture, so nothing is
+restarted. It needs Chrome (or `CHROME_BIN`) and about 2.5 GB of free memory. Pictures go to `artifacts/studio/`, which Git ignores,
+and the browser closes after five minutes without work.
+
+## How they are made
 
 A kernel is one pass. Everything that differs between recipes is a uniform, so each shader
 compiles once and all recipes of a family share it. Do not branch on recipe values in

@@ -34,6 +34,8 @@ export interface GrassColours {
 }
 
 const ROWS = 7;
+/** Among thousands of blades one that strays does not show: what it strays counts for so much less. */
+const LENIENCE = 0.5;
 
 /** The blade all others are bent from, and simpler versions of it: without its crease, then with fewer and fewer segments. `gap` is the longest of those. */
 function straight(rows: number): { points: BufferAttribute; indices: number[]; versions: Array<{ first: number; count: number; gap: number }> } {
@@ -84,7 +86,7 @@ function sheaf(blades: readonly Blade[], rows: number): InstancedBufferGeometry 
   // Four in five blades are no larger than the one it is reckoned for.
   const usual = (sizes: Float64Array): number => sizes.sort()[Math.floor(sizes.length * 0.8)] ?? 0;
   const [bow, crease] = [usual(Float64Array.from(blades, ({ lean, height }) => lean * height)), usual(Float64Array.from(blades, ({ width }) => width * 0.45))];
-  geometry.userData.levels = versions.map(({ first, count, gap }) => ({ first, count, error: gap === 0 ? 0 : Math.max(crease, bow * gap * gap / 4) }));
+  geometry.userData.levels = versions.map(({ first, count, gap }) => ({ first, count, error: gap === 0 ? 0 : Math.max(crease, bow * gap * gap / 4) * LENIENCE }));
   geometry.boundingBox = bounds.clone();
   geometry.boundingSphere = bounds.expandByScalar(1).getBoundingSphere(new Sphere());
   return geometry;

@@ -4,7 +4,7 @@ import type { Order, Shape } from './coarsen';
 /** How far a coarser shape may stray from the true one on screen, in pixels. */
 const STRAY = 0.7;
 /** Where leaves and twigs are thinned out, those left may grow to this many square pixels. */
-const FLECK = 1.4;
+const FLECK = 3;
 /** Distances in metres, on a picture 1080 pixels high, from which each coarser shape will do. */
 const STEPS = [4, 8, 16, 32, 64, 128];
 const HIGH = 1080;
@@ -14,13 +14,16 @@ const HIGHEST = 1620;
 const LEAST = 24;
 /** A crowd's shape made of separate bits, none of more triangles than this on average, is leaf or twig: it is thinned out, not smoothed. */
 const BIT = 40;
-/** Helpers that make coarser shapes while the scene is already on show, and pieces put in place in one frame. */
-const [HELPERS, SWAPS] = [4, 4];
+/** Helpers that make coarser shapes while the scene is already on show. */
+const HELPERS = 3;
 /** What a change of 1 in an attribute counts for, in multiples of the error allowed. Places in a texture are in metres and count in full. */
-const COUNTS: Readonly<Record<string, number>> = { uv: 1, normal: -2.5, local: -3, paint: -4, tint: -1.5, tone: -1.5, fresh: -1.5 };
+const COUNTS: Readonly<Record<string, number>> = { uv: 1, normal: -5, local: -3, paint: -4, tint: -1.5, tone: -1.5, fresh: -1.5 };
 
 /** One version of a shape: where it lies in the index, and how far in metres it strays from the finest. */
 export interface Level { first: number; count: number; error: number }
+
+/** A simpler way to draw every bit of a leafy shape: how much it has to grow to cover as much, and how far in metres it strays. */
+export interface Plain { index: Uint32Array; grown: number; stray: number }
 
 /** Where the eye may go: anywhere up to `reach` metres from `aim`. */
 export interface Roaming { aim: Vector3; reach: number }
@@ -29,7 +32,7 @@ export interface Roaming { aim: Vector3; reach: number }
 interface Piece { geometry: BufferGeometry; bounds: Box3; levels: readonly Level[]; scale: number }
 
 /** Shapes shown by one mesh or by several, for a helper to work on. */
-interface Job { meshes: Mesh[]; geometry: BufferGeometry; order: Order }
+interface Job { meshes: Mesh[]; geometry: BufferGeometry }
 
 const isBent = ({ positionNode, transparent }: Material & { positionNode?: unknown }): boolean => transparent || (positionNode ?? null) !== null;
 
@@ -119,15 +122,15 @@ function bitsOf(index: ArrayLike<number>, vertices: number): { of: Uint32Array; 
     parent[root(index[corner + 1]!)] = first;
     parent[root(index[corner + 2]!)] = first;
   }
-  const numbers = new Map<number, number>();
+  const numbers = new Int32Array(vertices).fill(-1);
   const of = new Uint32Array(index.length / 3);
+  let count = 0;
   for (let triangle = 0; triangle < of.length; triangle += 1) {
     const own = root(index[triangle * 3]!);
-    let number = numbers.get(own);
-    if (number === undefined) numbers.set(own, number = numbers.size);
-    of[triangle] = number;
+    if (numbers[own] === -1) numbers[own] = count++;
+    of[triangle] = numbers[own]!;
   }
-  return { of, count: numbers.size };
+  return { of, count };
 }
 
 /**
@@ -136,6 +139,8 @@ function bitsOf(index: ArrayLike<number>, vertices: number): { of: Uint32Array; 
  */
 function thinOut(geometry: BufferGeometry, bits: { of: Uint32Array; count: number }): { geometry: BufferGeometry; levels: Level[] } {
   const index = geometry.getIndex()!.array;
+  const plain = geometry.userData.plain as Plain | undefined;
+  const [simple, share] = [plain?.index ?? index, plain === undefined ? 1 : plain.index.length / index.length];
   const points = geometry.getAttribute('position').array;
   const vertices = points.length / 3;
   // Where each bit has its middle, and how large they are.
@@ -154,31 +159,33 @@ function thinOut(geometry: BufferGeometry, bits: { of: Uint32Array; count: numbe
     area += b.sub(a).cross(c.sub(a)).length() / 2;
   }
   const mean = area / bits.count;
-  const [indices, moved, taken] = [Array.from(index), [] as number[], [] as number[]];
+  const [versions, moved, taken] = [[index as Uint32Array], [] as number[], [] as number[]];
+  let first = index.length;
   const levels: Level[] = [{ first: 0, count: index.length, error: 0 }];
-  for (let halving = 1; halving <= 4 && bits.count >> halving >= 12; halving += 1) {
+  for (let halving = plain === undefined ? 1 : 0; halving <= 4 && bits.count >> halving >= 12; halving += 1) {
     const every = 2 ** halving;
-    const grown = Math.sqrt(every);
-    const renamed = new Map<number, number>();
-    const first = indices.length;
-    for (const [triangle, bit] of bits.of.entries()) {
+    const grown = Math.sqrt(every) * (plain?.grown ?? 1);
+    const renamed = new Int32Array(vertices).fill(-1);
+    const own: number[] = [];
+    for (let triangle = 0; triangle < simple.length / 3; triangle += 1) {
+      const bit = bits.of[Math.floor(triangle / share)]!;
       // Golden steps spread those that stay evenly through the order they grew in.
       if ((bit * 0.6180339887) % 1 >= 1 / every) continue;
       for (let corner = 0; corner < 3; corner += 1) {
-        const vertex = index[triangle * 3 + corner]!;
-        let copy = renamed.get(vertex);
-        if (copy === undefined) {
-          copy = vertices + taken.push(vertex) - 1;
-          renamed.set(vertex, copy);
+        const vertex = simple[triangle * 3 + corner]!;
+        if (renamed[vertex] === -1) {
+          renamed[vertex] = vertices + taken.push(vertex) - 1;
           for (let axis = 0; axis < 3; axis += 1) {
             const middle = middles[bit * 4 + axis]! / middles[bit * 4 + 3]!;
             moved.push(middle + (points[vertex * 3 + axis]! - middle) * grown);
           }
         }
-        indices.push(copy);
+        own.push(renamed[vertex]!);
       }
     }
-    levels.push({ first, count: indices.length - first, error: mean * every });
+    versions.push(Uint32Array.from(own));
+    levels.push({ first, count: own.length, error: Math.max(halving === 0 ? 0 : mean * every, FLECK * ((plain?.stray ?? 0) / STRAY) ** 2) });
+    first += own.length;
   }
   const other = new BufferGeometry();
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
@@ -190,7 +197,9 @@ function thinOut(geometry: BufferGeometry, bits: { of: Uint32Array; count: numbe
     else for (const [place, vertex] of taken.entries()) for (let item = 0; item < itemSize; item += 1) values[(vertices + place) * itemSize + item] = array[vertex * itemSize + item]!;
     other.setAttribute(name, new BufferAttribute(values, itemSize));
   }
-  other.setIndex(new BufferAttribute(new Uint32Array(indices), 1));
+  const all = new Uint32Array(first);
+  for (const [place, version] of versions.entries()) all.set(version, levels[place]!.first);
+  other.setIndex(new BufferAttribute(all, 1));
   return { geometry: other, levels };
 }
 
@@ -217,7 +226,13 @@ export class Detail {
   public take(meshes: readonly Mesh[]): void {
     const shown = new Map<unknown, Mesh[]>();
     const seen = new Set<BufferGeometry>();
+    const numbered = new Map<unknown, BufferAttribute>();
     for (const mesh of meshes) {
+      if (mesh instanceof InstancedMesh && mesh.geometry.getIndex() === null) {
+        const points = mesh.geometry.getAttribute('position');
+        if (!numbered.has(points)) numbered.set(points, new BufferAttribute(Uint32Array.from({ length: points.count }, (_, vertex) => vertex), 1));
+        mesh.geometry.setIndex(numbered.get(points)!);
+      }
       const index = mesh.geometry.getIndex();
       const given = mesh.geometry.userData.levels as readonly Level[] | undefined;
       if (given !== undefined) this.pieces.set(mesh, { geometry: mesh.geometry, bounds: boundsOf(mesh), levels: given, scale: largest(mesh) });
@@ -241,10 +256,9 @@ export class Detail {
           continue;
         }
       }
-      const order = this.order(together);
-      if (order !== null) jobs.push({ meshes: together, geometry, order });
+      jobs.push({ meshes: together, geometry });
     }
-    this.work = this.employ(jobs.sort((a, b) => b.order.index.length - a.order.index.length));
+    this.work = this.employ(jobs.sort((a, b) => b.geometry.getIndex()!.count - a.geometry.getIndex()!.count));
   }
 
   private thin(crowds: readonly Mesh[], { geometry, levels }: { geometry: BufferGeometry; levels: Level[] }): void {
@@ -270,7 +284,7 @@ export class Detail {
     if (steps.length === 0) return null;
     const { values, weights } = looks(geometry);
     return {
-      index: Uint32Array.from(geometry.getIndex()!.array), positions: Float32Array.from(geometry.getAttribute('position').array), looks: values, weights,
+      index: new Uint32Array(geometry.getIndex()!.array), positions: new Float32Array(geometry.getAttribute('position').array), looks: values, weights,
       errors: steps.map((step) => STRAY * this.pixel(step, HIGH) / scale), isFar: isAlone && steps[0]! <= nearest, isCut: !(meshes[0] instanceof InstancedMesh)
     };
   }
@@ -280,7 +294,9 @@ export class Detail {
       const helper = new Worker(new URL('./coarsen.worker.ts', import.meta.url), { type: 'module' });
       try {
         for (let job = jobs.shift(); job !== undefined; job = jobs.shift()) {
-          const { order } = job;
+          // Asked for one at a time: gathering them all first would hold up the scene and fill the memory.
+          const order = this.order(job.meshes);
+          if (order === null) continue;
           const shapes = await new Promise<Shape[]>((done, fail) => {
             helper.onmessage = ({ data }: MessageEvent<Shape[]>) => done(data);
             helper.onerror = (event) => fail(new Error(event.message));
@@ -318,12 +334,13 @@ export class Detail {
     }
   }
 
-  /** Chooses among the versions of each piece for an eye at `eye` and a picture `high` pixels high. */
-  public choose(eye: Vector3, high: number): void {
-    for (let swaps = 0; swaps < SWAPS && this.ready.length > 0; swaps += 1) this.swap();
+  /** Chooses among the versions of each piece for an eye at `eye` and a picture `high` pixels high; `coarseness` lets them stray that much further. */
+  public choose(eye: Vector3, high: number, coarseness = 1): void {
+    // One a frame, so that putting them in place holds nothing up.
+    if (this.ready.length > 0) this.swap();
     for (const kind of [this.pieces, this.leafy]) {
       for (const { geometry, bounds, levels, scale } of kind.values()) {
-        const pixel = this.pixel(bounds.distanceToPoint(eye), high) / scale;
+        const pixel = this.pixel(bounds.distanceToPoint(eye), high) / scale * coarseness;
         const allowed = kind === this.leafy ? FLECK * pixel ** 2 : STRAY * pixel;
         let level = levels[0]!;
         for (const next of levels) if (next.error <= allowed) level = next;
