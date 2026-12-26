@@ -92,7 +92,7 @@ function bracken(seed: number): BufferGeometry {
     const out = new Vector3(Math.cos(heading), 0, Math.sin(heading));
     const side = new Vector3(-out.z, 0, out.x);
     const spine = (t: number): Vector3 => out.clone().multiplyScalar(reach * t).addScaledVector(side, curl * reach * t * t).addScaledVector(UP, rise * (1.9 * t - 1.45 * t * t));
-    const pairs = 21;
+    const pairs = 17;
     for (let pair = 0; pair <= pairs; pair += 1) {
       const t = 0.16 + 0.84 * pair / pairs;
       const centre = spine(t);
@@ -102,17 +102,19 @@ function bracken(seed: number): BufferGeometry {
         const next = spine(t + 0.84 / pairs);
         leaves.face(leaves.point(centre.clone().addScaledVector(side, 0.0022), 0, 0.1), leaves.point(centre.clone().addScaledVector(side, -0.0022), 0, 0.1), leaves.point(next, 0, 0.1));
       }
-      const length = (0.17 * Math.sin(Math.min((t - 0.1) * 0.92 + 0.16, 1) * Math.PI) ** 0.75 + 0.01) * random.between(0.85, 1.1);
+      // Broad at the foot and narrowing to the tip, with daylight between one leaflet and the next.
+      const length = (0.2 * Math.min(1, 0.62 + (t - 0.16) * 3) * (1 - ((t - 0.16) / 0.86) ** 1.5) ** 0.85 + 0.012) * random.between(0.8, 1.14);
       for (const hand of [-1, 1]) {
-        const away = side.clone().multiplyScalar(hand).addScaledVector(ahead, 0.38 + random.around(0.1)).addScaledVector(UP, -0.1 + random.around(0.12)).normalize();
-        const rib = (s: number): Vector3 => centre.clone().addScaledVector(away, length * s).addScaledVector(UP, -length * 0.3 * s * s);
-        const lobes = Math.max(2, Math.round(length * 74));
+        const away = side.clone().multiplyScalar(hand).addScaledVector(ahead, 0.38 + random.around(0.14)).addScaledVector(UP, -0.02 + random.around(0.24)).normalize();
+        const [sink, shade] = [random.between(0.12, 0.6), random.around(0.22)];
+        const rib = (s: number): Vector3 => centre.clone().addScaledVector(away, length * s).addScaledVector(UP, -length * sink * s * s);
+        const lobes = Math.max(3, Math.round(length * 84));
         const across = new Vector3().crossVectors(away, UP).normalize();
         for (let lobe = 0; lobe < lobes; lobe += 1) {
-          const [s, end] = [lobe / lobes, (lobe + 1.35) / lobes];
-          const long = 0.024 * (1 - s) ** 0.75 + 0.003;
-          const [a, b] = [leaves.point(rib(s), tone, t * 0.35 - 0.1), leaves.point(rib(Math.min(end, 1)), tone, t * 0.35 - 0.1)];
-          for (const edge of [-1, 1]) leaves.face(a, b, leaves.point(rib(Math.min(s + 0.75 / lobes, 1)).addScaledVector(across, edge * long).addScaledVector(UP, -long * 0.5), tone, 0.55 + t * 0.6));
+          const [s, end] = [lobe / lobes, (lobe + 1.1) / lobes];
+          const long = 0.0245 * (1 - s) ** 0.6 * Math.min(length * 9, 1) + 0.0025;
+          const [a, b] = [leaves.point(rib(s), tone, t * 0.32 - 0.18 + shade), leaves.point(rib(Math.min(end, 1)), tone, t * 0.32 - 0.18 + shade)];
+          for (const edge of [-1, 1]) leaves.face(a, b, leaves.point(rib(Math.min(s + 0.75 / lobes, 1)).addScaledVector(across, edge * long).addScaledVector(UP, -long * 0.6), tone, 0.6 + t * 0.6 + shade));
         }
       }
     }

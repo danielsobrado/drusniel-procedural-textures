@@ -209,16 +209,20 @@ export async function pinewood(stage: SceneStage): Promise<void> {
     addBoulder(lode, new Matrix4().makeRotationZ(random.around(0.15)).multiply(new Matrix4().makeRotationY(turn)).multiply(new Matrix4().makeScale(...size)).setPosition(x, lie(x, z) + tall * 0.45, z), wide > 1 ? 150 : 80, rockForm(900 + seed, 12, 0.07), 900 + seed);
     seats.add(x, z, wide * 1.05);
   }
-  // Veins run where two folds of the rock meet: bright metal in the middle, verdigris soaked out on either side.
-  const fold = cloud(1.15, 71).add(drift(3.1, 73).mul(0.16)).add(worldPosition.y.mul(0.12)).abs();
-  const rich = smoothstep(float(-0.25), float(0.25), cloud(0.8, 75));
+  // The ore stands in the rock as a few leaning sheets, one of them thick: bright metal in the middle, and verdigris that has run down from it.
+  const sheets = worldPosition.x.mul(0.8).add(worldPosition.y.mul(0.42)).sub(worldPosition.z.mul(0.43)).div(0.74).add(drift(1.3, 71).mul(0.2)).add(drift(4.2, 73).mul(0.045)).toVar();
+  const rich = smoothstep(float(-0.1), float(0.3), drift(1, 75, vec3(sheets.floor().mul(5.3), 2, worldPosition.y.mul(0.5)) as unknown as Vec3));
+  const aside = sheets.fract().sub(0.5).mul(0.74).toVar();
+  const fold = aside.abs().add(rich.oneMinus().mul(0.09)).toVar();
   const metal = smoothstep(float(0.034), float(0.012), fold.sub(rich.mul(0.018)));
-  const stain = smoothstep(float(0.11), float(0.02), fold.add(drift(9, 77).mul(0.03)).sub(rich.mul(0.05))).mul(0.85);
+  // Rain has drawn the green out below each sheet in streaks, and hardly at all above it.
+  const run = drift(1, 77, vec3(worldPosition.x.mul(11), worldPosition.y.mul(1.3), worldPosition.z.mul(11)) as unknown as Vec3);
+  const stain = smoothstep(run.mul(0.09).add(0.15), float(0.015), aside.negate().max(aside.mul(4)).add(rich.oneMinus().mul(0.12))).mul(0.62);
   const verdigris = tinted(calmed(wrapped(outcrop, 1.35, 1.1), float(0.7) as unknown as Float), 1);
   let host = tinted(wrapped(outcrop, 1.35, 1.1), 0.72);
-  host = mixLayers(host, { ...verdigris, colour: mix(vec3(0.022, 0.12, 0.11), vec3(0.075, 0.27, 0.21), drift(14, 79).mul(0.5).add(0.5)) as unknown as Vec3 }, stain as unknown as Float);
+  host = mixLayers(host, { ...verdigris, colour: mix(vec3(0.035, 0.085, 0.078), vec3(0.085, 0.2, 0.16), drift(14, 79).mul(0.5).add(0.5)) as unknown as Vec3 }, stain as unknown as Float);
   host = mixLayers(host, tinted(wrapped(ore, 0.9, 1.6), vec3(1.5, 1.15, 0.95) as unknown as Vec3), metal as unknown as Float);
-  stage.add(lode.geometry(), await stage.coat(host, [{ ...moss, amount: smoothstep(float(0.3), float(0.85), worldNormal.y.add(cloud(1.7, 27).mul(0.6))).mul(metal.oneMinus()).mul(0.9) as never }]));
+  stage.add(lode.geometry(), await stage.coat(host, [{ ...moss, amount: smoothstep(float(0.5), float(0.8), worldNormal.y.add(cloud(1.7, 27).mul(0.22)).add(drift(9, 29).mul(0.06))).mul(metal.oneMinus()).mul(0.85) as never }]));
 
   // A fallen giant, its root plate torn up, lies rotting on the left.
   const log = new Sculpture();
