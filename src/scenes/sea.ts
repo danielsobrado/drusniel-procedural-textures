@@ -45,7 +45,7 @@ export async function sea(stage: SceneStage): Promise<void> {
   // The ship, built where she rides at rest; the sea then lifts and tips her as one.
   const kit = new Rigging();
   const berth = new Matrix4().makeRotationY(HEADING).setPosition(BERTH[0], -SHIP.draught, BERTH[1]);
-  buildShip(kit, berth, 1.25, 221);
+  buildShip(kit, berth, 1.95, 221);
   const wetted = smoothstep(float(1), float(0.1), worldPosition.y.add(cloud(1.2, 3).mul(0.35)));
   let strakes = tinted(tinted(carved(planks, 1.3), piece.x.mul(0.35).add(0.85) as unknown as Float), wetted.mul(-0.45).add(1) as unknown as Float);
   strakes = { ...strakes, roughness: mix(strakes.roughness, float(0.25), wetted.mul(0.8)) as unknown as Float };
@@ -60,7 +60,9 @@ export async function sea(stage: SceneStage): Promise<void> {
       const weave = carved(canvas, 1.2);
       wear(material, weave);
       // The low sun stands behind the wool and shows through it.
-      material.emissiveNode = weave.colour.mul(vec3(0.42, 0.27, 0.15));
+      // More of it where the cloth is square to the sun, less where a fold or the turn of the belly lies along it: that is what shows it to be full.
+      const square = smoothstep(float(0.1), float(0.85), worldNormal.dot(vec3(...SUN).normalize()).abs());
+      material.emissiveNode = weave.colour.mul(vec3(0.42, 0.27, 0.15)).mul(square.mul(1.05).add(0.22));
       material.side = DoubleSide;
     })
   ];

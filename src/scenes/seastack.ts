@@ -91,7 +91,9 @@ export function burst(stage: SceneStage, foot: Triple, wide: number, high: numbe
   const grain = cloud(5, seed + 17, vec3(fan.mul(wide * 0.9), at.y.mul(high * 0.8).sub(pulse), seed + 5) as unknown as Vec3).mul(0.75).add(cloud(15, seed + 19, vec3(x.mul(wide * 0.7), at.y.mul(high * 0.9).sub(pulse), seed + 6) as unknown as Vec3).mul(at.y.mul(1.3).add(0.4)));
   const body = smoothstep(float(0.2), float(0.95), crest.sub(at.y).mul(1.35).add(streaks.mul(0.5)).add(puffs.mul(0.95)).add(grain).sub(fan.abs().pow(2).mul(0.75))) as unknown as Float;
   material.colorNode = vec3(0.86, 0.84, 0.8).mul(puffs.mul(0.3).add(0.95));
-  material.opacityNode = body.mul(smoothstep(float(1), float(0.45), at.y)).mul(smoothstep(float(1), float(0.7), at.x.sub(0.5).abs().mul(2))).mul(smoothstep(float(0), float(0.38), at.y.add(puffs.mul(0.16)))).mul(amount);
+  // Its foot is as ragged as its crest, or the sheet it is painted on would show as a straight line on the water.
+  const hem = smoothstep(float(0.02), float(0.2), at.y.sub(streaks.mul(0.09).add(grain.mul(0.05)).add(0.06).max(0)));
+  material.opacityNode = body.mul(hem).mul(smoothstep(float(1), float(0.45), at.y)).mul(smoothstep(float(1), float(0.7), at.x.sub(0.5).abs().mul(2))).mul(smoothstep(float(0), float(0.38), at.y.add(puffs.mul(0.16)))).mul(amount);
   const mesh = new Mesh(new PlaneGeometry(wide, high), material);
   mesh.position.set(foot[0], foot[1] + high / 2, foot[2]);
   stage.face(mesh);

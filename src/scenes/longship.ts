@@ -143,9 +143,17 @@ export function buildShip(kit: Rigging, matrix: Matrix4, wind: number, seed: num
   const sailAt = (s: number, v: number): Vector3 => {
     // Fullest a little below the middle, and drawn in where the sheets hold its corners.
     const belly = wind * Math.sin(Math.PI * Math.min(v * 0.86 + 0.06, 1)) ** 0.9 * (1 - (Math.abs(s * 2) ** 2.4) * 0.75);
-    const x = s * wide * (1 - 0.09 * v - 0.04 * Math.sin(v * Math.PI));
+    const x = s * wide * (1 - 0.09 * v - 0.085 * Math.sin(v * Math.PI));
     const flutter = 0.06 * Math.sin(s * 19 + v * 5) * v * (1 - v * 0.4) + 0.08 * fractal(s * 3, v * 3, 0, seed + 7, 3);
-    return new Vector3(x, top - tall * v + 0.36 * v ** 3 * (1 - (s * 2) ** 2), step + 0.2 + belly + flutter + s * brace * 6);
+    // The pull of the wind runs into the lower corners as fans of folds, and into the lashings as short pleats, with the head sagging between them.
+    let folds = 0.03 * Math.cos(s * 17 * Math.PI * 2 + Math.PI) * Math.exp(-v * 7);
+    for (const side of [-1, 1]) {
+      const [aside, above] = [(0.5 - s * side) * wide, (1 - v) * tall];
+      const away = Math.hypot(aside, above);
+      folds += 0.085 * Math.sin(Math.atan2(aside, above) * 13 + side) * Math.min(away * 1.6, 1) * Math.exp(-away * 0.55);
+    }
+    const sag = 0.055 * Math.abs(Math.sin((s + 0.5) * 17 * Math.PI)) * (1 - v) ** 12;
+    return new Vector3(x, top - tall * v - sag + 0.62 * v ** 3 * (1 - (s * 2) ** 2), step + 0.2 + belly + flutter + folds + s * brace * 6);
   };
   const [columns, rows] = [80, 60];
   const [first, start] = [kit.sail.vertexCount, kit.sail.indexCount];
