@@ -219,14 +219,10 @@ export async function cinder(stage: SceneStage): Promise<void> {
   timberBetween(beams, inside(-2.1, 1.3, 0.48), inside(1.9, 1.05, 0.5), 0.2, 0.3, 771, charredBeam);
   timberBetween(beams, inside(-2.1, 3.5, 0.48), inside(-0.2, 3.2, 0.5), 0.2, 0.3, 772, charredBeam);
   timberBetween(beams, inside(2.6, 0.1, 2.6), inside(-0.6, 4.6, 0.7), 0.3, 0.34, 773, charredBeam);
-  for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 3.8, 3], [0.5, 0, -1.9, 4.6, 6], [1.5, 0.1, -1.3, 2.8, 8], [-0.2, 0, -1.2, 2.5, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
-  // Behind the timbers the whole opening is hot air, so that they stand black against it.
-  wisp(stage, inside(0.1, 2.5, -2.9), 6.4, 7.2, [1.5, 0.42, 0.085], 0.55, 91);
-  wisp(stage, inside(0, 1.5, -2.5), 4.4, 3.8, [2, 0.68, 0.15], 0.42, 92);
-  stage.lamp('#ff7a2e', 175, inside(0.1, 2.6, -2.4), true, 1.8);
-  // It spills out over the sill and down the knoll towards whoever comes.
-  stage.lamp('#ff7e34', 100, inside(0.4, 2.1, 4), false, 1.85);
-  glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff7a2c', strength: 0.14, core: 1.2, reach: 7 });
+  for (const [x, y, z, high, seed] of [[-1.1, 0.1, -1.6, 3.2, 3], [0.5, 0, -1.9, 4, 6], [1.5, 0.1, -1.3, 2.4, 8], [-0.2, 0, -1.2, 2.2, 9]] as const) flame(stage, inside(x, y, z), high, FIRE, seed);
+  stage.lamp('#ff7a2e', 150, inside(0.1, 2.6, -2.4), true, 1.8);
+  stage.lamp('#ff7a30', 80, inside(0.4, 1.9, 3.6), false, 1.9);
+  glows.push({ at: inside(0, 2.4, -0.6), colour: '#ff6a26', strength: 0.13, core: 1.1, reach: 6 });
 
   // Trees that burnt standing. The nearest leans over the path to the fire.
   const char = new Sculpture();
