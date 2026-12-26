@@ -11,7 +11,7 @@ import { addTube, addTurned, curve } from './forms';
 import { plantGrass, type Blade } from './grass';
 import { Yard, buildHouse, lantern, raiseYard, slopes, type House, type Opening } from './homestead';
 import { plantConifers, raiseHills } from './horizon';
-import { calmed, carved, cloud, drift, ground, local, mixLayers, paint, piece, raise, tinted, wear, worldNormal, worldPosition, wrapped } from './layers';
+import { calmed, carved, cloud, drift, ground, mixLayers, paint, piece, raise, tinted, wear, worldNormal, worldPosition, wrapped } from './layers';
 import { Random, facets, fractal, smoothstep as step } from './noise';
 import { Sculpture, addBlock, addSnowCap, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
 import type { SceneStage, Triple } from './stage';
@@ -218,22 +218,9 @@ export async function aurora(stage: SceneStage): Promise<void> {
   const crazed = drift(1.7, 75, worldPosition.add(rotten.mul(0.05)) as unknown as Vec3).abs();
   const crack = smoothstep(float(0.03), float(0.004), crazed).mul(smoothstep(float(-0.1), float(0.25), leaves.add(0.15))).toVar();
   const dirt = smoothstep(float(0.28), float(0.6), strata.add(leaves.mul(0.3))).mul(0.55);
-  // Two kinds of ice lie bedded together, tilted: milky, full of old air, and clear, which is dark and lets the eye in. Which of them shows
-  // changes from one broken face to the next, and across a bed in a line.
-  const bedding = worldPosition.y.mul(0.93).add(worldPosition.x.mul(0.3)).sub(worldPosition.z.mul(0.2)).add(cloud(0.22, 81).mul(0.55)).toVar();
-  const beds = drift(1, 83, vec3(bedding.mul(1.15), 5, worldPosition.x.mul(0.05)) as unknown as Vec3).add(drift(1, 85, vec3(bedding.mul(3.4), 9, worldPosition.x.mul(0.08)) as unknown as Vec3).mul(0.45)).toVar();
-  const clearness = smoothstep(float(-0.13), float(0.13), beds.mul(0.5).add(piece.w.sub(0.5).mul(1.35)).add(deepIn.mul(0.4)).add(strata.mul(0.25)).add(rotten.mul(0.035))).toVar();
-  // Within the clear ice hang the pale planes of older breaks; the milky ice is full of bubbles drawn out along the bed.
-  const planes = smoothstep(float(0.09), float(0), drift(0.55, 87, vec3(worldPosition.x.add(worldPosition.y.mul(0.8)), worldPosition.y.mul(0.35), worldPosition.z) as unknown as Vec3).abs()).mul(0.34);
-  const beaded = smoothstep(float(0.15), float(0.55), drift(1, 89, vec3(worldPosition.x.mul(5), bedding.mul(17), worldPosition.z.mul(5)) as unknown as Vec3));
-  const milky = mix(vec3(0.42, 0.53, 0.59), vec3(0.64, 0.74, 0.78), beaded).mul(blue.colour.g.mul(0.4).add(0.8));
-  const glassy = mix(vec3(0.035, 0.16, 0.245), vec3(0.17, 0.38, 0.47), planes.add(fresh.oneMinus().mul(0.22)));
-  // Grit lies on the beds in thin lines, and every sharp edge is bruised white.
-  const grit = smoothstep(float(0.035), float(0.008), beds.abs()).mul(smoothstep(float(-0.1), float(0.3), cloud(0.6, 91))).mul(0.6);
-  const bruise = smoothstep(float(0.075), float(0.0), local.z.add(rotten.mul(0.03))).mul(smoothstep(float(0.02), float(0), piece.z)).mul(0.6);
-  const clean = mix(milky, glassy, clearness).mul(leaves.mul(mix(float(0.3), float(0.27), clearness)).add(1)).mul(rotten.mul(clearness.oneMinus()).mul(0.4).add(1));
-  const body = mix(mix(clean, vec3(0.14, 0.17, 0.18), max(dirt.mul(0.6), grit)), vec3(0.62, 0.73, 0.78), max(crack.mul(0.6), bruise));
-  const split = raise({ ...calmed(blue, mix(float(0.3), float(0.08), clearness) as unknown as Float), colour: body as unknown as Vec3, roughness: mix(float(0.78), float(0.29), clearness).add(max(crack, bruise).mul(0.35)).add(rotten.mul(0.12)).clamp(0.12, 1) as unknown as Float }, leaves.mul(mix(float(0.013), float(0.004), clearness)).add(rotten.mul(mix(float(0.009), float(0.001), clearness))).sub(crack.mul(0.02)).add(beds.mul(0.02)) as unknown as Float);
+  const clean = mix(vec3(0.5, 0.61, 0.67), vec3(0.05, 0.2, 0.31), fresh).mul(blue.colour.g.mul(0.5).add(0.72)).mul(leaves.mul(0.42).add(1)).mul(rotten.mul(0.4).add(1));
+  const body = mix(mix(clean, vec3(0.14, 0.17, 0.18), dirt), vec3(0.62, 0.73, 0.78), crack.mul(0.75));
+  const split = raise({ ...calmed(blue, float(0.35) as unknown as Float), colour: body as unknown as Vec3, roughness: mix(float(0.78), float(0.36), fresh).add(rotten.mul(0.25)).clamp(0.2, 1) as unknown as Float }, leaves.mul(0.028).add(rotten.mul(0.011)).sub(crack.mul(0.03)) as unknown as Float);
   const laden = smoothstep(float(0.44), float(0.62), worldNormal.y.add(cloud(1.1, 9).mul(0.18)).add(drift(7, 3).mul(0.05)));
   const capped = max(laden, smoothstep(float(0.05), float(0.11), piece.z.add(drift(1.3, 77).mul(0.03))));
   const glacier = mixLayers(split, white, capped as unknown as Float);
@@ -241,7 +228,7 @@ export async function aurora(stage: SceneStage): Promise<void> {
     wear(material, glacier);
     // Light that has gone some way into old ice comes out of it blue, and the sky's own light catches along the brink.
     const rim = smoothstep(float(0.86), float(1), piece.y).mul(smoothstep(float(0.02), float(0), piece.z)).mul(steepness);
-    material.emissiveNode = vec3(0.002, 0.042, 0.075).mul(deepIn.mul(1.3).add(clearness.mul(0.45)).add(fresh.mul(0.15))).mul(leaves.mul(0.9).add(rotten.mul(0.5)).add(0.85).clamp(0.1, 1.7)).add(vec3(0.02, 0.16, 0.1).mul(rim)).mul(capped.oneMinus()).add(vec3(0.001, 0.02, 0.032).mul(capped));
+    material.emissiveNode = vec3(0.002, 0.042, 0.075).mul(deepIn.mul(1.5).add(fresh.mul(0.5))).mul(leaves.mul(0.9).add(rotten.mul(0.5)).add(0.85).clamp(0.1, 1.7)).add(vec3(0.02, 0.16, 0.1).mul(rim)).mul(capped.oneMinus()).add(vec3(0.001, 0.02, 0.032).mul(capped));
   });
   // The fallen pieces are clear old ice, dusted on top, with a paler bruise here and there.
   const bruised = smoothstep(float(-0.15), float(0.35), cloud(1.6, 29)).mul(0.75).add(0.1);
