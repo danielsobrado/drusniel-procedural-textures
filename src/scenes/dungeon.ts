@@ -452,11 +452,11 @@ export async function dungeon(stage: SceneStage): Promise<void> {
   const soaked = smoothstep(float(0.05), float(0.006), worldPosition.y.add(cloud(4, 61).mul(0.014))).toVar() as unknown as Float;
   flag = { ...tinted(flag, soaked.mul(-0.5).add(1) as unknown as Float), roughness: mix(flag.roughness, float(0.16), soaked.mul(0.85)) as unknown as Float };
   const flags = stage.add(paving.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }, { ...moss, amount: lit.mul(0.42).add(smoothstep(float(2.4), float(4.6), abs(worldPosition.x)).mul(grown).mul(0.6)).add(grown.mul(0.08)) as never }]));
-  stage.add(fore.floor.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }]), false).layers.set(SUBMERGED);
+  stage.add(fore.floor.geometry(), await stage.coat(flag, [{ layer: 'dirt', amount: 0.4 }]), false, SUBMERGED);
   const silt = tinted(wrapped(loam, 1.3), vec3(0.5, 0.55, 0.55) as unknown as Vec3);
-  flags.layers.set(SUBMERGED);
+  for (const part of flags) part.layers.set(SUBMERGED);
   const mud = stage.add(terrain({ x: [-HALF - 0.4, HALF + 0.4], z: [BACK - 0.4, 5.6] }, 300, 400, soilHeight, 1.4), await stage.coat(silt, [{ ...moss, amount: lit.mul(0.6).add(0.1) as never }]));
-  mud.layers.set(SUBMERGED);
+  for (const part of mud) part.layers.set(SUBMERGED);
   stage.add(rubble.geometry(), await stage.coat(tinted(wrapped(stone, 1.2, 1.4), piece.x.mul(0.6).add(0.75) as unknown as Float), [{ layer: 'dirt', amount: 0.45 }, { ...moss, amount: lit.mul(0.4).add(0.1) as never }]));
   stage.add(roots.geometry(), raise(tinted(carved(bark, 1.5, 1.5), vec3(0.5, 0.52, 0.52) as unknown as Vec3), drift(1, 5, worldPosition.mul(vec3(60, 9, 60)) as unknown as Vec3).mul(0.003) as unknown as Float));
 

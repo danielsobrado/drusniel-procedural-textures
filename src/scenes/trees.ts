@@ -3,6 +3,7 @@ import {
 } from 'three/webgpu';
 import { attribute, float, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
+import type { Plain } from './detail';
 import { addTube } from './forms';
 import { cloud, drift, wear, worldPosition, type Layer } from './layers';
 import { Random, fractal } from './noise';
@@ -189,6 +190,7 @@ export function growTree(form: TreeForm, seed: number): Tree {
   const normals = new Float32Array(count * 6 * 3);
   const tints = new Float32Array(count * 6 * 3);
   const indices = new Uint32Array(count * 12);
+  const plain = new Uint32Array(count * 6);
   const [centre, along, across, face, spot, outward] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   let leaf = 0;
   for (const spray of sprays) {
@@ -218,6 +220,7 @@ export function growTree(form: TreeForm, seed: number): Tree {
         tints.set([tone, away / spray.reach, deep], at * 3);
       }
       indices.set([0, 2, 1, 1, 2, 4, 1, 4, 3, 3, 4, 5].map((corner) => first + corner), leaf * 12);
+      plain.set([0, 4, 1, 1, 4, 5].map((corner) => first + corner), leaf * 6);
       leaf += 1;
     }
   }
@@ -226,6 +229,8 @@ export function growTree(form: TreeForm, seed: number): Tree {
   leaves.setAttribute('normal', new BufferAttribute(normals, 3));
   leaves.setAttribute('tint', new BufferAttribute(tints, 3));
   leaves.setIndex(new BufferAttribute(indices, 1));
+  // Two triangles make three quarters of a leaf, and lie flat where the whole one bends.
+  leaves.userData.plain = { index: plain, grown: 1.16, stray: form.leafMetres * 0.1 } satisfies Plain;
   return { wood: wood.geometry(), leaves };
 }
 

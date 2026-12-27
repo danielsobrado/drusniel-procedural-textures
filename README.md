@@ -6,11 +6,27 @@ A realtime Three.js material playground for building layered procedural surfaces
 
 **npm runtime library:** [PTL Runtime documentation](docs/runtime-package-README.md) : installation, Three.js integration, WebGPU/WebGL backends, recipes, self-contained or externally resolved texture fields, resolver ownership, versioning, testing, and manual npm publishing.
 
-## V0.4 surfaces
+**Gallery:** [the V0.4 scenes at full size](docs/gallery/v0-4/README.md).
 
-V0.4 adds a multi-pass surface baker with 44 repeating materials: brick, stone, roofs, thatch, timber, rock, ground, snow, ice, moss, leaves, and the Elenoria and Umbra'kor sets. It is a separate runtime entry point, `@drusniel/ptl-runtime/surface`. See [Surfaces](docs/surfaces.md).
+## V0.4 surfaces, layers and scenes
 
-![A selection of V0.4 surfaces](docs/images/v0-4-surfaces.jpg)
+A baker that draws whole materials in code, coverings to lay over them, and fourteen scenes built from both.
+
+- **98 repeating materials:** brick, stone, roofs, thatch, timber, rock, ground, snow, ice, moss, bark, bone, cloth and lava.
+  Each one closes at its edges and gives colour, normal, roughness, height and shade.
+- **14 layers:** moss, lichen, dirt, streaks, damp, wear, soot, bleach, snow, frost, wet, sand, litter and rust, laid over any
+  material and changed live. They work on WebGPU and WebGL2.
+- **14 scenes,** from a village lane and a crypt to pine woods, mist isles, a burnt land and the open sea. Nothing in them is a
+  photograph or a downloaded model.
+- **Levels of detail:** scenes are drawn in parts, and each part has only as many triangles as its distance and shape ask for.
+  Machines that cannot keep up are given less to draw.
+
+They are separate runtime entry points, `@drusniel/ptl-runtime/surface` and `@drusniel/ptl-runtime/layers`. See
+[Surfaces](docs/surfaces.md) and the [release notes](docs/releases/v0.4.0.md).
+
+![V0.4: the great hall, mist isles, a burnt land, the open sea, a pine wood and a winter cabin](docs/images/v0-4-showcase.jpg)
+
+![Eighteen of the V0.4 materials](docs/images/v0-4-materials.jpg)
 
 ## V0.3.2 showcase
 
