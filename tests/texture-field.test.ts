@@ -198,7 +198,7 @@ describe('texture fields', () => {
     }));
     expect(TEXTURE_LIBRARY_ASSETS.every((asset) => asset.tileable && asset.colorSpace === 'linear')).toBe(true);
     expect(TEXTURE_LIBRARY_ASSETS.every((asset) => (
-      asset.license === 'Apache-2.0' &&
+      asset.license === 'CC-BY-NC-ND-4.0' &&
       asset.provenance === 'deterministic-project-generator-v1' &&
       asset.source === 'scripts/generate-texture-library.mjs'
     ))).toBe(true);

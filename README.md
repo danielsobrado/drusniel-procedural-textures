@@ -201,13 +201,13 @@ Build and verify the staged npm tarball through a clean external TypeScript cons
 npm run test:runtime-package
 ```
 
-The root Lab package remains private. `npm run build:runtime-package` stages only runtime JavaScript, declarations, package documentation, and the Apache-2.0 license under `dist-runtime-package/`; Three.js remains external and is declared as a peer dependency. Runtime publication is manual and independent from GitHub Pages:
+The root Lab package remains private. `npm run build:runtime-package` stages only runtime JavaScript, declarations, package documentation, and the CC BY-NC-ND 4.0 license under `dist-runtime-package/`; Three.js remains external and is declared as a peer dependency. Runtime publication is manual and independent from GitHub Pages:
 
 ```bash
 npm run publish:runtime
 ```
 
-Runtime publication is enabled in `config/runtime-package.yaml` under Apache-2.0. Publishing still happens only when `npm run publish:runtime` is invoked manually. Texture-bearing recipes work with no asset installation through deterministic generated fields included as runtime code. For exact Lab fidelity, the Apache-2.0 KTX2 catalog can be hosted separately and returned through `TextureResolver.resolve()`; the runtime selects a supplied resolver automatically.
+Runtime publication is enabled in `config/runtime-package.yaml` under CC BY-NC-ND 4.0. Publishing still happens only when `npm run publish:runtime` is invoked manually. Texture-bearing recipes work with no asset installation through deterministic generated fields included as runtime code. For exact Lab fidelity, the CC BY-NC-ND 4.0 KTX2 catalog can be hosted separately and returned through `TextureResolver.resolve()`; the runtime selects a supplied resolver automatically.
 
 The texture catalog is version 2: 117 stable field IDs are stored in 41 RGBA-packed, mipmapped UASTC/Zstd KTX2 files. Referenced packs are 1024², long-tail packs are 512², and the complete encoded library is capped at 48 MiB. See [Texture library](docs/texture-library.md) for generation and provenance.
 

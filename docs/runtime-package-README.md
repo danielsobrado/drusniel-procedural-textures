@@ -2,7 +2,7 @@
 
 Portable, deterministic procedural materials exported by Procedural Texture Lab for Three.js.
 
-> Status: stable V0.3. The runtime package is staged as `@drusniel/ptl-runtime` and licensed under Apache-2.0. Recipe compatibility is versioned independently from the npm package version.
+> Status: stable V0.3. The runtime package is staged as `@drusniel/ptl-runtime` and licensed under CC BY-NC-ND 4.0. Recipe compatibility is versioned independently from the npm package version.
 
 ## What the package is
 
@@ -32,9 +32,9 @@ The npm package contains runtime JavaScript, TypeScript declarations, and a dete
 
 ## License
 
-`@drusniel/ptl-runtime` is licensed under the Apache License 2.0. The repository root `LICENSE` file is copied into the staged npm package during `npm run build:runtime-package`.
+`@drusniel/ptl-runtime` is licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International License (CC BY-NC-ND 4.0). The repository root `LICENSE` file is copied into the staged npm package during `npm run build:runtime-package`.
 
-The code-generated fallback and Lab KTX2 texture-field assets are licensed under Apache-2.0. The KTX2 bytes are not embedded in this npm package; applications may host them separately for exact Lab fidelity.
+The code-generated fallback and Lab KTX2 texture-field assets are licensed under CC BY-NC-ND 4.0. The KTX2 bytes are not embedded in this npm package; applications may host them separately for exact Lab fidelity.
 
 ## Installation
 
@@ -465,15 +465,15 @@ The Lab field catalog includes families such as `cracks`, `marble`, `perlin`, `r
 
 ```text
 @drusniel/ptl-runtime
-  Apache-2.0 code, types, algorithms, graph, simulations
+  CC BY-NC-ND 4.0 code, types, algorithms, graph, simulations
   deterministic generated texture fields (no asset requests)
 
 Lab/host texture assets
-  Apache-2.0 KTX2/PNG/etc. bytes addressed by stable dependency id
+  CC BY-NC-ND 4.0 KTX2/PNG/etc. bytes addressed by stable dependency id
   hosted separately from the code-only npm tarball
 ```
 
-The current Lab catalog records `deterministic-project-generator-v1` provenance and Apache-2.0 licensing for every field. The runtime package deliberately excludes the KTX2 bytes for package-size and host-deployment reasons, not rights restrictions. Packed resolvers must return the catalog's physical channel as shown above. Without them, the generated source keeps the recipe functional but is not pixel-identical to the Lab assets.
+The current Lab catalog records `deterministic-project-generator-v1` provenance and CC BY-NC-ND 4.0 licensing for every field. The runtime package deliberately excludes the KTX2 bytes for package-size and host-deployment reasons, not rights restrictions. Packed resolvers must return the catalog's physical channel as shown above. Without them, the generated source keeps the recipe functional but is not pixel-identical to the Lab assets.
 
 ## Simulation-backed materials
 
@@ -620,7 +620,7 @@ The staged npm package is written to:
 dist-runtime-package/
 ```
 
-It contains the compiled ES module, TypeScript declarations, this README, generated package metadata, and the Apache-2.0 `LICENSE` file.
+It contains the compiled ES module, TypeScript declarations, this README, generated package metadata, and the CC BY-NC-ND 4.0 `LICENSE` file.
 
 The package builder checks size budgets and forbidden Lab markers. The consumer test installs the staged package into a clean external TypeScript project rather than importing Lab source files.
 
@@ -641,7 +641,7 @@ npm run publish:runtime
 Publication is enabled in `config/runtime-package.yaml` with:
 
 ```yaml
-license: "Apache-2.0"
+license: "CC-BY-NC-ND-4.0"
 publishable: true
 ```
 
@@ -705,7 +705,7 @@ Before shipping a PTL material in another project:
 Before publishing an npm release:
 
 - confirm the npm scope/name;
-- keep the runtime code under Apache-2.0;
+- keep the runtime code under CC BY-NC-ND 4.0;
 - review optional texture-pack redistribution rights separately;
 - run `npm run release:check`;
 - run `npm run test:runtime-package`;

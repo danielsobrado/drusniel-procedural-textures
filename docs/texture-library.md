@@ -27,11 +27,11 @@ The generator uses single-threaded deterministic UASTC RDO at quality 2 and Zsta
 
 ## License
 
-The generator and all outputs it deterministically creates are original project assets covered by the repository's Apache License 2.0. Every catalog entry records:
+The generator and all outputs it deterministically creates are original project assets covered by the repository's CC BY-NC-ND 4.0 license. Every catalog entry records:
 
 ```text
 provenance: deterministic-project-generator-v1
-license: Apache-2.0
+license: CC-BY-NC-ND-4.0
 source: scripts/generate-texture-library.mjs
 ```
 
@@ -43,4 +43,4 @@ The Runtime Package is self-contained by default: when no `TextureResolver` is s
 
 For exact Lab fidelity, the Runtime Package accepts either a bare Three.js texture or `{ texture, channel }` from `TextureResolver.resolve()`. Catalog-backed resolvers cache by packed file and return the physical channel for the requested stable ID. This lets Material Recipes keep their stable IDs and logical channel data while using the packed library correctly.
 
-The KTX2 bytes are not embedded in the npm tarball. They are Apache-2.0 and may be hosted or packaged separately; exclusion keeps the Runtime Package small and leaves asset URL and renderer-support setup with the host application. Use `textureFieldSource: 'external'` to require them, or the default `auto` policy to use a resolver when present and generated fields otherwise.
+The KTX2 bytes are not embedded in the npm tarball. They are CC BY-NC-ND 4.0 and may be hosted or packaged separately; exclusion keeps the Runtime Package small and leaves asset URL and renderer-support setup with the host application. Use `textureFieldSource: 'external'` to require them, or the default `auto` policy to use a resolver when present and generated fields otherwise.

@@ -46,7 +46,7 @@ defaults:
   tileable: true
   usages: ["height", "mask", "roughness", "color"]
   provenance: "deterministic-project-generator-v1"
-  license: "Apache-2.0"
+  license: "CC-BY-NC-ND-4.0"
   source: "scripts/generate-texture-library.mjs"
 families:
   - id: "cracks"
