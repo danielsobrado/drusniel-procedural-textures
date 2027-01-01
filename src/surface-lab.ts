@@ -38,7 +38,7 @@ function element<Type extends HTMLElement>(id: string): Type {
 }
 
 const query = new URLSearchParams(location.search);
-const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: query.has('webgl'), trackTimestamp: query.has('time') });
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: query.has('webgl') });
 await renderer.init();
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -127,8 +127,9 @@ async function time(width: number, height: number): Promise<number | null> {
   const samples: number[] = [];
   renderer.setRenderTarget(target);
   for (let frame = 0; frame < 60; frame += 1) {
+    const timer = renderer.backend.beginTimer();
     draw();
-    const spent = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+    const spent = (await renderer.backend.endTimer(timer))?.delta;
     if (frame >= 20 && typeof spent === 'number' && spent > 0) samples.push(spent);
   }
   renderer.setRenderTarget(null);

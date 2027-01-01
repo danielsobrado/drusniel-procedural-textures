@@ -27,6 +27,7 @@
     }
   },
   "scripts": {
+    "screenshots": "node scripts/screenshots.mjs",
     "textures:generate": "node scripts/generate-texture-library.mjs",
     "prepare:textures": "node scripts/sync-texture-library.mjs",
     "predev": "npm run prepare:textures",
@@ -72,11 +73,11 @@
     "three": ">=0.187.0 <1"
   },
   "devDependencies": {
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "gh-pages": "^6.3.0",
     "gltf-validator": "2.0.0-dev.3.10",
     "playwright": "1.62.1",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "typescript": "7.0.2",
     "vite": "8.2.1",
     "vitest": "4.1.11",

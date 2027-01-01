@@ -59,7 +59,7 @@ function synchronizeCloneUuids(source: THREE.Object3D, clone: THREE.Object3D): v
   for (let index = 0; index < sourceObjects.length; index += 1) {
     const sourceObject = sourceObjects[index];
     const cloneObject = cloneObjects[index];
-    if (sourceObject !== undefined && cloneObject !== undefined) cloneObject.uuid = sourceObject.uuid;
+    if (sourceObject !== undefined && cloneObject !== undefined) Object.assign(cloneObject, { uuid: sourceObject.uuid });
   }
 }
 

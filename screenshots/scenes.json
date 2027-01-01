@@ -1,0 +1,16 @@
+{
+  "village-lane": { "shows": "A cobbled village lane", "shot": {"scene": "cobble"} },
+  "crypt": { "shows": "A crypt", "shot": {"scene": "dungeon"} },
+  "great-hall": { "shows": "A great hall", "shot": {"scene": "hall"} },
+  "jetty": { "shows": "A jetty of old boards", "shot": {"scene": "deck"} },
+  "garden": { "shows": "Garden soil", "shot": {"scene": "soil"} },
+  "winter-cabin": { "shows": "A cabin in snow", "shot": {"scene": "snow"} },
+  "meadow": { "shows": "A boulder in a meadow", "shot": {"scene": "boulder"} },
+  "pinewood": { "shows": "A pine wood", "shot": {"scene": "pinewood"} },
+  "drowned-wood": { "shows": "A swamp", "shot": {"scene": "swamp"} },
+  "golden-steppe": { "shows": "A dry steppe", "shot": {"scene": "steppe"} },
+  "mist-isles": { "shows": "Isles in mist", "shot": {"scene": "mist"} },
+  "cinder-land": { "shows": "Volcanic cinder land", "shot": {"scene": "cinder"} },
+  "open-sea": { "shows": "The open sea", "shot": {"scene": "sea"} },
+  "frozen-north": { "shows": "Ice under northern lights", "shot": {"scene": "aurora"} }
+}
