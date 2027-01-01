@@ -44,6 +44,16 @@ const coordinateKernel = defineKernel({
   build: ({ at }) => vec4(at, 0, 1)
 });
 
+/** Its second output is gathered in a variable, as the roof's is. */
+const gatheredKernel = defineKernel({
+  name: 'check-gathered', inputs: [], outputs: 2, parameters: { value: 'float' },
+  build({ parameter }) {
+    const gathered = vec4(0).toVar();
+    gathered.assign(gathered.add(parameter.value));
+    return [vec4(0), gathered];
+  }
+});
+
 export interface NumericCheck {
   name: string;
   error: number;
@@ -55,8 +65,9 @@ export async function runNumericChecks(renderer: WebGPURenderer): Promise<Numeri
   const runner = new KernelRunner(renderer);
   const target = createFieldTarget(SIZE, 1);
   const source = createFieldTarget(SIZE, 1);
-  const largest = async (channels: readonly number[], expected = 0): Promise<number> => {
-    const raw = await renderer.readRenderTargetPixelsAsync(target, 0, 0, SIZE, SIZE) as unknown as Uint16Array;
+  const pair = createFieldTarget(SIZE, 2);
+  const largest = async (channels: readonly number[], expected = 0, from = target, output = 0): Promise<number> => {
+    const raw = await renderer.readRenderTargetPixelsAsync(from, 0, 0, SIZE, SIZE, output) as unknown as Uint16Array;
     let worst = 0;
     raw.forEach((value, index) => {
       if (channels.includes(index % 4)) worst = Math.max(worst, Math.abs(DataUtils.fromHalfFloat(value) - expected));
@@ -78,10 +89,13 @@ export async function runNumericChecks(renderer: WebGPURenderer): Promise<Numeri
     await runner.run(coordinateKernel, source, {}, {});
     await runner.run(orientationKernel, target, { source: input }, {});
     checks.push({ name: 'a pass reads the texel it was written to', error: await largest([0, 1]), tolerance: 0.001 });
+    await runner.run(gatheredKernel, pair, {}, { value: 0.375 });
+    checks.push({ name: 'a later output keeps what it gathered', error: await largest([0, 1, 2, 3], 0.375, pair, 1), tolerance: 0.001 });
     return checks;
   } finally {
     runner.dispose();
     target.dispose();
     source.dispose();
+    pair.dispose();
   }
 }

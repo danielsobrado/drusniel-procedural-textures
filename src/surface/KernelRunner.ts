@@ -4,7 +4,7 @@ import {
   UnsignedByteType, type Node, type Texture, type TextureNode, type UniformNode,
   type WebGPURenderer, Vector2, Vector3
 } from 'three/webgpu';
-import { Fn, float, outputStruct, property, texture, uniform, uv } from 'three/tsl';
+import { Fn, float, outputStruct, struct, texture, uniform, uv } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from './nodes/types';
 
 export type ParameterValue = number | readonly [number, number] | readonly [number, number, number];
@@ -168,19 +168,20 @@ export class KernelRunner {
       parameterNodes[name] = node;
     }
 
-    // Later outputs travel through properties: only the first can be the function's own result.
-    const extra = Array.from({ length: kernel.outputs - 1 }, (_, index) => property('vec4', `ptlOutput${index + 1}`));
-    const first = Fn(() => {
-      const result = kernel.build({
+    // Every output is returned. Written to properties instead, all but the first would lose what they are made of:
+    // three.js drops assignments whose reader it has not met yet.
+    const names = Array.from({ length: kernel.outputs }, (_, index) => `output${index}`);
+    const Outputs = struct(Object.fromEntries(names.map((name) => [name, 'vec4'])));
+    const result = Fn(() => {
+      const built = kernel.build({
         at: uv() as Vec2,
         texel: texel as unknown as Float,
         input: samplers,
         parameter: parameterNodes as never
       });
-      const outputs = (Array.isArray(result) ? result : [result]) as readonly Vec4[];
+      const outputs = (Array.isArray(built) ? built : [built]) as readonly Vec4[];
       if (outputs.length !== kernel.outputs) throw new Error(`Kernel ${kernel.name} must return ${kernel.outputs} outputs.`);
-      extra.forEach((node, index) => { node.assign(outputs[index + 1]!); });
-      return outputs[0]!;
+      return kernel.outputs === 1 ? outputs[0]! : Outputs(...outputs);
     })() as Vec4;
     const material = new NodeMaterial();
     material.name = `PTL ${kernel.name}`;
@@ -188,8 +189,8 @@ export class KernelRunner {
     material.depthTest = false;
     material.depthWrite = false;
     material.fragmentNode = kernel.outputs === 1
-      ? first
-      : (outputStruct as unknown as (...members: Node[]) => Vec4)(first, ...extra);
+      ? result
+      : (outputStruct as unknown as (...members: Node[]) => Vec4)(...names.map((name) => result.get(name)));
     return { material, texel, inputs, parameters };
   }
 
