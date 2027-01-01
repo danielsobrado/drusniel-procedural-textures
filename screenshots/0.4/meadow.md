@@ -4,7 +4,7 @@
 
 A boulder in a meadow.
 
-Version 0.4, commit 44fbb2b2b with changes not yet committed, 1920 × 1080, drawn by WebGPU, twice oversampled.
+Version 0.4, commit 961e412d7, 1920 × 1080, drawn by WebGPU, twice oversampled.
 
 Take it again:
 

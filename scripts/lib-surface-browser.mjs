@@ -34,6 +34,8 @@ export async function withSurfaceLab(work, { webgl = false, port = DEFAULT_PORT,
     const url = `http://${HOST}:${port}/surface-lab.html?capture${webgl ? '&webgl' : ''}${query}`;
     await waitForServer(url);
     browser = await chromium.launch({
+      // The full Chromium: Playwright's headless shell may have no WebGPU.
+      channel: 'chromium',
       executablePath: process.env.CHROME_BIN,
       args: process.argv.includes('--native') ? NATIVE_ARGS : SOFTWARE_ARGS
     });
