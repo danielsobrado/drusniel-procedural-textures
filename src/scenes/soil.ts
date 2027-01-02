@@ -11,7 +11,8 @@ import { cloud, cover, drift, ground, mixLayers, paint, piece, tinted, worldPosi
 import { Random, fractal, smoothstep as step } from '../shapes/noise';
 import { Sculpture, addBlock, addStone, groundAndPatch, terrain } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
-import { basket, handcart, pail, woodpile } from './stores';
+import { basket } from '../shapes/basket';
+import { handcart, pail, woodpile } from './stores';
 import { wattle } from '../shapes/wattle';
 import { growTree } from '../shapes/tree';
 import { plantTrees } from './trees';

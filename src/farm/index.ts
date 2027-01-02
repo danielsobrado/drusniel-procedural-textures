@@ -1,9 +1,10 @@
 import { beanFrame, cabbages, flax, gourds, grain, greens, leeks, type Fineness } from './crops';
+import { clods, harvestBasket, scarecrow, shoots, spade, stook } from './fieldwork';
 import type { FarmMesh } from './Growth';
 import { grapevine, hedge, orchardTree, wattleLength } from './woody';
 
 /** Raised whenever a shape changes, so that stored meshes are made again. */
-export const FARM_GENERATOR_VERSION = '1';
+export const FARM_GENERATOR_VERSION = '2';
 
 type Make = (seed: number, fine: Fineness) => FarmMesh;
 
@@ -22,7 +23,15 @@ const SHAPES = {
   olive: (seed, fine) => orchardTree('olive', seed, fine),
   vine: grapevine,
   hedge,
-  wattle: wattleLength
+  wattle: wattleLength,
+  /** Young green corn. */
+  shoots,
+  /** Crumbs of earth, pale: whoever draws them tints them to the soil. */
+  clods,
+  stook,
+  spade,
+  basket: harvestBasket,
+  scarecrow
 } as const satisfies Record<string, Make>;
 
 export type FarmShape = keyof typeof SHAPES;

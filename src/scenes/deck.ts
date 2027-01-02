@@ -12,7 +12,8 @@ import { carved, cloud, drift, ground, local, mixLayers, paint, piece, raise, ti
 import { Random, fractal, smoothstep as step } from '../shapes/noise';
 import { Sculpture, addBlock, addFlagstone, addStone, terrain } from '../shapes/sculpture';
 import type { SceneStage } from './stage';
-import { basket, coil, pail, woodpile } from './stores';
+import { basket } from '../shapes/basket';
+import { coil, pail, woodpile } from './stores';
 import { growTree } from '../shapes/tree';
 import { plantTrees } from './trees';
 import { plantUndergrowth, type Plant } from './undergrowth';

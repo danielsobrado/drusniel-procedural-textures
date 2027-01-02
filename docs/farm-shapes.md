@@ -16,6 +16,10 @@ const { position, normal, color, growth, index } = growFarmShape('grain', 1, 'ne
 | `flax` | Thin stems in blue flower | 0.5 m across |
 | `apple`, `pear`, `olive` | Orchard trees | about 4 m tall |
 | `vine` | A grapevine on its stake | 1.3 m of a row |
+| `shoots` | Young green corn, thick as the garden scene's barley | a tuft 0.4 m across |
+| `clods` | Crumbs of turned earth, pale: tint them to the soil | 0.5 m across |
+| `stook` | Six sheaves leaned together to dry | 1.2 m tall |
+| `spade`, `basket`, `scarecrow` | What is left standing in a field | life size |
 | `hedge`, `wattle` | What goes round a field | lengths of 2 m |
 
 Rows and edges run along z; everything stands at the origin, Y up, in metres.
