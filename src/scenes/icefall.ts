@@ -1,8 +1,8 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { addCrag } from './crags';
-import { addTurned } from './forms';
-import { Random, facets, fractal, smoothstep as step } from './noise';
-import type { Sculpture } from './shapes';
+import { addTurned } from '../shapes/tubes';
+import { Random, facets, fractal, smoothstep as step } from '../shapes/noise';
+import type { Sculpture } from '../shapes/sculpture';
 
 export interface Icefall {
   /** The foot of the face, its ice on the left hand of whoever walks along it from the first point. */

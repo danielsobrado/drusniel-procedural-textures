@@ -2,7 +2,7 @@ import { Box3, BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedB
 import { attribute, cameraPosition, cameraViewMatrix, cos, cross, float, mix, normalize, positionLocal, sin, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3, Vec4 } from '../surface/nodes/types';
 import { drift } from './layers';
-import type { Random } from './noise';
+import type { Random } from '../shapes/noise';
 import { bunches } from './parts';
 import type { SceneStage, Triple } from './stage';
 

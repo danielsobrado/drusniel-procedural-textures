@@ -24,6 +24,10 @@
     "./layers": {
       "types": "./dist-runtime/types/layers/index.d.ts",
       "import": "./dist-runtime/layers.js"
+    },
+    "./farm": {
+      "types": "./dist-runtime/types/farm/index.d.ts",
+      "import": "./dist-runtime/farm.js"
     }
   },
   "scripts": {

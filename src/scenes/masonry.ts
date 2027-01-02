@@ -1,6 +1,6 @@
 import { Vector3, type Matrix4 } from 'three/webgpu';
-import { Random, fractal } from './noise';
-import type { Sculpture } from './shapes';
+import { Random, fractal } from '../shapes/noise';
+import type { Sculpture } from '../shapes/sculpture';
 
 export interface Masonry {
   width: number;

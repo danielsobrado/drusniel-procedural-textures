@@ -1,10 +1,10 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, type MeshSSSNodeMaterial, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { attribute, float, mix, normalViewGeometry, normalize, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
-import { addTube } from './forms';
+import { addTube } from '../shapes/tubes';
 import { cloud } from './layers';
-import { Random, fractal } from './noise';
-import type { Sculpture } from './shapes';
+import { Random, fractal } from '../shapes/noise';
+import type { Sculpture } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
 import { leafMaterial } from './undergrowth';
 

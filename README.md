@@ -24,6 +24,9 @@ A baker that draws whole materials in code, coverings to lay over them, and four
 They are separate runtime entry points, `@drusniel/ptl-runtime/surface` and `@drusniel/ptl-runtime/layers`. See
 [Surfaces](docs/surfaces.md) and the [release notes](docs/releases/v0.4.0.md).
 
+The crops, trees and fences of the garden scene are a third entry point, `@drusniel/ptl-runtime/farm`: 13 shapes as plain
+painted meshes in three levels of detail, which a worker can make. See [Farm shapes](docs/farm-shapes.md).
+
 ![V0.4: the great hall, mist isles, a burnt land, the open sea, a pine wood and a winter cabin](docs/images/v0-4-showcase.jpg)
 
 ![Eighteen of the V0.4 materials](docs/images/v0-4-materials.jpg)

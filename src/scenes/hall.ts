@@ -5,11 +5,11 @@ import type { LayerUse } from '../layers';
 import type { Glow, Shaft } from './atmosphere';
 import { BEAM, BOARD, HEWN, JOINT, PLAIN, barrel, braid, hallTimber, hewnStone, hewnWall, moved, shield, timberBetween, turned } from './carpentry';
 import { FIRE, flame } from './flame';
-import { addCloth, addTube, addTurned, curve, rounded } from './forms';
+import { addCloth, addTube, addTurned, curve, rounded } from '../shapes/tubes';
 import { carved, cloud, drift, local, mixLayers, piece, raise, tinted, worldNormal, worldPosition, wrapped, type Layer } from './layers';
-import { Random, fractal, smoothstep as step } from './noise';
+import { Random, fractal, smoothstep as step } from '../shapes/noise';
 import { addIron, addWax, candle, chain } from './props';
-import { Sculpture, addBlock, addStone } from './shapes';
+import { Sculpture, addBlock, addStone } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
 
 

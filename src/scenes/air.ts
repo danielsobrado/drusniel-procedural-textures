@@ -2,7 +2,7 @@ import { InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vec
 import { float, instanceIndex, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { cloud, drift } from './layers';
-import { Random } from './noise';
+import { Random } from '../shapes/noise';
 import type { SceneStage, Triple } from './stage';
 
 /** A thin sheet of blown snow or mist standing across the view, thickest along its foot. */

@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, '..');
 const runtimeBuild = resolve(root, 'dist-runtime');
 const output = resolve(root, 'dist-runtime-package');
 const metadataPath = resolve(root, 'config/runtime-package.yaml');
-const ENTRY_FILES = ['index.js', 'surface.js', 'layers.js'];
+const ENTRY_FILES = ['index.js', 'surface.js', 'layers.js', 'farm.js'];
 const readmePath = resolve(root, 'docs/runtime-package-README.md');
 const rootPackagePath = resolve(root, 'package.json');
 
@@ -103,6 +103,10 @@ const packageJson = {
     './layers': {
       types: './types/layers/index.d.ts',
       import: './layers.js'
+    },
+    './farm': {
+      types: './types/farm/index.d.ts',
+      import: './farm.js'
     }
   },
   peerDependencies,

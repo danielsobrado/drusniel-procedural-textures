@@ -1,5 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3, type InterleavedBufferAttribute, type Material } from 'three/webgpu';
 import type { Order, Shape } from './coarsen';
+import type { Plain } from '../shapes/leaves';
 
 /** How far a coarser shape may stray from the true one on screen, in pixels. */
 const STRAY = 0.7;
@@ -21,9 +22,6 @@ const COUNTS: Readonly<Record<string, number>> = { uv: 1, normal: -5, local: -3,
 
 /** One version of a shape: where it lies in the index, and how far in metres it strays from the finest. */
 export interface Level { first: number; count: number; error: number }
-
-/** A simpler way to draw every bit of a leafy shape: how much it has to grow to cover as much, and how far in metres it strays. */
-export interface Plain { index: Uint32Array; grown: number; stray: number }
 
 /** Where the eye may go: anywhere up to `reach` metres from `aim`. */
 export interface Roaming { aim: Vector3; reach: number }

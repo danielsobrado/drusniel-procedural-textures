@@ -7,11 +7,12 @@ import { scatterField } from './field';
 import { plantGrass, strewn, type Blade } from './grass';
 import { plantConifers, raiseHills } from './horizon';
 import { carved, cloud, drift, ground, local, mixLayers, paint, piece, raise, tinted, worldNormal, worldPosition, wrapped, type Layer } from './layers';
-import { Random, facets, fractal, noise, smoothstep as step } from './noise';
+import { Random, facets, fractal, noise, smoothstep as step } from '../shapes/noise';
 import { Seats } from './seats';
-import { Sculpture, addBoulder, addStone, terrain, type Point } from './shapes';
+import { Sculpture, addBoulder, addStone, terrain, type Point } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
-import { growTree, plantTrees, type Tree, type TreeForm } from './trees';
+import { growTree, type Tree, type TreeForm } from '../shapes/tree';
+import { plantTrees } from './trees';
 import { plantUndergrowth, type Plant } from './undergrowth';
 
 const TREE = [-4.5, -13.4] as const;

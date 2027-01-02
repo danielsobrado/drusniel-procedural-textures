@@ -1,8 +1,8 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { BEAM, barrel, moved, shield, timberBetween } from './carpentry';
-import { addTube, addTurned } from './forms';
-import { Random, fractal } from './noise';
-import { Sculpture } from './shapes';
+import { addTube, addTurned } from '../shapes/tubes';
+import { Random, fractal } from '../shapes/noise';
+import { Sculpture } from '../shapes/sculpture';
 import type { Triple } from './stage';
 
 /** Half length and half beam, depth of hull amidships from keel to rail, and how much of it is under water, in metres. */

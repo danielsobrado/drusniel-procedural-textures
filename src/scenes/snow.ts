@@ -3,13 +3,13 @@ import { float, mix, smoothstep, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { flakes, plume, veil } from './air';
 import { BEAM, moved, timberBetween } from './carpentry';
-import { addTube, addTurned } from './forms';
+import { addTube, addTurned } from '../shapes/tubes';
 import { plantGrass, type Blade } from './grass';
 import { Yard, buildHouse, lantern, raiseYard, slopes, type House } from './homestead';
 import { plantConifers, raiseHills, shadeOf } from './horizon';
 import { calmed, cloud, drift, ground, paint, raise, tinted, worldNormal, wrapped } from './layers';
-import { Random, fractal, smoothstep as step } from './noise';
-import { Sculpture, addBlock, addBoulder, addSnowCap, addStone, groundAndPatch, terrain, type BlockStyle } from './shapes';
+import { Random, fractal, smoothstep as step } from '../shapes/noise';
+import { Sculpture, addBlock, addBoulder, addSnowCap, addStone, groundAndPatch, terrain, type BlockStyle } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
 import { woodpile } from './stores';
 

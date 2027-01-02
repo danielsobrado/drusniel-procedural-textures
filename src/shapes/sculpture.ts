@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 import { Random, facets, fractal, noise, smoothstep } from './noise';
 
 export type Point = readonly [number, number, number];

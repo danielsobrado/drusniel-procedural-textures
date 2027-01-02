@@ -15,5 +15,5 @@ peerDependencies:
 budgets:
   javascriptBytes: 400000
   gzipBytes: 120000
-  declarationBytes: 300000
+  declarationBytes: 330000
   dependencyCount: 1

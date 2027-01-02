@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import { Random, facets, fractal, smoothstep as step } from './noise';
-import type { Point, Sculpture } from './shapes';
+import { Random, facets, fractal, smoothstep as step } from '../shapes/noise';
+import type { Point, Sculpture } from '../shapes/sculpture';
 
 export interface Crag {
   /** Width and depth across its foot, and its height, in metres. */

@@ -1,6 +1,6 @@
-import { Matrix4, Vector3 } from 'three/webgpu';
+import { Matrix4, Vector3 } from 'three';
 import { Random, fractal } from './noise';
-import type { Sculpture } from './shapes';
+import type { Sculpture } from './sculpture';
 
 export interface TubeStyle {
   /** Sides of the tube. */

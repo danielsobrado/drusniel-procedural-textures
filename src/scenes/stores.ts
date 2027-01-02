@@ -1,9 +1,9 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { BEAM, BOARD, moved, timberBetween } from './carpentry';
-import { addTube, addTurned, curve, rounded } from './forms';
+import { addTube, addTurned, curve, rounded } from '../shapes/tubes';
 import type { Yard } from './homestead';
-import { Random } from './noise';
-import { addBlock, type Sculpture } from './shapes';
+import { Random } from '../shapes/noise';
+import { addBlock, type Sculpture } from '../shapes/sculpture';
 import type { Triple } from './stage';
 
 const FINE = { ...BEAM, spacing: 0.07, bevel: 0.012, lumps: 0.006 };

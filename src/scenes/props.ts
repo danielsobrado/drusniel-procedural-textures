@@ -1,9 +1,9 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { float, mix, smoothstep, vec3 } from 'three/tsl';
 import { flame, type FlameColours } from './flame';
-import { addTube, addTurned } from './forms';
+import { addTube, addTurned } from '../shapes/tubes';
 import { cloud } from './layers';
-import type { Sculpture } from './shapes';
+import type { Sculpture } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
 
 export const CANDLE: FlameColours = { core: [4.5, 3.1, 1.5], body: [3.2, 1.3, 0.28], edge: [0.9, 0.16, 0.02] };

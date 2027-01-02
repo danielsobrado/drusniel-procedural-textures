@@ -2,8 +2,8 @@ import { Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgp
 import { float, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { cloud } from './layers';
-import { facets, fractal, noise, smoothstep as step } from './noise';
-import type { Sculpture } from './shapes';
+import { facets, fractal, noise, smoothstep as step } from '../shapes/noise';
+import type { Sculpture } from '../shapes/sculpture';
 import type { SceneStage, Triple } from './stage';
 
 export interface Stack {

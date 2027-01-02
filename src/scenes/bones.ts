@@ -1,6 +1,6 @@
 import { Vector3 } from 'three/webgpu';
-import { Random, facets, fractal, noise, smoothstep as step } from './noise';
-import type { Sculpture } from './shapes';
+import { Random, facets, fractal, noise, smoothstep as step } from '../shapes/noise';
+import type { Sculpture } from '../shapes/sculpture';
 
 export interface Rib {
   /** Its middle line, from the head that sat against the spine to its free end. */

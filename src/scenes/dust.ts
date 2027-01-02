@@ -1,7 +1,7 @@
 import { AdditiveBlending, BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NormalBlending } from 'three/webgpu';
 import { attribute, cameraPosition, cameraWorldMatrix, cross, float, max, mix, normalize, positionGeometry, sin, smoothstep, vec2, vec3, vec4, varying } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from '../surface/nodes/types';
-import { Random } from './noise';
+import { Random } from '../shapes/noise';
 import type { SceneStage, Triple } from './stage';
 
 export interface Dust {

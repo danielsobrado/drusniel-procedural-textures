@@ -1,7 +1,7 @@
 import { Data3DTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, RepeatWrapping } from 'three/webgpu';
 import { texture3D } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
-import { cellField, noise } from './noise';
+import { cellField, noise } from '../shapes/noise';
 
 /**
  * Noise worked out once and kept in a volume. Scenes read it dozens of times a pixel, which as

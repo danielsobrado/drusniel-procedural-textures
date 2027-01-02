@@ -4,7 +4,7 @@ import {
 import { attribute, float, mix, normalViewGeometry, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
 import { cloud, drift } from './layers';
-import { Random, fractal, smoothstep as smooth } from './noise';
+import { Random, fractal, smoothstep as smooth } from '../shapes/noise';
 import type { SceneStage } from './stage';
 import { leafMaterial } from './undergrowth';
 

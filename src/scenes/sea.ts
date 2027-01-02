@@ -4,10 +4,10 @@ import type { Float, Vec2, Vec3 } from '../surface/nodes/types';
 import { blow } from './dust';
 import { SHIP, Rigging, buildShip } from './longship';
 import { calmed, carved, cloud, drift, mixLayers, piece, tinted, type Layer, wear, worldNormal, worldPosition, wrapped } from './layers';
-import { Random, fractal } from './noise';
+import { Random, fractal } from '../shapes/noise';
 import { collar, layOcean, surge, type Swell } from './ocean';
 import { addSeaStack, burst } from './seastack';
-import { Sculpture, addBoulder, addStone } from './shapes';
+import { Sculpture, addBoulder, addStone } from '../shapes/sculpture';
 import type { SceneStage } from './stage';
 import { hangFronds, type Hung } from './wildwood';
 

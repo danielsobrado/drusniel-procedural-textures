@@ -1,4 +1,4 @@
-import { smoothstep } from './noise';
+import { smoothstep } from '../shapes/noise';
 
 interface Seat { x: number; z: number; radius: number }
 

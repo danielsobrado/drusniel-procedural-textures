@@ -1,8 +1,8 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { BEAM, timberBetween } from './carpentry';
-import { addTube, addTurned } from './forms';
+import { addTube, addTurned } from '../shapes/tubes';
 import type { Yard } from './homestead';
-import type { Sculpture } from './shapes';
+import type { Sculpture } from '../shapes/sculpture';
 import type { Triple } from './stage';
 
 const STRAKES = 6;

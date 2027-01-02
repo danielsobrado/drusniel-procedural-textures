@@ -1,10 +1,10 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { float, mix, smoothstep, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../surface/nodes/types';
-import { addTube, addTurned, rounded } from './forms';
+import { addTube, addTurned, rounded } from '../shapes/tubes';
 import { calmed, cloud, drift, piece, raise, tinted, worldPosition, type Layer } from './layers';
-import { Random } from './noise';
-import { addBlock, type BlockStyle, type Sculpture } from './shapes';
+import { Random } from '../shapes/noise';
+import { addBlock, type BlockStyle, type Sculpture } from '../shapes/sculpture';
 import type { Triple } from './stage';
 
 export const HEWN: BlockStyle = { bevel: 0.03, spacing: 0.02, lumps: 0.03, lumpMetres: 0.45, chips: 0.035, chipMetres: 0.12, hideBack: true, bevelSteps: 3 };
